@@ -8,7 +8,7 @@ Description:
 
 This test checks the guard ensuring that the rows of the constraints
 enforced by Lagrange multipliers are processor-local in parallel
-computations, see issue #572: the multiplier rows are interleaved with
+computations, see `issue #572 <https://github.com/thelfer/mfem-mgis/issues/572>`__: the multiplier rows are interleaved with
 the degrees of freedom of the process owning them, hence the columns of
 a multiplier row must lie in the local true dof range. A constraint
 whose constraint matrix carries a column outside this range is rejected,

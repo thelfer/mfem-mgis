@@ -15,9 +15,11 @@ imposed axial strain goes up to 0.9 %, down to -2.1 % and back up to
 file ``IsotropicLinearHardeningPlasticity.ref``.
 
 .. figure:: ../img/ex1Start.png
+    :align: center
     :alt: Illustration of the start of the TensileTest simulation.
 
 .. figure:: ../img/ex1End.png
+    :align: center
     :alt: Illustration of the end of the TensileTest simulation.
 
 Problem Solved

@@ -212,7 +212,7 @@ namespace mfem_mgis::unit_tests {
     void press(const size_type b, std::function<real(const real)> f) {
       this->problem.addBoundaryCondition(
           this->ctx, make_unique<UniformImposedPressureBoundaryCondition>(
-                         this->ctx, this->fed, b, f) |
+                         this->ctx, this->fed, b, f, true) |
                          or_die) |
           or_die;
     }

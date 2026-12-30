@@ -19,6 +19,7 @@
 #include "MFEMMGIS/Profiler.hxx"
 #include "MFEMMGIS/MPI.hxx"
 #include "MFEMMGIS/Constraints/AbstractConstraint.hxx"
+#include "MFEMMGIS/Constraints/ContactConstraintBase.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
 #include "MFEMMGIS/LinearSolverFactory.hxx"
 #include "MFEMMGIS/Utilities/SolverUtilities.hxx"
@@ -120,6 +121,19 @@ namespace mfem_mgis {
       return error(
           "ConstraintEnforcement::build: no multi-point constraint "
           "has been added to the problem");
+    }
+    // the contact constraints are notified of the essential degrees of
+    // freedom before their rows are validated: they withhold the rows
+    // wholly determined by the Dirichlet boundary conditions, which the
+    // enforcement rejects, see
+    // ContactConstraintBase::notifyEssentialContactDofs. The notification is
+    // the single entry point of all the build paths and happens before the
+    // validation: the constraints rebuild their exposed data with it
+    for (const auto& c : constraints) {
+      if (auto* const contact =
+              dynamic_cast<ContactConstraintBase*>(c.get())) {
+        contact->notifyEssentialContactDofs(essential_dofs);
+      }
     }
     // methods other than the default method of the strategy are not
     // implemented yet, see issue #543
@@ -265,6 +279,7 @@ namespace mfem_mgis {
     this->lifting_map.reset();
     this->lifting_map_transpose.reset();
     this->projector.reset();
+    this->assembled_projection.reset();
     this->reduced_jacobian.reset();
 #ifdef MFEM_USE_MPI
     this->reduced_jacobian_parallel.reset();
@@ -1056,6 +1071,25 @@ namespace mfem_mgis {
     return this->reduced_jacobian.get();
   }  // end of reducedJacobian
 
+  void ConstraintEnforcement::addToReducedJacobian(
+      const mfem::SparseMatrix& J) const noexcept {
+    // adding T^T J T to the reduced jacobian owned by the enforcement, in
+    // place, so that contributions which are not part of the problem jacobian,
+    // e.g. the consistent tangent of a friction law, do not require duplicating
+    // the problem jacobian
+    auto* TtJ = mfem::TransposeMult(*this->lifting_map, J);
+    auto* add = mfem::Mult(*TtJ, *this->lifting_map);
+    delete TtJ;
+    for (int i = 0; i != add->Height(); ++i) {
+      for (int j = 0; j != add->RowSize(i); ++j) {
+        this->reduced_jacobian->Add(i, add->GetRowColumns(i)[j],
+                                    add->GetRowEntries(i)[j]);
+      }
+    }
+    this->reduced_jacobian->Finalize();
+    delete add;
+  }  // end of addToReducedJacobian
+
   void ConstraintEnforcement::multiplierAction(const mfem::Vector& u,
                                                mfem::Vector& out) const
       noexcept {
@@ -1093,11 +1127,27 @@ namespace mfem_mgis {
 #ifdef MFEM_USE_MPI
 
   mfem::HypreParMatrix* ConstraintEnforcement::reducedJacobianParallel(
-      const mfem::HypreParMatrix& J) const noexcept {
+      const mfem::HypreParMatrix& J,
+      mfem::SparseMatrix* J_extra) const noexcept {
     // NOTE: the reduced jacobian is not cached: it depends on the current
     // estimate of the unknowns and is computed again at each Newton
     // iteration
     auto* Jred = mfem::RAP(&J, this->prolongation.get());
+    if (J_extra != nullptr) {
+      // adding the extra jacobian, e.g. the consistent tangent of a friction
+      // law which is not part of the problem jacobian: it is reduced with
+      // the same elimination operator and added to the reduced jacobian. The
+      // extra jacobian is a local sparse matrix sharing the row partitioning
+      // of the problem jacobian and must be finalized
+      mfem::HypreParMatrix J_extra_hypre(J.GetComm(), J.GetGlobalNumRows(),
+                                         J.GetRowStarts(), J_extra);
+      auto* J_extra_red =
+          mfem::RAP(&J_extra_hypre, this->prolongation.get());
+      auto* sum = mfem::ParAdd(Jred, J_extra_red);
+      delete J_extra_red;
+      delete Jred;
+      Jred = sum;
+    }
     // the rows associated with the slaved degrees of freedom are zero
     // rows, replaced by identity rows so that the system remains square
     // and nonsingular
@@ -1116,7 +1166,18 @@ namespace mfem_mgis {
     }
     this->projector =
         std::make_unique<mfem::EliminationProjection>(oper, eliminator_ptrs);
+    // the cached projection is assembled from the projector: it is dropped
+    // whenever the projector is (re)built
+    this->assembled_projection.reset();
   }  // end of prepareProjector
+
+  mfem::SparseMatrix& ConstraintEnforcement::assembledProjection()
+      const noexcept {
+    if (!this->assembled_projection) {
+      this->assembled_projection.reset(this->projector->AssembleExact());
+    }
+    return *this->assembled_projection;
+  }  // end of assembledProjection
 
   bool ConstraintEnforcement::buildProlongation(
       Context& ctx,
@@ -1248,16 +1309,15 @@ namespace mfem_mgis {
     }
     // `P` is the local elimination, in which the degrees of freedom slaved by
     // the coarse couplings are replaced by their expressions
-    const auto P_local =
-        std::unique_ptr<mfem::SparseMatrix>{this->projector->AssembleExact()};
+    auto& P_local = this->assembledProjection();
     auto row_offsets = std::vector<int>{0};
     auto columns = std::vector<HYPRE_BigInt>{};
     auto entries = std::vector<real>{};
     for (int i = 0; i != N; ++i) {
       auto row = std::map<HYPRE_BigInt, real>{};
-      for (int j = 0; j != P_local->RowSize(i); ++j) {
-        const auto column = P_local->GetRowColumns(i)[j];
-        const auto v = P_local->GetRowEntries(i)[j];
+      for (int j = 0; j != P_local.RowSize(i); ++j) {
+        const auto column = P_local.GetRowColumns(i)[j];
+        const auto v = P_local.GetRowEntries(i)[j];
         const auto p = slaved.find(column);
         if (p == slaved.end()) {
           row[offset + column] += v;
@@ -1284,8 +1344,8 @@ namespace mfem_mgis {
       for (int r = 0; r != M.Height(); ++r) {
         for (int j = 0; j != M.RowSize(r); ++j) {
           const auto i = M.GetRowColumns(r)[j];
-          for (int k = 0; k != P_local->RowSize(i); ++k) {
-            coupled_rows |= slaved.contains(P_local->GetRowColumns(i)[k]);
+          for (int k = 0; k != P_local.RowSize(i); ++k) {
+            coupled_rows |= slaved.contains(P_local.GetRowColumns(i)[k]);
           }
         }
       }
@@ -1320,7 +1380,7 @@ namespace mfem_mgis {
       B->AbsMult(1.0, ones, 0.0, lifted_norms);
     } else if (R != 0) {
       const auto B = std::unique_ptr<mfem::SparseMatrix>{
-          mfem::Mult(this->multiplier_matrix, *P_local)};
+          mfem::Mult(this->multiplier_matrix, P_local)};
       for (int r = 0; r != R; ++r) {
         lifted_norms[r] = B->GetRowNorml1(r);
       }
@@ -1530,7 +1590,8 @@ namespace mfem_mgis {
       const mfem::HypreParMatrix& reduced,
       const mfem::Vector& r_p,
       const mfem::Vector& u,
-      mfem::Vector& b) const noexcept {
+      mfem::Vector& b,
+      const mfem::Vector* coupling_estimate) const noexcept {
     // NOTE: the coupled operator is not cached: it depends on the current
     // estimate of the unknowns and is assembled again at each call
     const auto N = static_cast<int>(r_p.Size());
@@ -1571,9 +1632,8 @@ namespace mfem_mgis {
     // does not depend on the current estimate of the unknowns
     std::unique_ptr<mfem::SparseMatrix> B;
     if (!this->has_remote_columns) {
-      const auto P_sparse =
-          std::unique_ptr<mfem::SparseMatrix>(this->projector->AssembleExact());
-      B.reset(mfem::Mult(this->multiplier_matrix, *P_sparse));
+      B.reset(mfem::Mult(this->multiplier_matrix,
+                         this->assembledProjection()));
     } else {
       if (!this->buildTieMatrices(comm)) {
         return {};
@@ -1600,8 +1660,8 @@ namespace mfem_mgis {
       }
       return static_cast<HYPRE_BigInt>(csr->j[k]);
     };
-    // blocks of a cached parallel matrix of the extra rows path: same extraction as
-    // for the reduced jacobian
+    // blocks of a cached parallel matrix of the extra rows path: same
+    // extraction as for the reduced jacobian
     auto blocks_of = [&](const mfem::HypreParMatrix& oper,
                          hypre_CSRMatrix*& diag, hypre_CSRMatrix*& offd,
                          HYPRE_BigInt*& cmap) noexcept {
@@ -1695,6 +1755,111 @@ namespace mfem_mgis {
         }
       }
     }
+    // (1, 1) block: += P^T H P, H the curvature term of the consistent
+    // linearization of the constraints enforced by Lagrange multipliers, see
+    // assembleCoupledSystem and assembleCurvatureHessian. The term is
+    // processor-local: the rows of the constraints which provide it act on
+    // the degrees of freedom of this process, hence the local projection
+    // operator of the elimination reduces it. The degrees of freedom slaved
+    // by a coarse coupling are excluded: their rows of the reduced jacobian
+    // are identity rows, see EliminateZeroRows, and the curvature term would
+    // spoil them, quasi-Newton fallback for these degrees of freedom
+    // The curvature is evaluated at the coupling estimate, as the friction
+    // coupling below: the prediction passes its increment, not the position
+    // of the nodes, as `u`, issue #595
+    if (const auto H = this->assembleCurvatureHessian(
+            (coupling_estimate != nullptr) ? *coupling_estimate : u)) {
+      auto slaved = std::set<int>{};
+      for (const auto& coupling : this->coarse_couplings) {
+        if (coupling.slaved_dof != -1) {
+          slaved.insert(coupling.slaved_dof);
+        }
+      }
+      auto& P = this->assembledProjection();
+      auto* PtH = mfem::TransposeMult(P, *H);
+      auto* Hr = mfem::Mult(*PtH, P);
+      delete PtH;
+      for (int i = 0; i != N; ++i) {
+        if (slaved.count(i) != 0) {
+          continue;
+        }
+        for (int j = 0; j != Hr->RowSize(i); ++j) {
+          const auto col = Hr->GetRowColumns(i)[j];
+          if (slaved.count(col) != 0) {
+            continue;
+          }
+          D.Add(i, col, Hr->GetRowEntries(i)[j]);
+        }
+      }
+      delete Hr;
+    }
+    // (1, 2) block: the coupling of the friction loads to the normal contact
+    // multipliers, J_uc^f of the variant 5 linearization of R5.03.52, the
+    // mirror of the sequential assembly (assembleCoupledSystem): a slipping
+    // node carries the load mu P tau, P being the normal multiplier of its
+    // exposed row, and the u-rows of the coupled system must see this
+    // dependence, else the inner Newton iteration converges only linearly at
+    // the friction front — the (1, 1) slip tangent vanishing identically in
+    // two space dimensions. The entries are local: a contact row acts only on
+    // the degrees of freedom owned by the process which exposes it,
+    // buildNormalConstraints skipping the nodes it does not own, hence no
+    // off-diagonal entry is needed, even on the extra rows path. The coupling
+    // depends on the current estimate of the unknowns, the slip direction
+    // being evaluated live, hence it is not cached. The lift is the local
+    // projection operator of the elimination, as for the curvature term above:
+    // in parallel computations all the local degrees of freedom are primary,
+    // and the columns of the coupling are the degrees of freedom of the rows
+    // themselves. The degrees of freedom slaved by a coarse coupling are
+    // excluded, as for the curvature term: their u-rows of the coupled system
+    // are identity rows. This block carries no collective call: the records,
+    // the multipliers and the rows are processor-local. The coupling is
+    // stripped from the essential degrees of freedom, as the friction
+    // residual is (ConstrainedNewtonSolver::computeResidual) and as the
+    // essential rows and columns are from the friction tangent
+    // (getJacobian): in parallel computations the residual of an essential
+    // degree of freedom is zeroed, else the coupled system would be
+    // inconsistent with the residual at the columns fixed by the Dirichlet
+    // boundary conditions. The block itself is built by
+    // buildRecordFrictionCoupling and skipped when it vanishes, e.g. during
+    // the compression phases, where no node slips. The slip direction is
+    // evaluated at the coupling estimate, which the prediction sets to the
+    // beginning-of-step state, see finding 6.1 of the audit of the
+    // RigidBodyContact code
+    auto essential = std::set<int>{};
+    for (const auto d : this->essential_dofs) {
+      essential.insert(static_cast<int>(d));
+    }
+    // the degrees of freedom slaved by a coarse coupling do not depend on
+    // the record: the set is built once
+    auto slaved = std::set<int>{};
+    for (const auto& coarse : this->coarse_couplings) {
+      if (coarse.slaved_dof != -1) {
+        slaved.insert(coarse.slaved_dof);
+      }
+    }
+    const auto& coupling_pt =
+        (coupling_estimate != nullptr) ? *coupling_estimate : u;
+    for (const auto& record : this->multiplier_records) {
+      auto coupling = mfem::SparseMatrix{};
+      if (!this->buildRecordFrictionCoupling(record, coupling_pt, coupling)) {
+        continue;
+      }
+      auto& P = this->assembledProjection();
+      auto* const coupling_p = mfem::Mult(coupling, P);
+      for (int row = 0; row != coupling.Height(); ++row) {
+        const auto s = this->getMultiplierRowScale(record.row_offset + row);
+        for (int k = 0; k != coupling_p->RowSize(row); ++k) {
+          const auto col = coupling_p->GetRowColumns(row)[k];
+          if ((slaved.count(col) != 0) || (essential.count(col) != 0)) {
+            continue;
+          }
+          // (1, 2) only: the law rows do not depend on the friction load
+          D.Add(col, N + record.row_offset + row,
+                s * coupling_p->GetRowEntries(row)[k]);
+        }
+      }
+      delete coupling_p;
+    }
     D.Finalize();
 
     // the local off-diagonal block: the off-diagonal entries of the reduced
@@ -1751,10 +1916,10 @@ namespace mfem_mgis {
       return part[q] + n_q +
              (row - (part[q] - this->true_dof_offsets[q]));
     };
-    // off-diagonal entries of the coupled system in the extra rows path: the local
-    // row of the coupled system, the interleaved column and the value. The
-    // local rows are the degrees of freedom [0, N) and the multiplier rows
-    // [N, N + R)
+    // off-diagonal entries of the coupled system in the extra rows path:
+    // the local row of the coupled system, the interleaved column and the
+    // value. The local rows are the degrees of freedom [0, N) and the
+    // multiplier rows [N, N + R)
     struct OffdEntry {
       int row;
       HYPRE_BigInt col;
@@ -1902,9 +2067,10 @@ namespace mfem_mgis {
     // offset of the local true dofs in the global true dof numbering and end
     // of the global numbering: in sequential computations, the global and
     // the local numberings are merged
-    const auto offset = this->parallel
-                            ? static_cast<long long>(this->true_dof_offsets[rank])
-                            : 0LL;
+    auto offset = 0LL;
+    if (this->parallel) {
+      offset = static_cast<long long>(this->true_dof_offsets[rank]);
+    }
     const auto global_end =
         this->parallel
             ? static_cast<long long>(this->true_dof_offsets.back())
@@ -2145,12 +2311,192 @@ namespace mfem_mgis {
     return true;
   }  // end of synthesiseExtraRows
 
+  bool ConstraintEnforcement::refreshMultiplierRows(Context& ctx) noexcept {
+    // the rows of the constraints enforced by Lagrange multipliers have been
+    // refreshed at the current estimate of the unknowns, e.g. by
+    // RigidBodyUnilateralContact::refreshConstraintRows: the multiplier
+    // matrix and the right-hand sides derived from it are synced with them,
+    // so that the residual driven to zero by the Newton iteration is the
+    // residual of the continuous constraint, whose tangent contains the
+    // curvature term assembled by assembleCurvatureHessian. The method is
+    // called by all the processes, identically: the extra rows path performs
+    // collectives
+    auto matrix = mfem::SparseMatrix{this->multiplier_matrix.Height(),
+                                     this->N};
+    // the records are validated first: the method leaves the enforcement
+    // unchanged on failure
+    for (const auto& record : this->multiplier_records) {
+      // the record describes the rows of the constraint matrix followed by
+      // the extra rows owned by this process: the rows of the constraint
+      // matrix cannot span the record, else the constraint data would be
+      // stale, see ConstrainedNewtonSolver::isConstraintDataUpToDate
+      if (record.constraint->getConstraintMatrix().Height() >
+          record.number_of_rows) {
+        return ctx.registerErrorMessage(
+            "ConstraintEnforcement::refreshMultiplierRows: the number of "
+            "rows of a constraint enforced by Lagrange multipliers is larger "
+            "than the record built from it; the constraint data must be "
+            "rebuilt");
+      }
+    }
+    for (const auto& record : this->multiplier_records) {
+      const auto* const c = record.constraint;
+      const auto& B = c->getConstraintMatrix();
+      const auto n_rows = B.Height();
+      // the entries are divided by the stored scales: the norm of a refreshed
+      // row is the row scale times the norm of the unit normal of the row,
+      // hence invariant under a geometry refresh, up to the dropped
+      // components of the normal: the equilibration of build is kept and the
+      // multipliers stay conjugate to the equilibrated rows
+      for (int r = 0; r != n_rows; ++r) {
+        const auto row = record.row_offset + r;
+        const auto scale = this->multiplier_row_scales[row];
+        for (int j = 0; j != B.RowSize(r); ++j) {
+          matrix.Add(row, B.GetRowColumns(r)[j], B.GetRowEntries(r)[j] / scale);
+        }
+        // the right-hand side, equilibrated as in particularSolution
+        this->multiplier_rhs[row] = c->getConstraintRHS()[r] / scale;
+      }
+    }
+    // the extra rows are geometry-independent: tie rows and global rows are
+    // re-copied unchanged, divided by the stored scales, as in build
+    for (const auto& extra : this->extra_rows) {
+      if (extra.row == -1) {
+        continue;
+      }
+      const auto scale = this->multiplier_row_scales[extra.row];
+      for (int j = 0; j != extra.local_columns.Size(); ++j) {
+        matrix.Add(extra.row, extra.local_columns[j],
+                   extra.local_entries[j] / scale);
+      }
+    }
+    matrix.Finalize();
+    this->multiplier_matrix = matrix;
+    // lifted right-hand side `d~ = d_M − M g` of the refreshed main rows: the
+    // particular solution `g` is left unchanged by the refresh of the
+    // constraints enforced by Lagrange multipliers, and the main rows carry
+    // local columns: the product is local, no collective is needed. The
+    // entries of the extra rows are untouched: their rows and right-hand
+    // sides are unchanged
+    for (const auto& record : this->multiplier_records) {
+      const auto n_rows = record.constraint->getConstraintMatrix().Height();
+      for (int r = 0; r != n_rows; ++r) {
+        const auto row = record.row_offset + r;
+        auto mg = real{};
+        for (int j = 0; j != this->multiplier_matrix.RowSize(row); ++j) {
+          mg += this->multiplier_matrix.GetRowEntries(row)[j] *
+                this->particular_solution[
+                    this->multiplier_matrix.GetRowColumns(row)[j]];
+        }
+        this->lifted_multiplier_rhs[row] = this->multiplier_rhs[row] - mg;
+      }
+    }
+    if (!this->parallel) {
+      // lifted rows `B = M T`, as in build: they follow the refreshed rows
+      this->lifted_multiplier_matrix.reset(
+          mfem::Mult(this->multiplier_matrix, *this->lifting_map));
+    }
+#ifdef MFEM_USE_MPI
+    if (this->parallel && this->has_remote_columns) {
+      // the parallel multiplier matrix is used by the multiplier actions
+      // until the next assembly: it is rebuilt collectively from the
+      // refreshed rows. The scaled and weighted matrices are invalidated and
+      // rebuilt by the next collective assembly, see
+      // assembleCoupledSystemParallel
+      this->multiplier_matrix_parallel.reset();
+      this->scaled_rows.reset();
+      this->scaled_rows_transpose.reset();
+      this->weighted_square.reset();
+      this->scaled_stiffnesses.SetSize(0);
+      this->coupled_matrices_built = false;
+      if (!this->buildTieMatrices(this->tie_comm)) {
+        return ctx.registerErrorMessage(
+            "ConstraintEnforcement::refreshMultiplierRows: the parallel "
+            "multiplier matrix could not be rebuilt");
+      }
+    }
+#endif /* MFEM_USE_MPI */
+    return true;
+  }  // end of refreshMultiplierRows
+
+  std::unique_ptr<mfem::SparseMatrix>
+  ConstraintEnforcement::assembleCurvatureHessian(
+      const mfem::Vector& u) const noexcept {
+    // the curvature term is assembled from the rows of the constraints
+    // enforced by Lagrange multipliers: the records describe them in
+    // constraint order, the rows of the constraint matrix coming first in
+    // each record, the extra rows, tie rows and global rows, following them:
+    // their multipliers are not exposed, see issue #572. The hook is called
+    // on all the processes: the rows it acts on are the ones owned by the
+    // process, hence the term is processor-local
+    auto hessian = mfem::SparseMatrix{this->N, this->N};
+    for (const auto& record : this->multiplier_records) {
+      const auto* const c = record.constraint;
+      const auto n_rows = c->getConstraintMatrix().Height();
+      // the record describes the rows of the constraint matrix followed by
+      // the extra rows owned by this process: the rows of the constraint
+      // matrix cannot span the record, else the enforcement data would be
+      // stale, see ConstrainedNewtonSolver::isConstraintDataUpToDate
+      if ((n_rows == 0) || (n_rows > record.number_of_rows)) {
+        continue;
+      }
+      auto weights = mfem::Vector(n_rows);
+      for (int r = 0; r != n_rows; ++r) {
+        const auto row = record.row_offset + r;
+        // the multipliers are conjugate to the equilibrated rows: they are
+        // divided by the stored norms, as in
+        // ConstrainedNewtonSolver::getLagrangeMultipliers, so that the term
+        // is assembled from the physical multipliers of the raw rows
+        weights[r] =
+            this->multipliers[row] / this->multiplier_row_scales[row];
+      }
+      c->accumulateCurvatureHessian(hessian, weights, u);
+    }
+    // the matrix is finalized: the sparse products which reduce it require
+    // the compressed format, see mfem::Mult
+    hessian.Finalize();
+    // a constraint which does not provide the curvature of its rows leaves
+    // the matrix empty: no curvature term is then assembled, which is the
+    // quasi-Newton fallback, the rows of the constraint being refreshed at
+    // each active-set iteration
+    if (hessian.MaxNorm() == real{}) {
+      return nullptr;
+    }
+    return std::make_unique<mfem::SparseMatrix>(std::move(hessian));
+  }  // end of assembleCurvatureHessian
+
+  bool ConstraintEnforcement::buildRecordFrictionCoupling(
+      const MultiplierRecord& record, const mfem::Vector& u,
+      mfem::SparseMatrix& coupling) const noexcept {
+    const auto* const contact =
+        dynamic_cast<const ContactConstraintBase*>(record.constraint);
+    if ((contact == nullptr) || (!contact->hasFriction())) {
+      return false;
+    }
+    const auto n_rows = record.constraint->getConstraintMatrix().Height();
+    if ((n_rows == 0) || (n_rows > record.number_of_rows)) {
+      return false;
+    }
+    auto forces = mfem::Vector(n_rows);
+    for (int r = 0; r != n_rows; ++r) {
+      forces[r] = this->multipliers[record.row_offset + r];
+    }
+    coupling = mfem::SparseMatrix(n_rows, this->N);
+    contact->accumulateFrictionCoupling(coupling, forces, u);
+    coupling.Finalize();
+    // the coupling vanishes when no node slips with a positive normal force,
+    // e.g. during the compression phases: the lift and the placement of the
+    // block would produce nothing
+    return coupling.MaxNorm() != real{};
+  }  // end of buildRecordFrictionCoupling
+
   void ConstraintEnforcement::assembleCoupledSystem(
       const mfem::SparseMatrix& reduced,
       const mfem::Vector& r_p,
       const mfem::Vector& u,
       mfem::SparseMatrix& A,
-      mfem::Vector& b) const noexcept {
+      mfem::Vector& b,
+      const mfem::Vector* coupling_estimate) const noexcept {
     const auto R = this->multiplier_matrix.Height();
     const auto Np = r_p.Size();
     A = mfem::SparseMatrix{Np + R, Np + R};
@@ -2183,6 +2529,62 @@ namespace mfem_mgis {
         }
         A.ClearColPtr();
       }
+    }
+    // (1, 1) block: += T^T H T, H the curvature term of the consistent
+    // linearization of the constraints enforced by Lagrange multipliers, see
+    // assembleCurvatureHessian: it makes the Newton iteration on the coupled
+    // system consistent with the dependence of the constraint rows on the
+    // unknowns. The term is optional: it vanishes when no constraint provides
+    // the curvature of its rows, quasi-Newton fallback
+    // The curvature is evaluated at the coupling estimate, as the friction
+    // coupling below: the prediction passes its increment, not the position
+    // of the nodes, as `u`, issue #595
+    if (const auto H = this->assembleCurvatureHessian(
+            (coupling_estimate != nullptr) ? *coupling_estimate : u)) {
+      auto* TtH = mfem::TransposeMult(*this->lifting_map, *H);
+      auto* Hr = mfem::Mult(*TtH, *this->lifting_map);
+      delete TtH;
+      for (int i = 0; i != Np; ++i) {
+        for (int j = 0; j != Hr->RowSize(i); ++j) {
+          A.Add(i, Hr->GetRowColumns(i)[j], Hr->GetRowEntries(i)[j]);
+        }
+      }
+      delete Hr;
+    }
+    // (1, 2) block: the coupling of the friction loads to the normal contact
+    // multipliers, J_uc^f of the variant 5 linearization of R5.03.52: a
+    // slipping node carries the load mu P tau, P being the normal multiplier
+    // of its exposed row, and the u-row of the coupled system must see the
+    // dependence of the load on the multiplier, else the inner Newton
+    // iteration converges only linearly at the friction front. The entries
+    // are lifted to the primary space, as the residual r_p, and scaled by
+    // the row scale: dP = S dlambda. The unsymmetric block requires a direct
+    // solver, as the generalized Newton of R5.03.52 solved by MUMPS. The
+    // block itself is built by buildRecordFrictionCoupling and skipped when
+    // it vanishes, e.g. during the compression phases, where no node slips.
+    // The slip direction is evaluated at the coupling estimate, which the
+    // prediction sets to the beginning-of-step state, see finding 6.1 of the
+    // audit of the RigidBodyContact code
+    const auto& coupling_pt =
+        (coupling_estimate != nullptr) ? *coupling_estimate : u;
+    for (const auto& record : this->multiplier_records) {
+      auto coupling = mfem::SparseMatrix{};
+      if (!this->buildRecordFrictionCoupling(record, coupling_pt, coupling)) {
+        continue;
+      }
+      // lift to the primary space: (coupling T)[row, i] is the derivative of
+      // the residual of the primary dof i with respect to the load direction
+      auto* const coupling_p = mfem::Mult(coupling, *this->lifting_map);
+      for (int row = 0; row != coupling.Height(); ++row) {
+        const auto s = this->getMultiplierRowScale(record.row_offset + row);
+        for (int k = 0; k != coupling_p->RowSize(row); ++k) {
+          // (1, 2) only: the law rows do not depend on the friction load
+          A.Add(coupling_p->GetRowColumns(row)[k],
+                Np + record.row_offset + row,
+                s * coupling_p->GetRowEntries(row)[k]);
+        }
+      }
+      delete coupling_p;
     }
     A.Finalize();
     // right-hand side [-r_p; S (d~ - B u_p)]

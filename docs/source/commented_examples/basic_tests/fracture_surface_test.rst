@@ -34,9 +34,11 @@ associated linear elasticity problems to machine precision, and the
 contact pressures are positive.
 
 .. figure:: ../img/FractureSurfaceScheme.png
+    :align: center
     :alt: Scheme of the fracture surface on the right boundary.
 
 .. figure:: ../img/FractureSurfaceResult.png
+    :align: center
     :alt: Deformed mesh and contact pressures of the active case.
 
 Problem solved

@@ -101,7 +101,7 @@ int main(int argc, char** argv) {
                  ctx, problem.getFiniteElementDiscretization(), 2,
                  [](const mfem_mgis::real) noexcept {
                    return mfem_mgis::real(5e-2);
-                 }) |
+                 }, true) |
                  or_die) |
         or_die;
     // multi-point constraints: the normal displacement is constrained on the
@@ -360,7 +360,7 @@ int main(int argc, char** argv) {
                  ctx, problem3.getFiniteElementDiscretization(), 2,
                  [](const mfem_mgis::real) noexcept {
                    return mfem_mgis::real(5e-2);
-                 }) |
+                 }, true) |
                  or_die) |
         or_die;
     problem3.addBoundaryCondition(

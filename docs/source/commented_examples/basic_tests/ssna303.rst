@@ -11,9 +11,11 @@ example ex2 is in plane strain. The :ref:`tutorial <mfem_mgis_tutorial>`
 describes it. The 3D example ex4 is described below.
 
 .. figure:: ../img/ssna303Start.png
+    :align: center
     :alt: Illustration of the start of the 3D ssna303 simulation.
 
 .. figure:: ../img/ssna303End.png
+    :align: center
     :alt: Illustration of the end of the 3D ssna303 simulation.
 
 Problem solved in 3D

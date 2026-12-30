@@ -134,7 +134,11 @@ beginning (``s0``) and at the end (``s1``) of the time step:
 The boundary conditions express the symmetry of the problem: the plate is
 blocked in the y direction at the bottom and in the x direction on the left.
 A pressure is imposed on the right boundary: it is registered as a constant
-loading evolution and referenced by the boundary condition:
+loading evolution and referenced by the boundary condition. The
+``SmallStrainHypothesis`` parameter states that the pressure does not follow
+the deformation, which is consistent with the small perturbation hypothesis.
+It is required, as the finite strain formulation, which is the default one, is
+not available in plane stress:
 
 .. literalinclude:: ../../../../test-suite/demos/plate_with_hole/plate_with_hole.py
    :language: python

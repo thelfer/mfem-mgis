@@ -25,9 +25,11 @@ associated with the constrained attributes are pairwise disjoint, as
 required by the elimination strategy.
 
 .. figure:: ../img/ImposedNormalDisplacement3DScheme.png
+    :align: center
     :alt: Scheme of the unit cube with the imposed normal displacement.
 
 .. figure:: ../img/ImposedNormalDisplacement3DResult.png
+    :align: center
     :alt: Deformed mesh of the unit cube.
 
 Problem solved

@@ -26,10 +26,12 @@ and the common normal displacement is
 ``getUniformNormalDisplacement`` method of the constraint.
 
 .. figure:: ../img/UniformNormalDisplacement3DScheme.png
+    :align: center
     :alt: Scheme of the pressurised unit cube with the uniform normal
       displacement.
 
 .. figure:: ../img/UniformNormalDisplacement3DResult.png
+    :align: center
     :alt: Deformed mesh of the unit cube.
 
 Problem solved

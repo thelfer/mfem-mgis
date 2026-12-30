@@ -23,9 +23,11 @@ time step; it goes up to 0.9 %, down to -2.1 % and back up to 1.9 %, like
 in UniaxialTensileTest.
 
 .. figure:: ../img/ImposedNormalDisplacementUniaxialTensile2DScheme.png
+    :align: center
     :alt: Scheme of the cyclic uniaxial tensile test.
 
 .. figure:: ../img/ImposedNormalDisplacementUniaxialTensile2DResult.png
+    :align: center
     :alt: Deformed mesh at the end of the cycle.
 
 Problem solved

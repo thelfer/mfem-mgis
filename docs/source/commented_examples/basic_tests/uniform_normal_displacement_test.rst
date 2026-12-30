@@ -26,10 +26,12 @@ downward and the common normal displacement is
 ``getUniformNormalDisplacement`` method of the constraint.
 
 .. figure:: ../img/UniformNormalDisplacementScheme.png
+    :align: center
     :alt: Scheme of the pressurised unit square with the uniform normal
       displacement.
 
 .. figure:: ../img/UniformNormalDisplacementResult.png
+    :align: center
     :alt: Deformed mesh of the unit square.
 
 Problem solved

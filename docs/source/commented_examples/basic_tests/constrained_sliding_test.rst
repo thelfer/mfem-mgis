@@ -17,9 +17,11 @@ the Lagrange multipliers associated with the constraints are compared with
 the reference values.
 
 .. figure:: ../img/ConstrainedSlidingScheme.png
+    :align: center
     :alt: Scheme of the trapezoid pushed into the rigid notch.
 
 .. figure:: ../img/ConstrainedSlidingResult.png
+    :align: center
     :alt: Deformed mesh of the trapezoid.
 
 Problem solved

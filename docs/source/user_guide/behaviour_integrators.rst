@@ -63,6 +63,17 @@ where:
 - :math:`\underline{P}` is the first Piola-Kirchhoff stress,
 - :math:`\underline{F}^{\star}` is the virtual deformation gradient.
 
+.. note::
+
+   The volume measure :math:`\mathrm{d}V` depends on the modeling hypothesis:
+   under the axisymmetrical modeling hypotheses, the domain occupied by the
+   material is a solid of revolution whose axis is the :math:`z` axis and
+   :math:`\mathrm{d}V = 2\pi r\,\mathrm{d}S`, where :math:`r` is the radius of
+   the integration points, i.e. the first coordinate of their position, and
+   :math:`\mathrm{d}S` is the measure of the meridian cross-section of the
+   solid of revolution. Under the other hypotheses, :math:`\mathrm{d}V` is
+   the standard volume or surface measure of the mesh.
+
 The mechanical behaviour integrators available in :code:`MFEM/MGIS`
 support:
 

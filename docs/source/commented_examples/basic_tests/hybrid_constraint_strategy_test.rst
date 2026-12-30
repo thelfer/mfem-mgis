@@ -33,9 +33,11 @@ The figures show the first load case: the scheme of the mixed strategies
 and the deformed mesh at the end of the ramp.
 
 .. figure:: ../img/HybridConstraintStrategyScheme.png
+    :align: center
     :alt: Scheme of the mixed enforcement strategies.
 
 .. figure:: ../img/HybridConstraintStrategyResult.png
+    :align: center
     :alt: Deformed mesh of the unit square.
 
 Problem solved

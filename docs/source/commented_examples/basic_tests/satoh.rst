@@ -9,6 +9,7 @@ Plate of length 1 in plane strain, clamped on its left and right boundaries.
 A parabolic temperature profile is imposed along the x-axis.
 
 .. figure:: ../img/SatohTest.png
+    :align: center
     :alt: Illustration of the displacement of the plate.
 
 Problem solved

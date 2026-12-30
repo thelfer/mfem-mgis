@@ -7,7 +7,7 @@ The sources of this example live in mfem-mgis, in
 Description:
 
 This test checks the global rows of the constraints enforced by Lagrange
-multipliers, see issue #572. A global row is a constraint row whose
+multipliers, see `issue #572 <https://github.com/thelfer/mfem-mgis/issues/572>`__. A global row is a constraint row whose
 columns are numbered in the global true degrees of freedom and whose
 columns span several processes: the enforcement splits it into its local
 part, appended to the multiplier matrix, and its remote part, carried by

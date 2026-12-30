@@ -13,6 +13,15 @@ top boundary and opened by a pressure on the fracture surface itself.
 It checks that the nodes in traction are released and that the results
 do not depend on the previous time steps.
 
+.. figure:: ../img/FractureSurfaceActiveSetScheme.png
+    :align: center
+    :alt: Scheme of the unit square: the fracture surface on the right is closed by a pressure on the top and opened by a pressure on the fracture surface.
+
+.. figure:: ../img/FractureSurfaceActiveSetResult.png
+    :align: center
+    :alt: Schematic deformed states: the fracture surface closed and open.
+
+
 Run the simulation
 ~~~~~~~~~~~~~~~~~~
 

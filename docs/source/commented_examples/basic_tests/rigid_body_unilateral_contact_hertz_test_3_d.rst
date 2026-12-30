@@ -21,6 +21,15 @@ tolerance. The main linear solver is iterative, because the direct
 solvers need too much memory for this mesh; the elimination linear
 solver is therefore set and the nonlinear tolerance is relaxed.
 
+.. figure:: ../img/RigidBodyUnilateralContactHertz3DScheme.png
+    :align: center
+    :alt: Scheme of the quarter-domain with the spherical indenter descending on the top boundary.
+
+.. figure:: ../img/RigidBodyUnilateralContactHertz3DResult.png
+    :align: center
+    :alt: Schematic indentation profile and contact half-width.
+
+
 Run the simulation
 ~~~~~~~~~~~~~~~~~~
 

@@ -21,6 +21,15 @@ default one. The motion can also be added after the constraint has been
 added to the problem: the contact normal is refreshed and the solution
 still matches the analytical solution.
 
+.. figure:: ../img/RigidBodyUnilateralContactMotionScheme.png
+    :align: center
+    :alt: Scheme of the block with the flat rigid punch carrying a prescribed motion, descending on the top boundary.
+
+.. figure:: ../img/RigidBodyUnilateralContactMotionResult.png
+    :align: center
+    :alt: Deformed mesh of the block under the descending punch.
+
+
 Run the simulation
 ~~~~~~~~~~~~~~~~~~
 

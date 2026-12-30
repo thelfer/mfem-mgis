@@ -21,9 +21,11 @@ where :math:`g(t) = 10^{-2}\, t` is the imposed normal displacement at the
 end of the time step.
 
 .. figure:: ../img/ImposedNormalDisplacementEvolutionScheme.png
+    :align: center
     :alt: Scheme of the unit square with the evolving normal displacement.
 
 .. figure:: ../img/ImposedNormalDisplacementEvolutionResult.png
+    :align: center
     :alt: Deformed mesh of the unit square.
 
 Problem solved

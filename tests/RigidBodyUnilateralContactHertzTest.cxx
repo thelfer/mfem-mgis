@@ -13,7 +13,7 @@
  * that the gap is measured at the reference position of the nodes, which is
  * consistent with the linear elasticity assumptions of the Hertz theory.
  *
- * The indenter is defined in two ways and the checks are run for every
+ * The indenter is defined in three ways and the checks are run for every
  * variant:
  *
  * - a `CircleRigidBody2D` built by the `RigidBodyFactory` from a dictionary
@@ -22,7 +22,23 @@
  * - a `GeneralRigidBody2D` built by the implicit surface of the indenter,
  *   `f(x, y, t) = hypot(x - cx, y - cy(t)) - R`, defined with the
  *   `defineRigidBodyOuterSurface` method, the descent being encoded in the
- *   time dependence of the surface.
+ *   time dependence of the surface;
+ * - a `MeshRigidBody2D` built from the boundary of a mesh (issue #587): the
+ *   indenter is the regular n-gon inscribed in the circle, n = 16384,
+ *   triangulated as a fan, carrying the same rigid-body motion. The
+ *   tessellated indenter is a mesh "tool": the sagitta of the inscribed
+ *   polygon, R (1 - cos(pi/n)) ~ 1.8e-7, is more than three orders of
+ *   magnitude below the indentation depth, hence the checks are run with
+ *   the same tolerances as for the analytic indenters, and the contact
+ *   zone, about twice the target half-width, still spans about sixteen
+ *   facets;
+ * - a `MeshRigidBody2D` built from the boundary of a second-order mesh
+ *   (issue #604): the indenter is the circle tessellated by parabolic
+ *   segments, n = 1024, each segment going through three points of the
+ *   circle. The geometric error is O(h^4), the contact nodes lie on curved
+ *   facets and the Hessian of the signed distance is the shape operator of
+ *   the parabolic arc: the checks are run with the same tolerances, and the
+ *   contact zone spans about two facets per segment.
  *
  * The problem is symmetric about the indenter axis, so only the half-domain
  * on one side of this axis is modelled: the symmetry condition u_x = 0 is
@@ -99,11 +115,17 @@
 #include <limits>
 #include <map>
 #include <memory>
+#include <utility>
 #include <vector>
 
 #include <mfem/fem/coefficient.hpp>
+#include <mfem/fem/fespace.hpp>
 #include <mfem/fem/gridfunc.hpp>
+#include <mfem/mesh/segment.hpp>
+#include <mfem/mesh/triangle.hpp>
+#include "MFEMMGIS/Constraints/RigidBody/MeshRigidBody2D.hxx"
 #include "MFEMMGIS/Constraints/RigidBody/RigidBodyFactory.hxx"
+#include "MFEMMGIS/Constraints/RigidBody/RigidBodyMotion2D.hxx"
 #include "MFEMMGIS/Constraints/RigidBodyUnilateralContact.hxx"
 #include "MFEMMGIS/Material.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
@@ -384,7 +406,12 @@ namespace {
     //! \brief CircleRigidBody2D built by the RigidBodyFactory
     factory,
     //! \brief GeneralRigidBody2D built by an implicit surface
-    general
+    general,
+    //! \brief MeshRigidBody2D built from a tessellated circle
+    mesh,
+    //! \brief MeshRigidBody2D built from a circle tessellated by parabolic
+    //! segments (issue #604)
+    mesh2
   };
 
   //! \brief string representation of an indenter variant
@@ -394,9 +421,152 @@ namespace {
         return "CircleRigidBody2D from the factory";
       case Indenter::general:
         return "GeneralRigidBody2D from an implicit surface";
+      case Indenter::mesh:
+        return "MeshRigidBody2D from a tessellated circle";
+      case Indenter::mesh2:
+        return "MeshRigidBody2D from a parabolic tessellated circle";
     }
     return "unknown indenter";
   }
+
+  /*!
+   * \brief number of segments of the tessellated indenter: the regular
+   * n-gon inscribed in the circle of radius R. The sagitta of the polygon,
+   * R (1 - cos(pi/n)), is about 1.8e-7, more than three orders of magnitude
+   * below the indentation depth, hence the tessellated indenter is checked
+   * against the same analytical relations as the analytic ones.
+   */
+  constexpr const int indenter_segments = 16384;
+
+  /*!
+   * \brief build the mesh of the tessellated indenter: the regular
+   * n-gon inscribed in the circle of radius R centred at (cx, cy0),
+   * triangulated as a fan of triangles from the centre of the polygon. The
+   * vertices are ordered counter-clockwise and phase-shifted by half a
+   * segment, hence a facet straddles the lowest point of the circle
+   * symmetrically about the axis of symmetry: its normal is vertical, as
+   * the normal of the analytic circle at the node lying on the symmetry
+   * cut, whose horizontal displacement is prescribed: the contact row of
+   * this node is then purely vertical and does not act on the prescribed
+   * degree of freedom, which the enforcement rejects. The boundary segments
+   * are oriented so that the interior of the polygon lies on their left:
+   * the normals of the extracted facets point outward.
+   * \return the indenter mesh
+   */
+  mfem::Mesh buildIndenterMesh() {
+    mfem::Mesh mesh(2, indenter_segments + 1, indenter_segments,
+                    indenter_segments, 2);
+    mesh.AddVertex(cx, cy0);
+    for (int k = 0; k != indenter_segments; ++k) {
+      const auto theta =
+          2.0 * M_PI * (k + 0.5) / indenter_segments;
+      mesh.AddVertex(cx + R * std::cos(theta), cy0 + R * std::sin(theta));
+    }
+    for (int k = 0; k != indenter_segments; ++k) {
+      mesh.AddElement(new mfem::Triangle(
+          0, 1 + k, 1 + (k + 1) % indenter_segments, 1));
+    }
+    for (int k = 0; k != indenter_segments; ++k) {
+      mesh.AddBdrElement(new mfem::Segment(
+          1 + k, 1 + (k + 1) % indenter_segments, 1));
+    }
+    mesh.FinalizeTopology();
+    return mesh;
+  }
+
+  /*!
+   * \brief number of segments of the parabolic tessellated indenter: the
+   * regular n-gon inscribed in the circle, refined to second order and the
+   * midside nodes moved onto the circle. Each boundary segment is the
+   * parabolic arc going through three points of the circle, hence the
+   * geometric error is O(h^4) and the tessellation can be much coarser than
+   * the first-order one (issue #604)
+   */
+  constexpr const int quadratic_indenter_segments = 1024;
+
+  /*!
+   * \brief build the mesh of the parabolic tessellated indenter: the regular
+   * n-gon inscribed in the circle of radius R centred at (cx, cy0),
+   * triangulated as a fan of triangles from the centre of the polygon,
+   * refined to second order and the midside nodes of the boundary segments
+   * moved onto the circle (issue #604). The vertices are ordered
+   * counter-clockwise and phase-shifted by half a segment, hence the segment
+   * straddling the lowest point of the circle is symmetric about the axis of
+   * symmetry: its parabolic arc has a vertical normal at the lowest point,
+   * as the normal of the analytic circle, and the contact row of the node
+   * lying on the symmetry cut is purely vertical. The boundary segments are
+   * oriented so that the interior of the polygon lies on their left: the
+   * normals of the extracted facets point outward.
+   * \return the parabolic indenter mesh
+   */
+  mfem::Mesh buildQuadraticIndenterMesh() {
+    mfem::Mesh mesh(2, quadratic_indenter_segments + 1,
+                    quadratic_indenter_segments, quadratic_indenter_segments,
+                    2);
+    mesh.AddVertex(cx, cy0);
+    for (int k = 0; k != quadratic_indenter_segments; ++k) {
+      const auto theta = 2.0 * M_PI * (k + 0.5) / quadratic_indenter_segments;
+      mesh.AddVertex(cx + R * std::cos(theta), cy0 + R * std::sin(theta));
+    }
+    for (int k = 0; k != quadratic_indenter_segments; ++k) {
+      mesh.AddElement(new mfem::Triangle(
+          0, 1 + k, 1 + (k + 1) % quadratic_indenter_segments, 1));
+    }
+    for (int k = 0; k != quadratic_indenter_segments; ++k) {
+      mesh.AddBdrElement(new mfem::Segment(
+          1 + k, 1 + (k + 1) % quadratic_indenter_segments, 1));
+    }
+    mesh.FinalizeTopology();
+    // second order: the midside nodes sit at the chord midpoints
+    mesh.SetCurvature(2, false, 2, mfem::Ordering::byVDIM);
+    auto* const nodes = mesh.GetNodes();
+    auto* const fes = nodes->FESpace();
+    for (int i = 0; i != mesh.GetNBE(); ++i) {
+      mfem::Array<int> vdofs;
+      fes->GetBdrElementVDofs(i, vdofs);
+      // the dofs of the segment nodes, laid out by component as in the mesh
+      // transformation
+      const int nnodes = vdofs.Size() / 2;
+      const auto pos = [&](const int j) noexcept {
+        return std::pair<double, double>{(*nodes)(vdofs[j]),
+                                         (*nodes)(vdofs[nnodes + j])};
+      };
+      // the midside node sits at the chord midpoint: it is the node closest
+      // to the midpoint of the other two nodes, whatever their dof ordering
+      int jm = -1;
+      auto best = std::numeric_limits<double>::max();
+      for (int j = 0; j != nnodes; ++j) {
+        const auto [xj, yj] = pos(j);
+        double sx = 0.0;
+        double sy = 0.0;
+        int no = 0;
+        for (int k = 0; k != nnodes; ++k) {
+          if (k == j) {
+            continue;
+          }
+          const auto [xk, yk] = pos(k);
+          sx += xk;
+          sy += yk;
+          ++no;
+        }
+        sx /= no;
+        sy /= no;
+        const double d = std::hypot(xj - sx, yj - sy);
+        if (d < best) {
+          best = d;
+          jm = j;
+        }
+      }
+      // move the midside node onto the circle
+      const auto [xm, ym] = pos(jm);
+      const double dx = xm - cx;
+      const double dy = ym - cy0;
+      const double nn = std::hypot(dx, dy);
+      (*nodes)(vdofs[jm]) = cx + R * dx / nn;
+      (*nodes)(vdofs[nnodes + jm]) = cy0 + R * dy / nn;
+    }
+    return mesh;
+  }  // end of buildQuadraticIndenterMesh
 
   /*!
    * \brief run the Hertz verification for one indenter variant
@@ -497,6 +667,53 @@ namespace {
               return (y - cy(t)) / std::hypot(x - cx, y - cy(t));
             }) |
             or_die;
+        break;
+      }
+      case Indenter::mesh: {
+        // the indenter is the regular n-gon inscribed in the circle, built
+        // from the boundary of a mesh (issue #587): the descent is provided
+        // by the rigid-body motion of the mesh body, as for the
+        // CircleRigidBody2D variant
+        auto indenter_mesh = buildIndenterMesh();
+        const mfem_mgis::RigidBodyMotion2D motion(
+            mfem_mgis::makePoint<2>(0.0, 0.0),
+            mfem_mgis::makePoint<2>(0.0, -v), 0.0, 0.0);
+        auto body = mfem_mgis::make_unique<mfem_mgis::MeshRigidBody2D>(
+            ctx, indenter_mesh, std::vector<mfem_mgis::size_type>{}, false,
+            motion);
+        if (isInvalid(body)) {
+          mfem_mgis::getErrorStream()
+              << "cannot build the tessellated indenter\n"
+              << ctx.getErrorMessage() << "\n";
+          return false;
+        }
+        contact->defineRigidBody(ctx, std::move(body)) | or_die;
+        break;
+      }
+      case Indenter::mesh2: {
+        // the indenter is the circle tessellated by parabolic segments (issue
+        // #604): each boundary segment goes through three points of the
+        // circle, hence the geometric error is O(h^4) and the tessellation
+        // is much coarser than the first-order one. The contact nodes lie on
+        // curved facets: the Hessian of the signed distance is the shape
+        // operator of the parabolic arc, and the consistent linearization of
+        // the contact constraint stays exact. The descent is provided by the
+        // rigid-body motion of the mesh body, as for the CircleRigidBody2D
+        // variant
+        auto indenter_mesh = buildQuadraticIndenterMesh();
+        const mfem_mgis::RigidBodyMotion2D motion(
+            mfem_mgis::makePoint<2>(0.0, 0.0), mfem_mgis::makePoint<2>(0.0, -v),
+            0.0, 0.0);
+        auto body = mfem_mgis::make_unique<mfem_mgis::MeshRigidBody2D>(
+            ctx, indenter_mesh, std::vector<mfem_mgis::size_type>{}, false,
+            motion);
+        if (isInvalid(body)) {
+          mfem_mgis::getErrorStream()
+              << "cannot build the parabolic tessellated indenter\n"
+              << ctx.getErrorMessage() << "\n";
+          return false;
+        }
+        contact->defineRigidBody(ctx, std::move(body)) | or_die;
         break;
       }
     }
@@ -631,8 +848,10 @@ int main(int argc, char** argv) {
   mfem_mgis::unit_tests::parseCommandLineOptions(parameters, argc, argv);
   auto success = true;
   // every indenter variant is exercised: the analytic body built by the
-  // factory and the implicit surface
-  for (const auto indenter : {Indenter::factory, Indenter::general}) {
+  // factory, the implicit surface, the tessellated mesh body and the
+  // parabolic tessellated mesh body (issue #604)
+  for (const auto indenter : {Indenter::factory, Indenter::general,
+                              Indenter::mesh, Indenter::mesh2}) {
     if (!runHertzTest(ctx, parameters, indenter, success)) {
       return EXIT_FAILURE;
     }

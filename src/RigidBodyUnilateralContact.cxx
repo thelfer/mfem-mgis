@@ -32,7 +32,12 @@
 #include "MFEMMGIS/Constraints/NormalConstraints.hxx"
 #include "MFEMMGIS/Constraints/RigidBody/GeneralRigidBody2D.hxx"
 #include "MFEMMGIS/Constraints/RigidBody/GeneralRigidBody3D.hxx"
+#include "MFEMMGIS/Constraints/RigidBody/MeshRigidBody2D.hxx"
+#include "MFEMMGIS/Constraints/RigidBody/MeshRigidBody3D.hxx"
 #include "MFEMMGIS/Constraints/RigidBody/RigidBodyFactory.hxx"
+#ifdef MFEM_USE_MPI
+#include <mfem/mesh/pmesh.hpp>
+#endif /* MFEM_USE_MPI */
 #include "MFEMMGIS/Constraints/RigidBodyUnilateralContact.hxx"
 
 namespace mfem_mgis {
@@ -44,6 +49,8 @@ namespace mfem_mgis {
      * whether a node of the contacted boundary belongs to the active set
      */
     constexpr const auto gap_tolerance = real{1e-10};
+    // change of the unit contact normal below which it is considered settled
+    constexpr const auto normal_tolerance = real{1e-8};
 
     /*!
      * \brief tolerance under which the distance of the nodes of the active
@@ -56,6 +63,50 @@ namespace mfem_mgis {
      */
     constexpr const auto stagnation_tolerance = real{1e-6};
     constexpr const auto stagnation_position_tolerance = real{1e-9};
+
+    /*!
+     * \brief orthonormal tangent basis of the contact plane: t1 (and t2 in
+     * three dimensions) span the plane orthogonal to the unit contact normal
+     * n_r. t1 is the normalized cross product of n_r with the coordinate axis
+     * whose component of n_r is smallest in magnitude, hence non-degenerate
+     * and deterministic; t2 = n_r x t1. R5.03.52 derives the basis from the
+     * master surface parametrization, which the rigid body outer surface does
+     * not provide: the basis choice is ours and the physics does not depend
+     * on it, the tangent plane being the same
+     */
+    void computeTangentBasis(const mfem::Vector& n_r, const int dim,
+                             mfem::Vector& t1, mfem::Vector& t2) {
+      t1.SetSize(dim);
+      t2.SetSize(dim);
+      if (dim == 2) {
+        t1[0] = -n_r[1];
+        t1[1] = n_r[0];
+        return;
+      }
+      auto m = 0;
+      auto smallest = std::abs(n_r[0]);
+      for (int k = 1; k != 3; ++k) {
+        if (std::abs(n_r[k]) < smallest) {
+          smallest = std::abs(n_r[k]);
+          m = k;
+        }
+      }
+      // t1 = normalize(e_m x n_r)
+      mfem::Vector e(dim);
+      e = 0.0;
+      e[m] = 1.0;
+      t1[0] = e[1] * n_r[2] - e[2] * n_r[1];
+      t1[1] = e[2] * n_r[0] - e[0] * n_r[2];
+      t1[2] = e[0] * n_r[1] - e[1] * n_r[0];
+      const auto n1 = t1.Norml2();
+      if (n1 > real{}) {
+        t1 *= 1.0 / n1;
+      }
+      // t2 = n_r x t1
+      t2[0] = n_r[1] * t1[2] - n_r[2] * t1[1];
+      t2[1] = n_r[2] * t1[0] - n_r[0] * t1[2];
+      t2[2] = n_r[0] * t1[1] - n_r[1] * t1[0];
+    }
 
     template <bool parallel>
     void checkBoundaryAttributes(attributes::MayThrow,
@@ -667,10 +718,22 @@ namespace mfem_mgis {
                 "enforcement strategy, either a string ('Elimination' or "
                 "'LagrangeMultipliers') or a dictionary whose single key is "
                 "the name of the strategy and whose value is a dictionary of "
-                "the method parameters of the strategy");
+                "the method parameters of the strategy")
+            .add<Parameters, std::string>(
+                "FrictionModel",
+                "friction model, a dictionary whose single key is the name of "
+                "the model ('Coulomb') and whose value is a dictionary of the "
+                "parameters of the model");
     validator.validate(ctx, params) | or_raise;
     this->setStrategySpecifications(
         extractStrategySpecifications(may_throw, params));
+    // the friction model is selected by the FrictionModel parameter, whose
+    // value is a dictionary with a single entry, the name of the friction
+    // model, associated with a dictionary of the parameters of the model
+    if (contains(params, "FrictionModel")) {
+      this->parseFrictionModel(
+          may_throw, get<Parameters>(may_throw, params, "FrictionModel"));
+    }
     // the rigid body is built from the Body parameter, either by the
     // RigidBodyFactory or retrieved from the mesh discretization
     auto handle = getRigidBodyHandle(may_throw, ctx, fed, params);
@@ -681,6 +744,203 @@ namespace mfem_mgis {
     this->defineRigidBody(ctx, std::move(handle)) | or_raise;
   }  // end of
      // RigidBodyUnilateralContact::RigidBodyUnilateralContact
+
+  void RigidBodyUnilateralContact::parseFrictionModel(
+      attributes::Throwing throwing, const Parameters& fm) {
+    // the FrictionModel parameter is a dictionary with a single entry, the
+    // name of the friction model, associated with a dictionary of the
+    // parameters of the model, as extracted by extractFactoryArgument. The
+    // members are committed on success only, so that a failure leaves the
+    // constraint unchanged, as in setRigidBody
+    const auto [model, model_parameters] =
+        extractFactoryArgument(throwing, fm);
+    if (model != "Coulomb") {
+      raise("invalid friction model '" + model + "': expected 'Coulomb'");
+    }
+    // the friction resolution method is selected by the optional Method
+    // parameter of the model dictionary, AugmentedLagrangian by default
+    auto method = std::string{"AugmentedLagrangian"};
+    auto coefficient = real{};
+    auto friction_acceleration = std::string{"UAnderson"};
+    auto uzawa_tolerance = real{1e-9};
+    auto coefficient_found = false;
+    auto acceleration_found = false;
+    auto anderson_found = false;
+    auto acceleration_params_found = false;
+    auto uzawa_tolerance_found = false;
+    for (const auto& [name, value] : model_parameters) {
+      if (name == "Method") {
+        if (!is<std::string>(value)) {
+          raise("the Method parameter of the friction model '" + model +
+                "' must be a string");
+        }
+        method = get<std::string>(throwing, model_parameters, "Method");
+        if (method != "AugmentedLagrangian") {
+          raise("invalid friction method '" + method +
+                "': expected 'AugmentedLagrangian'");
+        }
+      } else if (name == "FrictionCoefficient") {
+        if (!is<real>(value)) {
+          raise("the FrictionCoefficient parameter must be a real");
+        }
+        coefficient =
+            get<real>(throwing, model_parameters, "FrictionCoefficient");
+        if ((!std::isfinite(coefficient)) || (coefficient <= 0.0)) {
+          raise(
+              "the FrictionCoefficient parameter must be strictly positive");
+        }
+        coefficient_found = true;
+      } else if (name == "Acceleration") {
+        // the fixed-point acceleration of the outer Uzawa iteration resolving
+        // the lagged semi-multipliers: UAnderson by default, None disables it
+        if (!is<std::string>(value)) {
+          raise("the Acceleration parameter of the friction model '" + model +
+                "' must be a string");
+        }
+        friction_acceleration =
+            get<std::string>(throwing, model_parameters, "Acceleration");
+        // the valid acceleration algorithms: the factory returns a null
+        // pointer for any other value, i.e. no acceleration
+        static const std::vector<std::string> valid_accelerations{
+            "None",   "CrossSecant", "UAnderson",    "Steffensen",
+            "Secant", "AlternateSecant", "Alternate2Delta", "AlternateDelta2",
+            "CrossedDelta2", "Crossed2Delta", "IronsTuck", "Castem"};
+        if (std::find(valid_accelerations.begin(), valid_accelerations.end(),
+                      friction_acceleration) == valid_accelerations.end()) {
+          raise("invalid Acceleration parameter '" + friction_acceleration +
+                "': expected 'None' or one of the acceleration algorithms");
+        }
+        acceleration_found = true;
+      } else if (name == "AndersonMethodOrder" ||
+                 name == "AndersonAlternance") {
+        // the Anderson method order (the number of stored iterates combined)
+        // and the alternance order (the mixing period) tune the UAnderson
+        // acceleration; they are positive integers, read leniently (int or
+        // double), and are only meaningful for the UAnderson acceleration,
+        // checked below. They are read by the algorithm from the model
+        // parameters
+        if (!is<real>(value)) {
+          raise("the " + name +
+                " parameter of the friction model '" + model +
+                "' must be an integer");
+        }
+        const auto n = get<real>(throwing, model_parameters, name);
+        if (n < 1.0 || n != std::floor(n)) {
+          raise("the " + name +
+                " parameter of the friction model '" + model +
+                "' must be an integer greater than or equal to one");
+        }
+        anderson_found = true;
+      } else if (name == "AccelerationTrigger" ||
+                 name == "AccelerationPeriod") {
+        // the trigger and the period tune the acceleration algorithms applying
+        // them; they are positive integers, read leniently (int or double), the
+        // per-algorithm minimum being enforced by the algorithm itself, and are
+        // only meaningful when an acceleration algorithm is selected, checked
+        // below. They are read by the selected algorithm from the model
+        // parameters
+        if (!is<real>(value)) {
+          raise("the " + name +
+                " parameter of the friction model '" + model +
+                "' must be an integer");
+        }
+        const auto n = get<real>(throwing, model_parameters, name);
+        if (n < 1.0 || n != std::floor(n)) {
+          raise("the " + name +
+                " parameter of the friction model '" + model +
+                "' must be an integer greater than or equal to one");
+        }
+        acceleration_params_found = true;
+      } else if (name == "AccelerationEpsilon") {
+        // the scale of the underlying iteration tolerance entering the
+        // degeneracy guards of the extrapolation formulas; it is a strictly
+        // positive real, read by the selected algorithm from the model
+        // parameters, and is only meaningful when an acceleration algorithm is
+        // selected, checked below
+        if (!is<real>(value)) {
+          raise("the AccelerationEpsilon parameter of the friction model '" +
+                model + "' must be a real");
+        }
+        const auto e =
+            get<real>(throwing, model_parameters, "AccelerationEpsilon");
+        if ((!std::isfinite(e)) || (e <= 0.0)) {
+          raise(
+              "the AccelerationEpsilon parameter must be strictly positive");
+        }
+        acceleration_params_found = true;
+      } else if (name == "UzawaTolerance") {
+        // the relative tolerance on the motion of the lagged semi-multipliers
+        // of the outer Uzawa iteration of the augmented Lagrangian method: it
+        // is a strictly positive real
+        if (!is<real>(value)) {
+          raise("the UzawaTolerance parameter of the friction model '" +
+                model + "' must be a real");
+        }
+        const auto t = get<real>(throwing, model_parameters, "UzawaTolerance");
+        if ((!std::isfinite(t)) || (t <= 0.0)) {
+          raise("the UzawaTolerance parameter must be strictly positive");
+        }
+        uzawa_tolerance = t;
+        uzawa_tolerance_found = true;
+      } else {
+        raise("unknown parameter '" + name + "' of the friction model '" +
+              model + "': expected 'Method', 'FrictionCoefficient', "
+              "'Acceleration', 'AndersonMethodOrder', "
+              "'AndersonAlternance', 'AccelerationTrigger', "
+              "'AccelerationPeriod', 'AccelerationEpsilon' or 'UzawaTolerance'"
+        );
+      }
+    }
+    if (!coefficient_found) {
+      raise(
+          "the Coulomb friction model requires the FrictionCoefficient "
+          "parameter");
+    }
+    // the Anderson parameters tune the UAnderson acceleration: they are only
+    // meaningful when it is selected
+    if (anderson_found && friction_acceleration != "UAnderson") {
+      raise(
+          "the AndersonMethodOrder and AndersonAlternance parameters of the "
+          "friction model are only meaningful for the UAnderson acceleration "
+          "of the AugmentedLagrangian friction resolution method");
+    }
+    // the trigger, the period and the degeneracy scale tune the acceleration
+    // algorithms: they are only meaningful when an acceleration is selected
+    if (acceleration_params_found && friction_acceleration == "None") {
+      raise(
+          "the AccelerationTrigger, AccelerationPeriod and "
+          "AccelerationEpsilon parameters of the friction model are only "
+          "meaningful for the acceleration algorithms of the "
+          "AugmentedLagrangian friction resolution method");
+    }
+    // the acceleration algorithm reads its own parameters from the friction
+    // model dictionary and may refuse them: it is created before the members are
+    // assigned, so that a failure leaves the constraint unchanged. Note that
+    // uzawa_tolerance_found is only meaningful with an acceleration: it sets the
+    // change of the directions under which they are no longer extrapolated
+    static_cast<void>(uzawa_tolerance_found);
+    auto new_acceleration = decltype(this->acceleration){};
+    if (friction_acceleration != "None") {
+      new_acceleration =
+          make_acceleration_algorithm(friction_acceleration, model_parameters);
+    }
+    this->friction_model = model;
+    this->friction_coefficient = coefficient;
+    this->friction_method = method;
+    this->friction_acceleration = friction_acceleration;
+    this->uzawa_tolerance = uzawa_tolerance;
+    this->acceleration = std::move(new_acceleration);
+  }  // end of RigidBodyUnilateralContact::parseFrictionModel
+
+  bool RigidBodyUnilateralContact::setFrictionModel(
+      Context& ctx, const Parameters& fm) noexcept {
+    try {
+      this->parseFrictionModel(attributes::Throwing{}, fm);
+      return true;
+    } catch (...) {
+      return mgis::registerExceptionInErrorBacktrace(ctx);
+    }
+  }  // end of RigidBodyUnilateralContact::setFrictionModel
 
   bool RigidBodyUnilateralContact::defineRigidBody(
       Context& ctx, std::unique_ptr<AbstractRigidBody2D> b) noexcept {
@@ -725,6 +985,52 @@ namespace mfem_mgis {
       return false;
     }
     return this->setRigidBody(ctx, std::move(b), false);
+  }  // end of defineRigidBody
+
+  bool RigidBodyUnilateralContact::defineRigidBody(
+      Context& ctx,
+      const mfem::Mesh& mesh,
+      std::vector<size_type> boundary_attributes,
+      const bool reverse_normals) noexcept {
+#ifdef MFEM_USE_MPI
+    // the boundary elements of a parallel mesh are distributed over the
+    // processes: the body would differ from one process to the next. The body
+    // shall be built from a sequential mesh, replicated on all the processes,
+    // see MeshRigidBody2D and MeshRigidBody3D
+    if (dynamic_cast<const mfem::ParMesh*>(&mesh) != nullptr) {
+      std::ignore = ctx.registerErrorMessage(
+          "RigidBodyUnilateralContact::defineRigidBody: a parallel mesh "
+          "cannot be used to build a rigid body: the body shall be built "
+          "from a sequential mesh, replicated on all the processes");
+      return false;
+    }
+#endif /* MFEM_USE_MPI */
+    if (mesh.SpaceDimension() != static_cast<int>(this->mesh_dimension)) {
+      std::ignore = ctx.registerErrorMessage(
+          "RigidBodyUnilateralContact::defineRigidBody: the spatial dimension "
+          "of the mesh is " +
+          std::to_string(mesh.SpaceDimension()) +
+          ", whereas the spatial dimension of the mesh of the constraint is " +
+          std::to_string(this->mesh_dimension));
+      return false;
+    }
+    // building the rigid body extracts the facets and allocates: an exception
+    // is reported here instead of terminating the process, see the A34 audit
+    // finding
+    try {
+      if (this->mesh_dimension == 2) {
+        auto body = std::make_unique<MeshRigidBody2D>(
+            mesh, boundary_attributes, reverse_normals, std::nullopt);
+        return this->setRigidBody(ctx, RigidBodyHandle(std::move(body)),
+                                  false);
+      }
+      auto body = std::make_unique<MeshRigidBody3D>(
+          mesh, boundary_attributes, reverse_normals, std::nullopt);
+      return this->setRigidBody(ctx, RigidBodyHandle(std::move(body)), false);
+    } catch (...) {
+      std::ignore = registerExceptionInErrorBacktrace(ctx);
+      return false;
+    }
   }  // end of defineRigidBody
 
   bool RigidBodyUnilateralContact::setRigidBody(Context& ctx,
@@ -907,6 +1213,8 @@ namespace mfem_mgis {
     auto new_candidate_matrix =
         std::make_unique<mfem::SparseMatrix>(n_rows, this->true_vsize);
     auto new_row_sigmas = std::vector<real>(n_rows);
+    auto new_row_normals =
+        std::vector<mfem::Vector>(n_rows, mfem::Vector(this->mesh_dimension));
     for (int r = 0; r != n_rows; ++r) {
       const auto& x = this->row_coordinates[r];
       const auto& n_b = this->row_boundary_normals[r];
@@ -961,6 +1269,7 @@ namespace mfem_mgis {
         }
       }
       new_row_sigmas[r] = sigma;
+      new_row_normals[r] = n_r;
       for (int d = 0; d != this->mesh_dimension; ++d) {
         // the components of the unit normal which are only round-off errors
         // are dropped, see `buildNormalConstraints`
@@ -985,6 +1294,7 @@ namespace mfem_mgis {
     // finding
     this->candidate_matrix = std::move(new_candidate_matrix);
     this->row_sigmas = std::move(new_row_sigmas);
+    this->row_normals = std::move(new_row_normals);
     this->row_gaps = std::move(new_row_gaps);
     // the active set is initially empty: the constraint is activated by the
     // active-set method implemented in `ConstrainedNewtonSolver`, starting
@@ -1011,6 +1321,8 @@ namespace mfem_mgis {
     // failure leaves the constraint unchanged, see the A33 audit finding
     auto new_candidate_matrix = std::make_unique<mfem::SparseMatrix>(
         n_rows, this->candidate_matrix->Width());
+    auto new_row_normals =
+        std::vector<mfem::Vector>(n_rows, mfem::Vector(this->mesh_dimension));
     for (int r = 0; r != n_rows; ++r) {
       const auto& x = this->row_coordinates[r];
       auto n_r = mfem::Vector(this->mesh_dimension);
@@ -1020,15 +1332,18 @@ namespace mfem_mgis {
         const auto n_norm = tfel::math::norm(n);
         if (!std::isfinite(n_norm) ||
             (tfel::math::ieee754::fpclassify(n_norm) == FP_ZERO)) {
-          std::ignore = ctx.registerErrorMessage(
-              "RigidBodyUnilateralContact::refreshContactNormals: the normal "
-              "of the rigid body outer surface vanishes at one of the "
-              "contacted boundary nodes");
-          return false;
-        }
-        const Point<2> nr = this->row_sigmas[r] * n / n_norm;
-        for (int d = 0; d != 2; ++d) {
-          n_r[d] = nr[d];
+          // the normal is undefined when the reference position of the node
+          // lies at the centre of the body: the indenter centre crossing a
+          // candidate point at deep indentation. The stored normal is kept:
+          // the row remains geometrically valid and the gap, evaluated at
+          // the deformed position, still decides the membership (issue
+          // #595)
+          n_r = this->row_normals[r];
+        } else {
+          const Point<2> nr = this->row_sigmas[r] * n / n_norm;
+          for (int d = 0; d != 2; ++d) {
+            n_r[d] = nr[d];
+          }
         }
       } else {
         const Point<3> x3 = tfel::math::makeTVector3D(x[0], x[1], x[2]);
@@ -1036,17 +1351,21 @@ namespace mfem_mgis {
         const auto n_norm = tfel::math::norm(n);
         if (!std::isfinite(n_norm) ||
             (tfel::math::ieee754::fpclassify(n_norm) == FP_ZERO)) {
-          std::ignore = ctx.registerErrorMessage(
-              "RigidBodyUnilateralContact::refreshContactNormals: the normal "
-              "of the rigid body outer surface vanishes at one of the "
-              "contacted boundary nodes");
-          return false;
-        }
-        const Point<3> nr = this->row_sigmas[r] * n / n_norm;
-        for (int d = 0; d != 3; ++d) {
-          n_r[d] = nr[d];
+          // the normal is undefined when the reference position of the node
+          // lies at the centre of the body: the indenter centre crossing a
+          // candidate point at deep indentation. The stored normal is kept:
+          // the row remains geometrically valid and the gap, evaluated at
+          // the deformed position, still decides the membership (issue
+          // #595)
+          n_r = this->row_normals[r];
+        } else {
+          const Point<3> nr = this->row_sigmas[r] * n / n_norm;
+          for (int d = 0; d != 3; ++d) {
+            n_r[d] = nr[d];
+          }
         }
       }
+      new_row_normals[r] = n_r;
       for (int d = 0; d != this->mesh_dimension; ++d) {
         // the components of the unit normal which are only round-off errors
         // are dropped, as in buildCandidateRows
@@ -1058,6 +1377,7 @@ namespace mfem_mgis {
     }
     new_candidate_matrix->Finalize();
     this->candidate_matrix = std::move(new_candidate_matrix);
+    this->row_normals = std::move(new_row_normals);
     return true;
   }  // end of refreshContactNormals
 
@@ -1116,7 +1436,12 @@ namespace mfem_mgis {
       // failure leaves the previous gaps intact, see the A33 audit finding
       this->current_time = t;
       this->previous_gap_error = std::numeric_limits<real>::infinity();
+      this->previous_normal_change = std::numeric_limits<real>::infinity();
       this->has_released_rows = false;
+      this->single_row_updates = false;
+      this->visited_active_sets.clear();
+      this->single_status_updates = false;
+      this->visited_statuses.clear();
       // the contact normal follows the motion of the rigid body under the
       // finite strain hypothesis: it is evaluated again at the reference
       // position of the nodes and at the time at the end of the time step,
@@ -1151,9 +1476,298 @@ namespace mfem_mgis {
     }
   }  // end of updateConstraintValue
 
+  bool RigidBodyUnilateralContact::refreshRowGeometry(
+      Context& ctx, const mfem::Vector& u, std::vector<real>& distances,
+      real& normal_change) noexcept {
+    // the distances and the normals at the deformed position of the nodes
+    // are computed first, so that the candidate rows and the row gaps are
+    // left unchanged on failure, see the A33 audit finding
+    distances.clear();
+    distances.reserve(this->row_dofs.size());
+    auto new_normals = std::vector<mfem::Vector>{};
+    new_normals.reserve(this->row_dofs.size());
+    normal_change = real{};
+    for (int r = 0; r != this->candidate_matrix->Height(); ++r) {
+      const auto& dofs = this->row_dofs[r];
+      auto d = real{};
+      auto n_r = mfem::Vector(this->mesh_dimension);
+      if (this->mesh_dimension == 2) {
+        const auto& x = this->row_coordinates[r];
+        const auto x2 = tfel::math::makeTVector2D(
+            x[0] + u[dofs[0]], x[1] + u[dofs[1]]);
+        d = this->rigid_body->distance(x2, this->current_time);
+        const Point<2> n = this->rigid_body->normal(x2, this->current_time);
+        const auto n_norm = tfel::math::norm(n);
+        // the normal is undefined at the centre of the body: the stored
+        // normal is kept, which leaves the row unchanged
+        if (std::isfinite(n_norm) &&
+            (tfel::math::ieee754::fpclassify(n_norm) != FP_ZERO)) {
+          const Point<2> nr = this->row_sigmas[r] * n / n_norm;
+          for (int k = 0; k != 2; ++k) {
+            n_r[k] = nr[k];
+          }
+        } else {
+          n_r = this->row_normals[r];
+        }
+        // diagnostic of the row geometry, see finding 8.1 of the audit of the
+        // RigidBodyContact code: enabled by the MFEM_MGIS_CONTACT_DEBUG
+        // environment variable, it reports the deformed position, the signed
+        // distance and the contact normal of the row, for the deep-indentation
+        // work item tracked as issue #595. It is off by default
+        static const bool debug =
+            std::getenv("MFEM_MGIS_CONTACT_DEBUG") != nullptr;
+        if (debug) {
+          std::cerr << "row " << r << ": p (" << x2[0] << ", " << x2[1]
+                    << ") d " << d << " sigma " << this->row_sigmas[r]
+                    << " n_r (" << n_r[0] << ", " << n_r[1] << ")"
+                    << std::endl;
+        }
+      } else {
+        const auto& x = this->row_coordinates[r];
+        const auto x3 = tfel::math::makeTVector3D(
+            x[0] + u[dofs[0]], x[1] + u[dofs[1]], x[2] + u[dofs[2]]);
+        d = this->rigid_body->distance(x3, this->current_time);
+        const Point<3> n = this->rigid_body->normal(x3, this->current_time);
+        const auto n_norm = tfel::math::norm(n);
+        if (std::isfinite(n_norm) &&
+            (tfel::math::ieee754::fpclassify(n_norm) != FP_ZERO)) {
+          const Point<3> nr = this->row_sigmas[r] * n / n_norm;
+          for (int k = 0; k != 3; ++k) {
+            n_r[k] = nr[k];
+          }
+        } else {
+          n_r = this->row_normals[r];
+        }
+      }
+      if (!std::isfinite(d)) {
+        // this function takes a Context and shall not throw: the failure is
+        // registered and signalled by the false return value, like in
+        // `updateActiveSet`
+        std::ignore = ctx.registerErrorMessage(
+            "RigidBodyUnilateralContact::refreshRowGeometry: the signed "
+            "distance to the rigid body outer surface is not finite at one of "
+            "the contacted boundary nodes");
+        return false;
+      }
+      distances.push_back(d);
+      new_normals.push_back(std::move(n_r));
+      for (int k = 0; k != this->mesh_dimension; ++k) {
+        normal_change = std::max(
+            normal_change,
+            std::abs(new_normals[r][k] - this->row_normals[r][k]));
+      }
+    }
+    // the candidate rows are rebuilt with the normals at the deformed
+    // position of the nodes and committed on success, so that a failure
+    // leaves the constraint unchanged, see the A33 audit finding. The sigmas
+    // and the row scales are kept: they are fixed by the initial evaluation
+    // of the normals, see buildCandidateRows
+    auto new_candidate_matrix = std::make_unique<mfem::SparseMatrix>(
+        this->candidate_matrix->Height(), this->candidate_matrix->Width());
+    for (int r = 0; r != this->candidate_matrix->Height(); ++r) {
+      for (int k = 0; k != this->mesh_dimension; ++k) {
+        // the components of the unit normal which are only round-off errors
+        // are dropped, as in buildCandidateRows
+        if (std::abs(new_normals[r][k]) > 1e-10) {
+          new_candidate_matrix->Add(
+              r, this->row_dofs[r][k],
+              this->row_scales[r] * new_normals[r][k]);
+        }
+      }
+    }
+    new_candidate_matrix->Finalize();
+    this->candidate_matrix = std::move(new_candidate_matrix);
+    this->row_normals = std::move(new_normals);
+    // the gaps `h_i n_r,i . u_i` are recomputed with the refreshed rows, so
+    // that the right-hand side of the exposed rows stays consistent with the
+    // contact normal: the residual of an exposed row reads
+    // h_i sigma_i d(x_i + u_i, t), the residual of the continuous constraint
+    this->gap_work.SetSize(this->candidate_matrix->Height());
+    this->candidate_matrix->Mult(u, this->gap_work);
+    for (int r = 0; r != this->candidate_matrix->Height(); ++r) {
+      const auto gap = -this->row_sigmas[r] * distances[r];
+      this->row_gaps[r] = this->gap_work[r] + this->row_scales[r] * gap;
+    }
+    this->updateRowBodyDisplacements(u);
+    return true;
+  }  // end of RigidBodyUnilateralContact::refreshRowGeometry
+
+  void RigidBodyUnilateralContact::initializeRowStatus(
+      const int r, const mfem::Vector& u, const real slip_tolerance) {
+    if ((!this->hasFriction()) ||
+        (this->sticking_rows.size() !=
+         static_cast<std::size_t>(this->candidate_matrix->Height()))) {
+      return;
+    }
+    // a node which enters the contact for the first time sticks during the next
+    // internal solve, and its status is then decided from the forces of this
+    // solve. A node which has left the contact during the same resolution slips
+    // in the direction of its displacement: with the status it had when its
+    // normal force became tensile, it would be released again, forever
+    this->sticking_rows[r] = 1;
+    if (this->released_rows[r] == 0) {
+      return;
+    }
+    auto s = this->computeSlip(r, u);
+    if (const auto n = s.Norml2(); n > slip_tolerance) {
+      s *= 1.0 / n;
+      this->row_semi_multipliers[r] = s;
+      this->sticking_rows[r] = 0;
+    }
+  }  // end of RigidBodyUnilateralContact::initializeRowStatus
+
+  int RigidBodyUnilateralContact::selectSingleRow(
+      const std::vector<real>& values) const noexcept {
+    const auto p = std::max_element(values.begin(), values.end());
+    auto selected = (p != values.end()) && (*p > 0)
+                        ? static_cast<int>(p - values.begin())
+                        : -1;
+#ifdef MFEM_USE_MPI
+    if (this->comm != MPI_COMM_NULL) {
+      // the first of the processes holding the largest value is selected
+      struct {
+        double value;
+        int rank;
+      } local, global;
+      local.value = selected != -1 ? static_cast<double>(*p) : 0.0;
+      MPI_Comm_rank(this->comm, &(local.rank));
+      MPI_Allreduce(&local, &global, 1, MPI_DOUBLE_INT, MPI_MAXLOC, this->comm);
+      if (global.rank != local.rank) {
+        selected = -1;
+      }
+    }
+#endif /* MFEM_USE_MPI */
+    return selected;
+  }  // end of RigidBodyUnilateralContact::selectSingleRow
+
+  std::vector<int> RigidBodyUnilateralContact::selectPenetratingRows(
+      const std::vector<real>& penetrations) {
+    const auto is_true_on_any_process = [this](const bool b) {
+#ifdef MFEM_USE_MPI
+      if (this->comm != MPI_COMM_NULL) {
+        return isTrueOnAnyProcess(this->comm, b);
+      }
+#endif /* MFEM_USE_MPI */
+      return b;
+    };
+    const auto has_released_rows_on_any_process =
+        is_true_on_any_process(this->has_released_rows);
+    if (!this->single_row_updates) {
+      auto selected = std::vector<int>{};
+      auto candidate = this->active_rows;
+      // the updates do not cycle if an active set comes back with other
+      // stick/slip statuses, which are thus part of the comparison
+      const auto has_statuses =
+          this->hasFriction() &&
+          (this->sticking_rows.size() == candidate.size()) &&
+          (this->released_rows.size() == candidate.size());
+      for (std::size_t r = 0; r != penetrations.size(); ++r) {
+        if (penetrations[r] > 0) {
+          selected.push_back(static_cast<int>(r));
+          // see initializeRowStatus
+          candidate[r] = has_statuses && (this->released_rows[r] != 0) ? 2 : 1;
+        } else if (has_statuses && (candidate[r] != 0) &&
+                   (this->sticking_rows[r] == 0)) {
+          candidate[r] = 2;
+        }
+      }
+      if (!is_true_on_any_process((!selected.empty()) ||
+                                  has_released_rows_on_any_process)) {
+        return selected;
+      }
+      // the new active set is compared to the ones which have already been
+      // submitted to a resolution
+      auto cycle = false;
+      for (const auto& v : this->visited_active_sets) {
+        if (!is_true_on_any_process(v != candidate)) {
+          cycle = true;
+        }
+      }
+      if (!cycle) {
+        this->visited_active_sets.push_back(std::move(candidate));
+        return selected;
+      }
+      this->single_row_updates = true;
+    }
+    if (has_released_rows_on_any_process) {
+      // a single change per iteration
+      return {};
+    }
+    const auto r = this->selectSingleRow(penetrations);
+    return r != -1 ? std::vector<int>{r} : std::vector<int>{};
+  }  // end of RigidBodyUnilateralContact::selectPenetratingRows
+
+  void RigidBodyUnilateralContact::selectStatusUpdates(
+      std::vector<real>& violations,
+      const std::vector<mfem::Vector>& directions) {
+    const auto is_true_on_any_process = [this](const bool b) {
+#ifdef MFEM_USE_MPI
+      if (this->comm != MPI_COMM_NULL) {
+        return isTrueOnAnyProcess(this->comm, b);
+      }
+#endif /* MFEM_USE_MPI */
+      return b;
+    };
+    if (!is_true_on_any_process(
+            std::any_of(violations.begin(), violations.end(),
+                        [](const real v) { return v > real{}; }))) {
+      return;
+    }
+    if (!this->single_status_updates) {
+      const auto status = [this](const int r, const mfem::Vector& direction) {
+        if ((this->mesh_dimension != 2) ||
+            (direction.Size() != this->mesh_dimension)) {
+          return char{2};
+        }
+        // the slip has only two directions in two dimensions
+        const auto& n_r = this->row_normals[r];
+        return direction[1] * n_r[0] - direction[0] * n_r[1] < real{} ? char{3}
+                                                                      : char{2};
+      };
+      auto candidate = std::vector<char>(violations.size(), 0);
+      for (std::size_t r = 0; r != violations.size(); ++r) {
+        if (!this->active_rows[r]) {
+          continue;
+        }
+        const auto changes = violations[r] > real{};
+        if (this->sticking_rows[r] != 0) {
+          candidate[r] =
+              changes ? status(static_cast<int>(r), directions[r]) : char{1};
+        } else {
+          candidate[r] = changes ? char{1}
+                                 : status(static_cast<int>(r),
+                                          this->row_semi_multipliers[r]);
+        }
+      }
+      auto cycle = false;
+      for (const auto& v : this->visited_statuses) {
+        if (!is_true_on_any_process(v != candidate)) {
+          cycle = true;
+        }
+      }
+      if (!cycle) {
+        this->visited_statuses.push_back(std::move(candidate));
+        return;
+      }
+      this->single_status_updates = true;
+    }
+    const auto selected = this->selectSingleRow(violations);
+    for (int r = 0; r != static_cast<int>(violations.size()); ++r) {
+      if (r != selected) {
+        violations[r] = real{};
+      }
+    }
+  }  // end of RigidBodyUnilateralContact::selectStatusUpdates
+
   std::optional<bool> RigidBodyUnilateralContact::updateActiveSet(
       Context& ctx, const mfem::Vector& u) noexcept {
     try {
+      // the contact membership is updated as usual, friction or not: the
+      // normal contact of the friction path is the row of the coupled system
+      // (the Signorini row of R5.03.52 enforces the gap at its fixed point,
+      // the row multiplier being the normal force). The friction status
+      // (stick/slip) is an outer decision of the friction state, see
+      // updateFrictionState.
       // computing the gaps `h_i n_r,i . u_i` for all the candidate rows
       this->gap_work.SetSize(this->candidate_matrix->Height());
       this->candidate_matrix->Mult(u, this->gap_work);
@@ -1175,13 +1789,19 @@ namespace mfem_mgis {
       if (this->small_strain) {
         // the gap is measured at the reference position of the nodes: a node
         // belongs to the active set as soon as the constraint is violated
+        auto penetrations = std::vector<real>(this->active_rows.size(), 0.0);
         for (int r = 0; r != this->candidate_matrix->Height(); ++r) {
           const auto penetration =
               (this->gap_work[r] - this->row_gaps[r]) / this->row_scales[r];
-          if ((!this->active_rows[r]) && (penetration > gap_tolerance * umax)) {
-            this->active_rows[r] = 1;
-            changed = true;
+          if ((!this->active_rows[r]) &&
+              (penetration > gap_tolerance * umax)) {
+            penetrations[r] = penetration;
           }
+        }
+        for (const auto r : this->selectPenetratingRows(penetrations)) {
+          this->active_rows[r] = 1;
+          this->initializeRowStatus(r, u, gap_tolerance * umax);
+          changed = true;
         }
       } else {
         // the gap is measured at the deformed position of the nodes: a node
@@ -1190,41 +1810,35 @@ namespace mfem_mgis {
         // active-set iteration, so that the fixed point of the iteration
         // places the nodes on the rigid body outer surface. The signed
         // distance is taken in the convention of the constraint, where it is
-        // positive as long as the node does not penetrate the body
+        // positive as long as the node does not penetrate the body. The
+        // distances, the normals, the candidate rows and the row gaps are
+        // refreshed by the shared geometry helper, which commits them on
+        // success only, so that the active set is left unchanged on failure
         auto gap_settled = true;
         auto gap_error = real{};
         auto max_position = real{};
-        // the distances are computed first, so that the active set is left
-        // unchanged on failure
         auto distances = std::vector<real>{};
-        distances.reserve(this->row_dofs.size());
-        for (int r = 0; r != this->candidate_matrix->Height(); ++r) {
-          const auto& dofs = this->row_dofs[r];
-          auto d = real{};
-          if (this->mesh_dimension == 2) {
-            const auto& x = this->row_coordinates[r];
-            d = this->rigid_body->distance(
-                tfel::math::makeTVector2D(x[0] + u[dofs[0]], x[1] + u[dofs[1]]),
-                this->current_time);
-          } else {
-            const auto& x = this->row_coordinates[r];
-            d = this->rigid_body->distance(
-                tfel::math::makeTVector3D(x[0] + u[dofs[0]], x[1] + u[dofs[1]],
-                                          x[2] + u[dofs[2]]),
-                this->current_time);
-          }
-          if (!std::isfinite(d)) {
-            // this function takes a Context and shall not throw: the failure
-            // is registered and signalled by the empty optional, like in
-            // `computeRowGaps`
-            std::ignore = ctx.registerErrorMessage(
-                "RigidBodyUnilateralContact::updateActiveSet: the signed "
-                "distance to the rigid body outer surface is not finite at "
-                "one of the contacted boundary nodes");
-            return std::nullopt;
-          }
-          distances.push_back(d);
+        // the largest change of the contact normal since the last refresh: it
+        // drives another iteration, so that the direction of the constraint
+        // follows the deformed position of the contact (consistent
+        // linearization, issue #582). The fixed point of this normal iteration
+        // is the solution of the active-set iteration, the fixed point of
+        // which is independent of the normal, see the class documentation
+        auto normal_change = real{};
+        auto refreshed =
+            this->refreshRowGeometry(ctx, u, distances, normal_change);
+#ifdef MFEM_USE_MPI
+        if (this->comm != MPI_COMM_NULL) {
+          // the selection of the rows below is a collective operation: a
+          // failure on one process must be seen by all of them
+          refreshed = isTrueOnAllProcesses(this->comm, refreshed);
         }
+#endif /* MFEM_USE_MPI */
+        if (!refreshed) {
+          return std::nullopt;
+        }
+        auto penetrations = std::vector<real>(this->active_rows.size(), 0.0);
+        auto tolerances = std::vector<real>(this->active_rows.size(), 0.0);
         for (int r = 0; r != this->candidate_matrix->Height(); ++r) {
           // signed distance in the convention of the constraint, at the
           // deformed position of the node
@@ -1242,14 +1856,26 @@ namespace mfem_mgis {
           const auto tolerance =
               std::max(gap_tolerance * umax,
                        100 * std::numeric_limits<real>::epsilon() * position);
+          tolerances[r] = tolerance;
           if ((!this->active_rows[r]) && (gap < -tolerance)) {
-            this->active_rows[r] = 1;
-            changed = true;
+            penetrations[r] = -gap;
           }
-          // the right-hand side of the exposed rows is refreshed so that the
-          // fixed point of the active-set iteration places the nodes on the
-          // rigid body outer surface
-          this->row_gaps[r] = this->gap_work[r] + this->row_scales[r] * gap;
+        }
+        for (const auto r : this->selectPenetratingRows(penetrations)) {
+          this->active_rows[r] = 1;
+          this->initializeRowStatus(r, u, gap_tolerance * umax);
+          changed = true;
+        }
+        for (int r = 0; r != this->candidate_matrix->Height(); ++r) {
+          const auto gap = -this->row_sigmas[r] * distances[r];
+          const auto tolerance = tolerances[r];
+          if (this->active_rows[r] && (this->exposed_normal_rows[r] < 0)) {
+            // the row is withheld, the displacement of the node being imposed
+            // by the Dirichlet boundary conditions, see rebuildExposedData: no
+            // iteration can change its gap. The rows activated above are not
+            // mapped yet, but they already require another iteration
+            continue;
+          }
           if (this->active_rows[r] && (std::abs(gap) > tolerance)) {
             // the gap has not reached its fixed point yet: another active-set
             // iteration is required, else the nodes would not lie on the
@@ -1270,10 +1896,56 @@ namespace mfem_mgis {
         this->previous_gap_error = (changed || this->has_released_rows)
                                        ? std::numeric_limits<real>::infinity()
                                        : gap_error;
+        // the change of the contact normal decreases at each iteration until
+        // it reaches the level of the round-off errors, like the gap error: a
+        // normal which has not settled drives another active-set iteration, so
+        // that the direction of the constraint follows the deformed position
+        // of the contact (consistent linearization, issue #582). The fixed
+        // point of the normal iteration is the solution of the active-set
+        // iteration, whose convergence is left unaffected
+        // the change of the unit normal has no dimension: it is not compared to
+        // a length, else the precision would depend on the units and on the
+        // distance between the mesh and the origin
+        auto normal_settled = (normal_change <= normal_tolerance);
+        normal_settled =
+            normal_settled ||
+            ((normal_change <= stagnation_tolerance) &&
+             (normal_change >= this->previous_normal_change));
+        this->previous_normal_change =
+            (changed || this->has_released_rows)
+                ? std::numeric_limits<real>::infinity()
+                : normal_change;
         this->has_released_rows = false;
         changed |= !gap_settled;
+        changed |= !normal_settled;
+        // the displacement of the material point of the body which a sticking
+        // node follows depends on the position of the node if the body turns
+        changed |= this->body_displacement_change >
+                   std::max(gap_tolerance * umax,
+                            100 * std::numeric_limits<real>::epsilon() *
+                                max_position);
       }
-      if (changed) {
+      // diagnostic of the active-set iteration, see finding 8.1 of the audit
+      // of the RigidBodyContact code: enabled by the MFEM_MGIS_CONTACT_DEBUG
+      // environment variable, it reports the state of the active-set
+      // iteration at the end of the update, for the deep-indentation work
+      // item tracked as issue #595. It is off by default
+      static const bool debug =
+          std::getenv("MFEM_MGIS_CONTACT_DEBUG") != nullptr;
+      if (debug) {
+        const auto n_active = std::count_if(
+            this->active_rows.begin(), this->active_rows.end(),
+            [](char v) { return v != 0; });
+        std::cerr << "active-set update: rows "
+                  << this->candidate_matrix->Height() << " active " << n_active
+                  << " changed " << (int)changed << " t " << this->current_time
+                  << " gap_err " << this->previous_gap_error
+                  << " norm_change " << this->previous_normal_change
+                  << std::endl;
+      }
+      // the statuses of the friction may have changed as well, see
+      // updateFrictionState
+      if (changed || this->are_exposed_data_outdated) {
         this->rebuildExposedData();
       }
       return changed;
@@ -1283,22 +1955,81 @@ namespace mfem_mgis {
     }
   }  // end of updateActiveSet
 
+  bool RigidBodyUnilateralContact::refreshConstraintRows(
+      Context& ctx, const mfem::Vector& u) noexcept {
+    try {
+      // under the small strain hypothesis the gap is measured at the reference
+      // position of the nodes: the rows of the constraint are constant with
+      // respect to the unknowns and there is nothing to refresh. The rigid
+      // body may be undefined: the rows are then empty or frozen, see
+      // updateConstraintValue
+      if (this->small_strain || !this->rigid_body.has_value()) {
+        return true;
+      }
+      // the distances, the normals, the candidate rows and the row gaps are
+      // refreshed at the deformed position of the nodes: the active set is
+      // left untouched, it is decided by updateActiveSet at the active-set
+      // iterations. The Newton iteration on the coupled system then sees the
+      // residual of the continuous constraint, whose tangent contains the
+      // curvature term assembled by the enforcement: the iteration is
+      // consistent, issue #582
+      std::vector<real> distances;
+      auto normal_change = real{};
+      if (!this->refreshRowGeometry(ctx, u, distances, normal_change)) {
+        return false;
+      }
+      // the exposed rows and their right-hand side are rebuilt from the
+      // refreshed candidate rows and gaps
+      this->rebuildExposedData();
+      return true;
+    } catch (...) {
+      std::ignore = registerExceptionInErrorBacktrace(ctx);
+      return false;
+    }
+  }  // end of RigidBodyUnilateralContact::refreshConstraintRows
+
   std::optional<bool> RigidBodyUnilateralContact::releaseTensileRows(
       Context& ctx,
       const mfem::Vector& row_multipliers,
       const real tolerance) noexcept {
     try {
       auto changed = false;
-      auto j = 0;
+      auto tractions = std::vector<real>(this->active_rows.size(), 0.0);
+      // the normal force conjugate to the exposed normal row of each active
+      // candidate row: the exposed rows mix the normal and the tangential
+      // rows of the friction path, so the force is read through the
+      // exposed-row mapping rather than a running index. The multipliers may
+      // predate the last membership change: an unmapped row is not released,
+      // its force being unavailable for one iteration, as for the friction
+      // bound, see ConstrainedNewtonSolver::fillConstraintFrictionMultipliers
       for (int r = 0; r != this->candidate_matrix->Height(); ++r) {
         if (!this->active_rows[r]) {
           continue;
         }
-        if (row_multipliers[j] * this->row_scales[r] < -tolerance) {
+        const auto exposed = this->exposed_normal_rows[r];
+        if ((exposed < 0) || (exposed >= row_multipliers.Size())) {
+          continue;
+        }
+        if (row_multipliers[exposed] * this->row_scales[r] < -tolerance) {
+          tractions[r] = -row_multipliers[exposed] * this->row_scales[r];
+        }
+      }
+      if (this->single_row_updates) {
+        const auto selected = this->selectSingleRow(tractions);
+        for (int r = 0; r != static_cast<int>(tractions.size()); ++r) {
+          if (r != selected) {
+            tractions[r] = 0;
+          }
+        }
+      }
+      for (int r = 0; r != static_cast<int>(tractions.size()); ++r) {
+        if (tractions[r] > 0) {
           this->active_rows[r] = 0;
+          if (r < static_cast<int>(this->released_rows.size())) {
+            this->released_rows[r] = 1;
+          }
           changed = true;
         }
-        ++j;
       }
       this->has_released_rows = changed;
       if (changed) {
@@ -1311,31 +2042,239 @@ namespace mfem_mgis {
     }
   }  // end of RigidBodyUnilateralContact::releaseTensileRows
 
-  void RigidBodyUnilateralContact::rebuildExposedData() {
-    const auto width = this->candidate_matrix->Width();
-    auto n_active = 0;
-    for (const auto a : this->active_rows) {
-      n_active += a;
+  void RigidBodyUnilateralContact::accumulateCurvatureHessian(
+      mfem::SparseMatrix& hessian, const mfem::Vector& row_multipliers,
+      const mfem::Vector& u) const noexcept {
+    // the curvature term is a feature of the finite strain hypothesis: under
+    // the small strain hypothesis the gap is measured at the reference
+    // position of the nodes, the rows of the constraint are constant with
+    // respect to the unknowns and their curvature vanishes
+    if (this->small_strain || !this->rigid_body.has_value()) {
+      return;
     }
-    this->constraint_matrix =
-        std::make_unique<mfem::SparseMatrix>(n_active, width);
-    this->constraint_rhs.SetSize(n_active);
-    this->row_starts.DeleteAll();
-    this->row_starts.Append(0);
-    auto new_row = 0;
+    const auto n_rows = this->constraint_matrix->Height();
+    // the multipliers are given in the order of the exposed rows, which the
+    // active rows describe in the candidate row order, see rebuildExposedData
+    if ((n_rows == 0) || (row_multipliers.Size() != n_rows)) {
+      return;
+    }
     for (int r = 0; r != this->candidate_matrix->Height(); ++r) {
       if (!this->active_rows[r]) {
         continue;
       }
-      for (int j = 0; j != this->candidate_matrix->RowSize(r); ++j) {
-        this->constraint_matrix->Add(
-            new_row, this->candidate_matrix->GetRowColumns(r)[j],
-            this->candidate_matrix->GetRowEntries(r)[j]);
+      // the multiplier of the normal row of the node: the exposed rows mix
+      // the normal and the tangential rows of the friction path, so the
+      // multiplier is read through the exposed-row mapping. The tangential
+      // rows carry no curvature: the slip is linear in the unknowns
+      const auto exposed = this->exposed_normal_rows[r];
+      if ((exposed < 0) || (exposed >= row_multipliers.Size())) {
+        continue;
+      }
+      const auto lambda = row_multipliers[exposed];
+      // the residual of the row reads c_r(u) = h_r sigma_r d(x_r + u_r, t):
+      // its Hessian with respect to the unknowns is h_r sigma_r Hess d(x_r +
+      // u_r, t), the curvature of the outer surface at the deformed position
+      // of the node, weighted by the scale, the orientation factor and the
+      // multiplier of the row
+      const auto weight = lambda * this->row_scales[r] * this->row_sigmas[r];
+      if (weight == real{}) {
+        continue;
+      }
+      const auto& dofs = this->row_dofs[r];
+      const auto& x = this->row_coordinates[r];
+      if (this->mesh_dimension == 2) {
+        const auto x2 = tfel::math::makeTVector2D(
+            x[0] + u[dofs[0]], x[1] + u[dofs[1]]);
+        const auto hess =
+            this->rigid_body->distanceHessian(x2, this->current_time);
+        // the bodies which do not provide the curvature of the signed
+        // distance contribute nothing: the linearization is then incomplete,
+        // quasi-Newton, the contact normal still following the deformed
+        // position of the nodes
+        if (!hess.has_value()) {
+          continue;
+        }
+        for (int k = 0; k != 2; ++k) {
+          for (int l = 0; l != 2; ++l) {
+            const auto v = weight * (*hess)(k, l);
+            if (v != real{}) {
+              hessian.Add(dofs[k], dofs[l], v);
+            }
+          }
+        }
+      } else {
+        const auto x3 = tfel::math::makeTVector3D(
+            x[0] + u[dofs[0]], x[1] + u[dofs[1]], x[2] + u[dofs[2]]);
+        const auto hess =
+            this->rigid_body->distanceHessian(x3, this->current_time);
+        if (!hess.has_value()) {
+          continue;
+        }
+        for (int k = 0; k != 3; ++k) {
+          for (int l = 0; l != 3; ++l) {
+            const auto v = weight * (*hess)(k, l);
+            if (v != real{}) {
+              hessian.Add(dofs[k], dofs[l], v);
+            }
+          }
+        }
+      }
+    }
+  }  // end of RigidBodyUnilateralContact::accumulateCurvatureHessian
+
+  void RigidBodyUnilateralContact::rebuildExposedData() {
+    const auto width = this->candidate_matrix->Width();
+    const auto n_rows = this->candidate_matrix->Height();
+    const auto n_tan = this->mesh_dimension - 1;
+    // the friction state may not be initialized yet (the exposed data are
+    // rebuilt at the beginning of the time step, before the friction state):
+    // until then no tangential row is exposed
+    const auto has_state =
+        this->hasFriction() &&
+        this->sticking_rows.size() == static_cast<std::size_t>(n_rows);
+    // the multiplier rows of the coupled system shall not act on the
+    // essential degrees of freedom, which the enforcement rejects: a row
+    // acting only on them is wholly determined by the Dirichlet boundary
+    // conditions and is withheld, the constraint being the boundary condition
+    // itself. The friction force of such a node is the boundary reaction,
+    // stripped from the essential degrees of freedom of the residual, see
+    // ConstrainedNewtonSolver::computeResidual. The tangential rows of a node
+    // are withheld one by one: a node of a symmetry plane still has to stick
+    // in the other tangential direction. A row partially acting on the
+    // essential degrees of freedom is not withheld: it hits the enforcement
+    // guard, a documented limitation of this first treatment
+    const auto& ess = this->contact_essential_dofs;
+    // the essential degrees of freedom are sorted once, so that the test is a
+    // binary search: the linear search was quadratic in the size of the
+    // contact boundary times the number of Dirichlet degrees of freedom, see
+    // finding 4.2 of the audit of the RigidBodyContact code
+    auto ess_sorted = ess;
+    std::sort(ess_sorted.begin(), ess_sorted.end());
+    const auto is_essential = [&ess_sorted](const int col) noexcept {
+      return std::binary_search(ess_sorted.begin(), ess_sorted.end(), col);
+    };
+    auto normal_withheld = std::vector<char>(n_rows, 0);
+    this->withheld_tangents.assign(n_rows, 0);
+    if (!ess.empty()) {
+      for (int r = 0; r != n_rows; ++r) {
+        {
+          auto any_free = false;
+          for (int j = 0; j != this->candidate_matrix->RowSize(r); ++j) {
+            if (!is_essential(this->candidate_matrix->GetRowColumns(r)[j])) {
+              any_free = true;
+              break;
+            }
+          }
+          normal_withheld[r] =
+              (this->candidate_matrix->RowSize(r) != 0) && (!any_free);
+        }
+        if (has_state && this->sticking_rows[r] != 0) {
+          mfem::Vector t1(this->mesh_dimension), t2(this->mesh_dimension);
+          computeTangentBasis(this->row_normals[r], this->mesh_dimension, t1,
+                              t2);
+          for (int k = 0; k != n_tan; ++k) {
+            const auto& t = (k == 0) ? t1 : t2;
+            auto any_free = false;
+            for (int d = 0; d != this->mesh_dimension; ++d) {
+              if ((std::abs(t[d]) > 1e-10) &&
+                  !is_essential(this->row_dofs[r][d])) {
+                any_free = true;
+                break;
+              }
+            }
+            if (!any_free) {
+              this->withheld_tangents[r] |= static_cast<char>(1 << k);
+            }
+          }
+        }
+      }
+    }
+    // the exposed rows are, per active node in the candidate order: its normal
+    // row (the Signorini row of the coupled system, whose multiplier is the
+    // normal force), then, for the friction path, the n_tan tangential rows
+    // enforcing the vanishing slip since the beginning of the time step for
+    // the nodes which stick: the monolithic stick friction rows of R5.03.52,
+    // whose multipliers are the tangential constraint forces, see
+    // addFrictionContribution and updateFrictionState. The rows of a node are
+    // contiguous: the node is one block of the exposed constraint matrix, and
+    // the elimination slaves as many degrees of freedom as the node has rows
+    const auto number_of_tangential_rows = [this, n_tan](const int r) noexcept {
+      auto n = 0;
+      for (int k = 0; k != n_tan; ++k) {
+        n += (this->withheld_tangents[r] & (1 << k)) == 0 ? 1 : 0;
+      }
+      return n;
+    };
+    auto n_total = 0;
+    for (int r = 0; r != n_rows; ++r) {
+      if (!this->active_rows[r]) {
+        continue;
+      }
+      if (!normal_withheld[r]) {
+        ++n_total;
+      }
+      if (has_state && this->sticking_rows[r] != 0) {
+        n_total += number_of_tangential_rows(r);
+      }
+    }
+    this->constraint_matrix =
+        std::make_unique<mfem::SparseMatrix>(n_total, width);
+    this->constraint_rhs.SetSize(n_total);
+    this->row_starts.DeleteAll();
+    this->row_starts.Append(0);
+    this->exposed_normal_rows.assign(n_rows, -1);
+    this->exposed_tangential_rows.assign(n_rows, -1);
+    this->exposed_candidate_rows.resize(n_total);
+    auto new_row = 0;
+    for (int r = 0; r != n_rows; ++r) {
+      if (!this->active_rows[r]) {
+        continue;
+      }
+      // the normal row: the candidate row itself
+      if (!normal_withheld[r]) {
+        for (int j = 0; j != this->candidate_matrix->RowSize(r); ++j) {
+          this->constraint_matrix->Add(
+              new_row, this->candidate_matrix->GetRowColumns(r)[j],
+              this->candidate_matrix->GetRowEntries(r)[j]);
+        }
+        this->exposed_normal_rows[r] = new_row;
+        this->exposed_candidate_rows[new_row] = r;
+        ++new_row;
+      }
+      // the tangential rows: t_k . u = t_k . u_ref, the right-hand side being
+      // filled by fillExposedRHS
+      if (has_state && (this->sticking_rows[r] != 0) &&
+          (number_of_tangential_rows(r) != 0)) {
+        mfem::Vector t1(this->mesh_dimension), t2(this->mesh_dimension);
+        computeTangentBasis(this->row_normals[r], this->mesh_dimension, t1,
+                            t2);
+        this->exposed_tangential_rows[r] = new_row;
+        for (int k = 0; k != n_tan; ++k) {
+          const auto row = this->getExposedTangentRow(r, k);
+          if (row < 0) {
+            continue;
+          }
+          const auto& t = (k == 0) ? t1 : t2;
+          for (int d = 0; d != this->mesh_dimension; ++d) {
+            // the components of the tangent which are only round-off errors
+            // are dropped, as for the normals, see buildCandidateRows
+            if (std::abs(t[d]) > 1e-10) {
+              this->constraint_matrix->Add(row, this->row_dofs[r][d],
+                                           this->row_scales[r] * t[d]);
+            }
+          }
+          this->exposed_candidate_rows[row] = r;
+        }
+        new_row += number_of_tangential_rows(r);
       }
       // each node defines a block of the exposed constraint matrix
-      this->row_starts.Append(++new_row);
+      this->row_starts.Append(new_row);
     }
     this->constraint_matrix->Finalize();
+    this->are_exposed_data_outdated = false;
+    // the directions of the slips are not settled any more when a status or the
+    // contact membership changes, see updateFrictionState
+    this->augmentation_factor = real{1};
     this->fillExposedRHS();
   }  // end of rebuildExposedData
 
@@ -1352,18 +2291,76 @@ namespace mfem_mgis {
       g = 0.0;
     }
     this->current_time = 0.0;
+    // the friction state is step-scoped as well: the semi-multipliers, the
+    // stick states and the slip directions of the discarded resolution are
+    // replaced by the ones saved by the last accepted time step, so that the
+    // retry warm-starts the friction from a converged state, as the active
+    // set is restored. The saved state is empty until the first update: the
+    // current state is then kept and initializeFrictionState re-initializes
+    // it at the beginning of the next resolution. The iteration counter and
+    // the acceleration are reset here and by initializeFrictionState
+    if (!this->saved_sticking_rows.empty()) {
+      this->row_semi_multipliers = this->saved_row_semi_multipliers;
+      this->sticking_rows = this->saved_sticking_rows;
+      this->row_slip_directions = this->saved_row_slip_directions;
+    }
+    this->al_outer_iteration = 0;
+    if (this->acceleration) {
+      this->acceleration->reset();
+    }
     this->rebuildExposedData();
   }  // end of revert
 
   void RigidBodyUnilateralContact::update() {
     this->saved_active_rows = this->active_rows;
+    this->saved_row_semi_multipliers = this->row_semi_multipliers;
+    this->saved_sticking_rows = this->sticking_rows;
+    this->saved_row_slip_directions = this->row_slip_directions;
+    this->saved_row_backward_slips = this->row_backward_slips;
   }  // end of update
 
+  int RigidBodyUnilateralContact::getExposedTangentRow(
+      const int r, const int k) const noexcept {
+    const auto first = this->exposed_tangential_rows[r];
+    if ((first < 0) || ((this->withheld_tangents[r] & (1 << k)) != 0)) {
+      return -1;
+    }
+    // the second direction comes first if the first one is withheld
+    return ((k == 1) && ((this->withheld_tangents[r] & 1) == 0)) ? first + 1
+                                                                 : first;
+  }  // end of getExposedTangentRow
+
   void RigidBodyUnilateralContact::fillExposedRHS() noexcept {
-    auto j = 0;
+    // the right-hand side of each exposed row: the scaled gap for the normal
+    // rows, the scaled tangential reference displacement t_k . u_ref for the
+    // tangential rows (the vanishing slip since the beginning of the time
+    // step), see rebuildExposedData
+    const auto n_tan = this->mesh_dimension - 1;
     for (int r = 0; r != this->candidate_matrix->Height(); ++r) {
-      if (this->active_rows[r]) {
-        this->constraint_rhs[j++] = this->row_gaps[r];
+      if (!this->active_rows[r]) {
+        continue;
+      }
+      const auto exposed = this->exposed_normal_rows[r];
+      if ((exposed >= 0) && (exposed < this->constraint_rhs.Size())) {
+        this->constraint_rhs[exposed] = this->row_gaps[r];
+      }
+      if (this->exposed_tangential_rows[r] >= 0) {
+        mfem::Vector t1(this->mesh_dimension), t2(this->mesh_dimension);
+        computeTangentBasis(this->row_normals[r], this->mesh_dimension, t1,
+                            t2);
+        for (int k = 0; k != n_tan; ++k) {
+          const auto row = this->getExposedTangentRow(r, k);
+          if ((row < 0) || (row >= this->constraint_rhs.Size())) {
+            continue;
+          }
+          const auto& t = (k == 0) ? t1 : t2;
+          auto rhs = real{};
+          for (int d = 0; d != this->mesh_dimension; ++d) {
+            rhs += t[d] * (this->row_reference_displacements[r][d] +
+                           this->row_body_displacements[r][d]);
+          }
+          this->constraint_rhs[row] = this->row_scales[r] * rhs;
+        }
       }
     }
   }  // end of fillExposedRHS
@@ -1387,10 +2384,824 @@ namespace mfem_mgis {
     return true;
   }  // end of isUnilateral
 
+  bool RigidBodyUnilateralContact::hasFriction() const noexcept {
+    return !this->friction_model.empty();
+  }  // end of RigidBodyUnilateralContact::hasFriction
+
+  const std::string& RigidBodyUnilateralContact::getFrictionMethod()
+      const noexcept {
+    return this->friction_method;
+  }  // end of RigidBodyUnilateralContact::getFrictionMethod
+
   OptionalReference<const mfem::SparseMatrix>
   RigidBodyUnilateralContact::getCandidateConstraintMatrix() const noexcept {
     return this->candidate_matrix.get();
   }  // end of getCandidateConstraintMatrix
+
+  void RigidBodyUnilateralContact::updateRowBodyDisplacements(
+      const mfem::Vector& u) {
+    // displacement during the time step of the material point of the rigid
+    // body located at the node: the slip is relative to the body, and a node
+    // which sticks follows it. The position is the one used to measure the
+    // gap
+    if ((!this->hasFriction()) || (!this->rigid_body.has_value())) {
+      return;
+    }
+    const auto n_rows = this->candidate_matrix->Height();
+    const auto moves = this->rigid_body->hasMotion();
+    this->row_body_displacements.resize(n_rows);
+    this->body_displacement_change = real{};
+    for (int r = 0; r != n_rows; ++r) {
+      auto& db = this->row_body_displacements[r];
+      if (db.Size() != this->mesh_dimension) {
+        db.SetSize(this->mesh_dimension);
+        db = 0.0;
+      }
+      const auto previous = db;
+      db = 0.0;
+      if (!moves) {
+        continue;
+      }
+      auto x = this->row_coordinates[r];
+      if (!this->small_strain) {
+        for (int d = 0; d != this->mesh_dimension; ++d) {
+          x[d] += u[this->row_dofs[r][d]];
+        }
+      }
+      // the trajectory of the material point is integrated backward from the end
+      // of the time step (fourth order Runge-Kutta scheme): a single step of the
+      // implicit Euler scheme moves the sticking nodes towards the axis of a
+      // body which turns
+      const auto dt = this->time_increment;
+      auto integrate = [&](auto x1) {
+        const auto t1 = this->current_time;
+        const auto k1 = this->rigid_body->velocity(x1, t1);
+        const auto k2 = this->rigid_body->velocity(
+            decltype(x1)(x1 - (dt / 2) * k1), t1 - dt / 2);
+        const auto k3 = this->rigid_body->velocity(
+            decltype(x1)(x1 - (dt / 2) * k2), t1 - dt / 2);
+        const auto k4 =
+            this->rigid_body->velocity(decltype(x1)(x1 - dt * k3), t1 - dt);
+        for (int d = 0; d != this->mesh_dimension; ++d) {
+          db[d] = (dt / 6) * (k1[d] + 2 * k2[d] + 2 * k3[d] + k4[d]);
+        }
+      };
+      if (this->mesh_dimension == 2) {
+        integrate(tfel::math::makeTVector2D(x[0], x[1]));
+      } else {
+        integrate(tfel::math::makeTVector3D(x[0], x[1], x[2]));
+      }
+      if (this->active_rows[r]) {
+        for (int d = 0; d != this->mesh_dimension; ++d) {
+          this->body_displacement_change = std::max(
+              this->body_displacement_change, std::abs(db[d] - previous[d]));
+        }
+      }
+    }
+  }  // end of RigidBodyUnilateralContact::updateRowBodyDisplacements
+
+  mfem::Vector RigidBodyUnilateralContact::computeSlip(
+      int r, const mfem::Vector& u) const {
+    // the slip is the tangential component, with respect to the contact
+    // normal at the deformed position of the node, of the displacement since
+    // the beginning of the time step relative to the rigid body, see the
+    // class documentation and the incremental formulation of the Coulomb law,
+    // R5.03.52
+    auto s = mfem::Vector(this->mesh_dimension);
+    const auto& dofs = this->row_dofs[r];
+    const auto& u_ref = this->row_reference_displacements[r];
+    const auto& db = this->row_body_displacements[r];
+    const auto& n_r = this->row_normals[r];
+    auto sn = real{};
+    for (int d = 0; d != this->mesh_dimension; ++d) {
+      s[d] = u[dofs[d]] - u_ref[d] - db[d];
+      sn += s[d] * n_r[d];
+    }
+    // s <- s - (s . n_r) n_r: the normal component is removed, the contact
+    // normal being unit
+    for (int d = 0; d != this->mesh_dimension; ++d) {
+      s[d] -= sn * n_r[d];
+    }
+    return s;
+  }  // end of RigidBodyUnilateralContact::computeSlip
+
+  real RigidBodyUnilateralContact::computeSlipDirection(
+      int r,
+      const mfem::Vector& u,
+      mfem::Vector& tau,
+      mfem::Vector& discarded) const {
+    // the semi-multiplier is projected onto the current tangent plane, so that
+    // the friction force has no normal component when the contact normal
+    // rotates during the internal solve
+    const auto& n_r = this->row_normals[r];
+    auto lambda = this->row_semi_multipliers[r];
+    lambda.Add(-(lambda * n_r), n_r);
+    auto s = this->computeSlip(r, u);
+    // the part of the slip which is opposite to the semi-multiplier is
+    // discarded: a node which moves backward has to stick, which is decided by
+    // updateFrictionState. Reversing the direction of the force during the
+    // internal solve would make it discontinuous, and in two dimensions the
+    // Newton iteration would alternate between two opposite loads. At the
+    // solution, the slip and the semi-multiplier have the same direction and
+    // nothing is discarded
+    discarded.SetSize(this->mesh_dimension);
+    discarded = 0.0;
+    const auto l2 = lambda * lambda;
+    if (l2 > real{}) {
+      const auto a = (s * lambda) / l2;
+      if (a < real{}) {
+        s.Add(-a, lambda);
+        discarded.Add(1 / std::sqrt(l2), lambda);
+      }
+    }
+    tau = lambda;
+    tau.Add(this->augmentation_factor * this->row_augmentations[r], s);
+    const auto h_norm = tau.Norml2();
+    if (h_norm > real{}) {
+      tau *= 1.0 / h_norm;
+    }
+    return h_norm;
+  }  // end of RigidBodyUnilateralContact::computeSlipDirection
+
+  bool RigidBodyUnilateralContact::initializeActiveSet(
+      Context& ctx, const mfem::Vector& u0) noexcept {
+    try {
+      // nothing is done for the usual time steps, which start from the active
+      // set of the previous one
+      auto is_empty =
+          std::none_of(this->active_rows.begin(), this->active_rows.end(),
+                       [](const char v) { return v != 0; });
+      auto umax = u0.Size() != 0 ? static_cast<real>(u0.Normlinf()) : real{};
+#ifdef MFEM_USE_MPI
+      if (this->comm != MPI_COMM_NULL) {
+        is_empty = isTrueOnAllProcesses(this->comm, is_empty);
+        MPI_Allreduce(MPI_IN_PLACE, &umax, 1, mfem::MPITypeMap<real>::mpi_type,
+                      MPI_MAX, this->comm);
+      }
+#endif /* MFEM_USE_MPI */
+      // the nodes which touch the body are activated even if the structure is
+      // at rest: it may be held by the contact only, e.g. an object which lies
+      // on the body and is loaded by forces, and the matrix of the first
+      // internal solve would be singular without any contact row
+      if ((!is_empty) || (!this->rigid_body.has_value())) {
+        return true;
+      }
+      // the rows and their gaps have just been evaluated for `u0`, see
+      // NonLinearEvolutionProblemImplementationBase::setup
+      this->gap_work.SetSize(this->candidate_matrix->Height());
+      this->candidate_matrix->Mult(u0, this->gap_work);
+      auto changed = false;
+      for (int r = 0; r != this->candidate_matrix->Height(); ++r) {
+        const auto gap =
+            (this->row_gaps[r] - this->gap_work[r]) / this->row_scales[r];
+        auto position = real{};
+        for (int d = 0; d != this->mesh_dimension; ++d) {
+          position = std::max(position, std::abs(this->row_coordinates[r][d] +
+                                                 u0[this->row_dofs[r][d]]));
+        }
+        // a row which acts on an essential degree of freedom is refused by the
+        // enforcement: it is only activated if the node penetrates the body
+        const auto& essential_dofs = this->contact_essential_dofs;
+        const auto* const columns = this->candidate_matrix->GetRowColumns(r);
+        if (std::any_of(columns, columns + this->candidate_matrix->RowSize(r),
+                        [&essential_dofs](const int c) {
+                          return std::find(essential_dofs.begin(),
+                                           essential_dofs.end(),
+                                           c) != essential_dofs.end();
+                        })) {
+          continue;
+        }
+        // the tolerance is the distance accepted by `updateActiveSet` for the
+        // nodes in contact, and not its activation tolerance: the nodes of a
+        // converged solution which carry a load are not closer to the body
+        if (gap <= std::max(stagnation_tolerance * umax,
+                            stagnation_position_tolerance * position)) {
+          this->active_rows[r] = 1;
+          changed = true;
+        }
+      }
+      if (changed) {
+        this->rebuildExposedData();
+      }
+      return true;
+    } catch (...) {
+      std::ignore = registerExceptionInErrorBacktrace(ctx);
+      return false;
+    }
+  }  // end of RigidBodyUnilateralContact::initializeActiveSet
+
+  bool RigidBodyUnilateralContact::initializeFrictionState(
+      Context& ctx, const mfem::Vector& u0) noexcept {
+    try {
+      // the friction state is not initialized when the rigid body is not
+      // defined: the candidate rows are then empty
+      const auto n_rows = this->candidate_matrix->Height();
+      this->row_reference_displacements.resize(n_rows);
+      this->row_semi_multipliers.resize(n_rows);
+      this->row_slip_directions.resize(n_rows);
+      // the statuses of the nodes in contact are kept, as their
+      // semi-multipliers: the prediction of the unknowns has been computed with
+      // them, and resetting them would discard the equilibrium it found when a
+      // load is held after a slip
+      this->sticking_rows.resize(n_rows, 1);
+      // the slip of the time step is not known yet: the directions of the
+      // friction forces are frozen during the first internal solve
+      this->row_augmentations.assign(n_rows, real{});
+      this->augmentation_factor = real{1};
+      this->released_rows.assign(n_rows, 0);
+      this->updateRowBodyDisplacements(u0);
+      for (int r = 0; r != n_rows; ++r) {
+        this->row_reference_displacements[r].SetSize(this->mesh_dimension);
+        // mfem::Vector::SetSize does not initialize the new entries: a fresh
+        // row is zeroed, so that it never reads garbage semi-multipliers
+        const auto fresh =
+            this->row_semi_multipliers[r].Size() != this->mesh_dimension;
+        this->row_semi_multipliers[r].SetSize(this->mesh_dimension);
+        if (fresh) {
+          this->row_semi_multipliers[r] = 0.0;
+        }
+        // the previous resolution has been accepted with the directions of its
+        // last internal solve, and not with the ones extrapolated by the
+        // acceleration, with which the structure would not be in equilibrium
+        if ((!fresh) && (this->sticking_rows[r] == 0) &&
+            (this->row_slip_directions[r].Size() == this->mesh_dimension) &&
+            (this->row_slip_directions[r].Norml2() > real{})) {
+          this->row_semi_multipliers[r] = this->row_slip_directions[r];
+        }
+        this->row_slip_directions[r].SetSize(this->mesh_dimension);
+        this->row_slip_directions[r] = 0.0;
+        const auto& dofs = this->row_dofs[r];
+        for (int d = 0; d != this->mesh_dimension; ++d) {
+          this->row_reference_displacements[r][d] = u0[dofs[d]];
+        }
+        // the backward slip of the previous time step, which was too small to be
+        // significant, is added to the one of this time step
+        if (this->active_rows[r] && (this->sticking_rows[r] == 0) &&
+            (r < static_cast<int>(this->saved_row_backward_slips.size()))) {
+          this->row_reference_displacements[r] -=
+              this->saved_row_backward_slips[r];
+        }
+        // the semi-multiplier of a node which is not in contact is reset: a
+        // node which leaves the contact and comes back has no friction
+        // history. The semi-multipliers of the nodes which are in contact are
+        // kept, as a good initial guess of the friction state of the new time
+        // step, like the multipliers of the constraints enforced by Lagrange
+        // multipliers
+        if (!this->active_rows[r]) {
+          this->row_semi_multipliers[r] = 0.0;
+          this->sticking_rows[r] = 1;
+        }
+      }
+      // the outer iteration counter and the fixed-point acceleration history
+      // are reset at the beginning of the resolution: the outer iteration of
+      // the augmented Lagrangian friction method is restarted from the warm
+      // started semi-multipliers
+      this->al_outer_iteration = 0;
+      if (this->acceleration) {
+        this->acceleration->reset();
+      }
+      // the exposed data are rebuilt with the fresh reference displacements
+      // and the reset statuses: the tangential rows of the active nodes which
+      // stick enforce the vanishing slip since the beginning of the time
+      // step, see rebuildExposedData. The solver rebuilds the enforcement
+      // data after this initialization, see ConstrainedNewtonSolver::Mult
+      this->rebuildExposedData();
+      return true;
+    } catch (...) {
+      std::ignore = registerExceptionInErrorBacktrace(ctx);
+      return false;
+    }
+  }  // end of RigidBodyUnilateralContact::initializeFrictionState
+
+  std::vector<real> RigidBodyUnilateralContact::computeNodeStiffnesses(
+      const mfem::Vector& diagonal) const {
+    auto essential_dofs = this->contact_essential_dofs;
+    std::sort(essential_dofs.begin(), essential_dofs.end());
+    auto stiffnesses = std::vector<real>(this->row_dofs.size(), real{});
+    auto largest = real{};
+    for (std::size_t r = 0; r != stiffnesses.size(); ++r) {
+      for (const auto dof : this->row_dofs[r]) {
+        // the diagonal terms of the essential degrees of freedom are not
+        // stiffnesses
+        if ((dof < diagonal.Size()) &&
+            (!std::binary_search(essential_dofs.begin(), essential_dofs.end(),
+                                 static_cast<size_type>(dof)))) {
+          stiffnesses[r] = std::max(stiffnesses[r], std::abs(diagonal[dof]));
+        }
+      }
+      largest = std::max(largest, stiffnesses[r]);
+    }
+#ifdef MFEM_USE_MPI
+    if (this->comm != MPI_COMM_NULL) {
+      MPI_Allreduce(MPI_IN_PLACE, &largest, 1, mfem::MPITypeMap<real>::mpi_type,
+                    MPI_MAX, this->comm);
+    }
+#endif /* MFEM_USE_MPI */
+    // the displacement of some nodes is imposed
+    for (auto& k : stiffnesses) {
+      k = k > real{} ? k : (largest > real{} ? largest : real{1});
+    }
+    return stiffnesses;
+  }  // end of RigidBodyUnilateralContact::computeNodeStiffnesses
+
+  bool RigidBodyUnilateralContact::updateFrictionState(
+      Context& ctx,
+      const mfem::Vector& u,
+      const mfem::Vector& forces,
+      const mfem::Vector& stiffnesses,
+      const real force_tolerance,
+      const real slip_tolerance,
+      bool& changed,
+      real& variation) noexcept {
+    try {
+      // the friction state modifies the exposed rows when a stick/slip status
+      // flips: the tangential rows of the flipping node are exposed or
+      // removed. `forces` carries the physical forces conjugate to the exposed
+      // rows, normal first then tangential, as recovered from the last internal
+      // solve: the solver calls this method before the update of the contact
+      // membership, while the exposed rows and the contact normals are still
+      // the ones of this solve. The exposed data are rebuilt afterwards, by
+      // updateActiveSet
+      changed = false;
+      variation = real{};
+      if (!this->hasFriction()) {
+        return true;
+      }
+      // the friction state is not initialized: nothing to update
+      if (this->row_semi_multipliers.size() !=
+          this->candidate_matrix->Height()) {
+        return true;
+      }
+      const auto mu = this->friction_coefficient;
+      const auto n_rows = this->candidate_matrix->Height();
+      const auto dim = this->mesh_dimension;
+      const auto n_tan = dim - 1;
+      // the directions of the friction forces of the slipping nodes, before and
+      // after the update, flattened over the candidate rows with a layout
+      // stable under active-set changes. The other rows are left to zero: they
+      // carry no load, and must not disturb the acceleration
+      mfem::Vector al_lambda(n_rows * dim);
+      mfem::Vector al_lambda_new(n_rows * dim);
+      al_lambda = 0.0;
+      al_lambda_new = 0.0;
+      auto moved = false;
+      // largest difference between the direction of a slip and the one of the
+      // friction force used by the last internal solve, or a negative value if
+      // no node slips
+      auto direction_error = real{-1};
+      const auto node_stiffnesses = this->computeNodeStiffnesses(stiffnesses);
+      auto bounds = std::vector<real>(n_rows, real{});
+      // violation of the Coulomb law by the current statuses, and directions of
+      // the friction forces of the nodes which start to slip
+      auto violations = std::vector<real>(n_rows, real{});
+      auto directions = std::vector<mfem::Vector>(n_rows);
+      this->row_backward_slips.resize(n_rows);
+      for (auto& slip : this->row_backward_slips) {
+        slip.SetSize(dim);
+        slip = real{};
+      }
+      for (int r = 0; r != n_rows; ++r) {
+        const auto exposed_n = this->exposed_normal_rows[r];
+        if ((!this->active_rows[r]) || (exposed_n < 0) ||
+            (exposed_n >= forces.Size())) {
+          // open node, or node whose forces are not available: the state is
+          // kept
+          continue;
+        }
+        const auto bound = std::max(mu * forces[exposed_n], real{});
+        bounds[r] = bound;
+        // a slip which balances a force smaller than the tolerance is not
+        // significant
+        const auto node_slip_tolerance =
+            std::max(slip_tolerance, force_tolerance / node_stiffnesses[r]);
+        auto& lambda = this->row_semi_multipliers[r];
+        if (this->sticking_rows[r] != 0) {
+          if (forces[exposed_n] < -force_tolerance) {
+            // the node leaves the contact, see releaseTensileRows
+            continue;
+          }
+          // the tangential force is the one of the tangential rows: the slip
+          // vanishes. The node slips when this force exceeds the Coulomb bound
+          // by more than the tolerance on the residual. The comparison can not
+          // be exact: when a load is held after a slip, the force is equal to
+          // the bound within the round-off errors and both statuses describe
+          // the same solution
+          mfem::Vector t1(dim), t2(dim);
+          computeTangentBasis(this->row_normals[r], dim, t1, t2);
+          auto traction = mfem::Vector(dim);
+          traction = 0.0;
+          auto has_tangential_force = false;
+          auto imposed_slip = real{};
+          const auto s = this->computeSlip(r, u);
+          for (int k = 0; k != n_tan; ++k) {
+            // the friction force of a withheld direction is the reaction of
+            // the Dirichlet boundary condition: it is not known here
+            const auto row = this->getExposedTangentRow(r, k);
+            if ((row >= 0) && (row < forces.Size())) {
+              traction.Add(forces[row], (k == 0) ? t1 : t2);
+              has_tangential_force = true;
+            } else {
+              imposed_slip =
+                  std::max(imposed_slip, std::abs(s * ((k == 0) ? t1 : t2)));
+            }
+          }
+          if (imposed_slip > slip_tolerance) {
+            // the Dirichlet boundary conditions make the node slip: the
+            // friction force has the direction of the whole slip, and not only
+            // the one of the reaction in the other direction
+            directions[r] = s;
+            directions[r] *= 1.0 / s.Norml2();
+            violations[r] = imposed_slip * node_stiffnesses[r];
+            continue;
+          }
+          if (!has_tangential_force) {
+            continue;
+          }
+          lambda = traction;
+          const auto force = lambda.Norml2();
+          if (force > bound + force_tolerance) {
+            lambda *= 1.0 / force;
+            directions[r] = lambda;
+            violations[r] = force - bound;
+          } else {
+            lambda *= 1.0 / std::max({force, bound,
+                                      std::numeric_limits<real>::min()});
+          }
+          continue;
+        }
+        // slipping node: it sticks if it moves backward, i.e. against the
+        // direction of the slip assumed by the last internal solve
+        const auto s = this->computeSlip(r, u);
+        const auto s_norm = s.Norml2();
+        const auto backward_slip = s * lambda;
+        if (backward_slip < -node_slip_tolerance * lambda.Norml2()) {
+          violations[r] =
+              -backward_slip * node_stiffnesses[r] / lambda.Norml2();
+          continue;
+        }
+        if (backward_slip < real{}) {
+          this->row_backward_slips[r] = lambda;
+          this->row_backward_slips[r] *= backward_slip / (lambda * lambda);
+        }
+        auto tau = mfem::Vector(dim);
+        auto discarded = mfem::Vector{};
+        if (this->computeSlipDirection(r, u, tau, discarded) == real{}) {
+          continue;
+        }
+        for (int d = 0; d != dim; ++d) {
+          al_lambda[r * dim + d] = lambda[d];
+          al_lambda_new[r * dim + d] = tau[d];
+          moved = moved ||
+                  (std::abs(tau[d] - lambda[d]) > this->uzawa_tolerance);
+        }
+        this->row_slip_directions[r] = tau;
+        const auto previous = lambda;
+        lambda = tau;
+        if (s_norm > node_slip_tolerance) {
+          auto e = s;
+          e *= 1 / s_norm;
+          e -= previous;
+          direction_error =
+              std::max(direction_error, static_cast<real>(e.Norml2()));
+        }
+      }
+      this->selectStatusUpdates(violations, directions);
+      for (int r = 0; r != n_rows; ++r) {
+        if (!(violations[r] > real{})) {
+          continue;
+        }
+        if (this->sticking_rows[r] != 0) {
+          this->row_semi_multipliers[r] = directions[r];
+          this->row_slip_directions[r] = directions[r];
+          this->sticking_rows[r] = 0;
+        } else {
+          this->sticking_rows[r] = 1;
+        }
+        changed = true;
+      }
+      // the direction of the friction force of a slipping node converges to the
+      // one of its slip with the ratio 1 / (1 + rho |s|), and the augmentation
+      // parameter rho adds the stiffness mu P rho / |h| to the one of the
+      // structure. With rho = K / (2 mu P), where K is the stiffness of the
+      // node, the former is at most half of the latter: the internal solves
+      // converge whatever the size of the slips, and do not depend on the
+      // units. The variation of the force mu P rho |s| e due to an error e on
+      // the direction is then K |s| e / 2: a wrong direction is only accepted
+      // if the slip is not significant. This value is increased when all the
+      // directions of the contact settle
+#ifdef MFEM_USE_MPI
+      if (this->comm != MPI_COMM_NULL) {
+        MPI_Allreduce(MPI_IN_PLACE, &direction_error, 1,
+                      mfem::MPITypeMap<real>::mpi_type, MPI_MAX, this->comm);
+      }
+#endif /* MFEM_USE_MPI */
+      if (direction_error >= real{}) {
+        this->augmentation_factor = std::max(
+            real{1}, real{0.1} / std::max(direction_error, real{1e-6}));
+      }
+      for (int r = 0; r != n_rows; ++r) {
+        if (bounds[r] > real{}) {
+          this->row_augmentations[r] =
+              node_stiffnesses[r] / (2 * std::max(bounds[r], force_tolerance));
+        }
+      }
+      // variation of the friction forces. It is measured before the
+      // acceleration: far from the solution, the accelerated directions may be
+      // close to the ones used by the last internal solve
+      for (int r = 0; r != n_rows; ++r) {
+        const auto row = this->exposed_normal_rows[r];
+        const auto tau = mfem::Vector(al_lambda_new.GetData() + r * dim, dim);
+        auto direction = mfem::Vector(dim);
+        auto discarded = mfem::Vector{};
+        if ((tau.Norml2() > real{}) &&
+            (this->computeSlipDirection(r, u, direction, discarded) > real{})) {
+          direction -= tau;
+          variation +=
+              std::pow(std::max(mu * forces[row], real{}) * direction.Norml2(), 2);
+        }
+      }
+      // the extrapolated directions are normalized, and discarded if they are
+      // too far from the ones of the last internal solve: the friction force
+      // would else be able to push along the slip
+      if (this->acceleration && moved && (!changed)) {
+        mfem::Vector al_lambda_acc(n_rows * dim);
+        // the trigger of the acceleration is compared to the number of iterates
+        // recorded in its history, not to the number of outer iterations: the
+        // first ones may not move the semi-multipliers, and an empty history
+        // would be taken for a vanishing iterate
+        ++this->al_outer_iteration;
+        this->acceleration->execute(al_lambda, al_lambda_new, al_lambda_acc,
+                                    this->al_outer_iteration);
+        for (int r = 0; r != n_rows; ++r) {
+          auto acc = mfem::Vector(al_lambda_acc.GetData() + r * dim, dim);
+          const auto tau = mfem::Vector(al_lambda_new.GetData() + r * dim, dim);
+          const auto n = acc.Norml2();
+          if ((tau.Norml2() > real{}) && std::isfinite(n) && (n > real{}) &&
+              (acc * tau > real{0.9} * n)) {
+            this->row_semi_multipliers[r] = acc;
+            this->row_semi_multipliers[r] *= 1.0 / n;
+          }
+        }
+      }
+      this->are_exposed_data_outdated =
+          this->are_exposed_data_outdated || changed;
+      return true;
+    } catch (...) {
+      std::ignore = registerExceptionInErrorBacktrace(ctx);
+      return false;
+    }
+  }  // end of RigidBodyUnilateralContact::updateFrictionState
+
+  void RigidBodyUnilateralContact::accumulateFrictionCoupling(
+      mfem::SparseMatrix& coupling,
+      const mfem::Vector& row_multipliers,
+      const mfem::Vector& u) const noexcept {
+    // J_uc^f of the variant 5 linearization of R5.03.52 (eq-337-339): the
+    // friction load mu P tau of a slipping node depends on the normal
+    // multiplier P, and the coupled Newton iteration on the system with the
+    // multipliers as unknowns is consistent only if this dependence is
+    // linearized. The entry is mu tau per degree of freedom of the node, in
+    // the row of the exposed normal row of the node: the caller multiplies
+    // by the row scale. The slip direction is the LIVE direction h/|h| of
+    // addFrictionContribution, at the same estimate of the unknowns: the
+    // residual, the (1, 1) slip tangent and the (1, 2) coupling are
+    // consistent. The stick nodes carry their friction force in the
+    // tangential rows, which the enforcement already couples; the open nodes
+    // carry no coupling
+    if (!this->hasFriction()) {
+      return;
+    }
+    const auto mu = this->friction_coefficient;
+    auto tau = mfem::Vector(this->mesh_dimension);
+    auto discarded = mfem::Vector(this->mesh_dimension);
+    for (int r = 0; r != this->candidate_matrix->Height(); ++r) {
+      if ((!this->active_rows[r]) || (this->sticking_rows[r] != 0)) {
+        continue;
+      }
+      const auto exposed = this->exposed_normal_rows[r];
+      if ((exposed < 0) || (exposed >= row_multipliers.Size()) ||
+          (this->computeSlipDirection(r, u, tau, discarded) == real{})) {
+        continue;
+      }
+      const auto& dofs = this->row_dofs[r];
+      for (int d = 0; d != this->mesh_dimension; ++d) {
+        coupling.Add(exposed, dofs[d], mu * tau[d]);
+      }
+    }
+  }  // end of RigidBodyUnilateralContact::accumulateFrictionCoupling
+
+  void RigidBodyUnilateralContact::notifyEssentialContactDofs(
+      const std::vector<size_type>& dofs) noexcept {
+    // the set is unchanged: the exposed data are already consistent with it
+    if (dofs == this->contact_essential_dofs) {
+      return;
+    }
+    this->contact_essential_dofs = dofs;
+    // the exposed rows may change: the rows acting only on the essential
+    // degrees of freedom are withheld, see rebuildExposedData. This is called
+    // by the enforcement at the beginning of its build, before the validation
+    // of the rows
+    this->rebuildExposedData();
+  }  // end of RigidBodyUnilateralContact::notifyEssentialContactDofs
+
+  bool RigidBodyUnilateralContact::addFrictionContribution(
+      Context& ctx,
+      const mfem::Vector& u,
+      const mfem::Vector& normal_multipliers,
+      mfem::Vector& residual,
+      mfem::SparseMatrix& jacobian) noexcept {
+    try {
+      if (!this->hasFriction()) {
+        return true;
+      }
+      // the friction state is not initialized: no friction force
+      if (this->row_semi_multipliers.size() !=
+          this->candidate_matrix->Height()) {
+        return true;
+      }
+      const auto mu = this->friction_coefficient;
+      // the normal contact is enforced by the exposed rows of the coupled
+      // system (rebuildExposedData): the multiplier conjugate to an exposed
+      // row is the normal force supported by the contacted node, in physical
+      // units, and it sets the Coulomb bound of the tangential law, see the
+      // stabilized Lagrangian of R5.03.52 (the friction bound is the normal
+      // reaction). A candidate row which is not exposed is open: no normal
+      // force, no friction.
+      for (int r = 0; r != this->candidate_matrix->Height(); ++r) {
+        const auto exposed = this->exposed_normal_rows[r];
+        if (exposed < 0 || exposed >= normal_multipliers.Size()) {
+          // open node: no normal traction and no friction
+          continue;
+        }
+        // the load is linear with respect to the normal force, tensile or not:
+        // the statuses are frozen during the internal solve, and a node whose
+        // normal force is tensile at its end leaves the contact, see
+        // releaseTensileRows. Discarding the friction of the tensile nodes here
+        // would add a nonlinearity on which the Newton iteration may cycle
+        const auto normal_force = normal_multipliers[exposed];
+        // a sticking node exposes its tangential rows: the friction force is
+        // the tangential constraint force carried by the coupled system, the
+        // monolithic stick friction row of R5.03.52, and not an external
+        // load. Only slipping nodes contribute a force here: the saturated
+        // friction force mu P tau. The production mode of R5.03.52
+        // (ALGO_RESO_FROT='NEWTON') evaluates the slip direction LIVE:
+        // tau = h/|h|, h = Lambda + rho_t_bar s the augmented semi-multiplier
+        // at the current estimate of the unknowns (eq-133/207), and
+        // linearizes it (eq-410/411):
+        //
+        //   J_uu^{f,2} = -mu rho_t_bar lambda_n P^tau P^{B(0,1)} P^tau
+        //             = bound rho_t_bar (P^tau - tau (x) tau) / |h|
+        //
+        // which is positive semi-definite and gives the Newton iteration its
+        // quadratic convergence inside the slip branch — it is what keeps
+        // the marginal front settled instead of oscillating. The statuses
+        // remain frozen during the internal solve (eq-282); the direction is
+        // a smooth function of the unknowns except on the measure-zero set
+        // h = 0, where the force is skipped for this evaluation
+        if (this->sticking_rows[r] != 0) {
+          continue;
+        }
+        const auto& dofs = this->row_dofs[r];
+        const auto& n_r = this->row_normals[r];
+        auto tau = mfem::Vector(this->mesh_dimension);
+        auto discarded = mfem::Vector{};
+        const auto h_norm = this->computeSlipDirection(r, u, tau, discarded);
+        if (h_norm == real{}) {
+          // degenerate augmented semi-multiplier: no direction, no force
+          continue;
+        }
+        const auto bound = mu * normal_force;
+        for (int d = 0; d != this->mesh_dimension; ++d) {
+          residual[dofs[d]] += bound * tau[d];
+        }
+        // the slip tangent: P^tau P^{B(0,1)} P^tau = (P^tau - tau (x)
+        // tau)/|h|, with P^tau = I - n_r (x) n_r; the rotation of the
+        // tangent plane with the displacement is neglected, as in R5.03.52
+        // (eq-319). The tangent of a tensile node, which is about to leave the
+        // contact, is not positive and is discarded
+        if (bound <= real{}) {
+          continue;
+        }
+        const auto rho = this->augmentation_factor * this->row_augmentations[r];
+        const auto tangent = [&n_r, &tau](const int i, const int j) {
+          return (i == j ? real{1.0} : real{}) - n_r[i] * n_r[j] -
+                 tau[i] * tau[j];
+        };
+        for (int d1 = 0; d1 != this->mesh_dimension; ++d1) {
+          // the force does not depend on the part of the slip which is
+          // discarded, see computeSlipDirection
+          auto te = real{};
+          for (int d2 = 0; d2 != this->mesh_dimension; ++d2) {
+            te += tangent(d1, d2) * discarded[d2];
+          }
+          for (int d2 = 0; d2 != this->mesh_dimension; ++d2) {
+            const auto t = (tangent(d1, d2) - te * discarded[d2]) / h_norm;
+            if (t != real{}) {
+              jacobian.Add(dofs[d1], dofs[d2], bound * rho * t);
+            }
+          }
+        }
+      }
+      return true;
+    } catch (...) {
+      std::ignore = registerExceptionInErrorBacktrace(ctx);
+      return false;
+    }
+  }  // end of RigidBodyUnilateralContact::addFrictionContribution
+
+  mfem::Vector RigidBodyUnilateralContact::computeContactReaction(
+      const mfem::Vector& row_multipliers,
+      const mfem::Vector& u) const noexcept {
+    mfem::Vector reaction(this->mesh_dimension);
+    // mfem::Vector(int) does not initialize its entries
+    reaction = 0.;
+    if (this->constraint_matrix == nullptr) {
+      return reaction;
+    }
+    const auto n_rows = this->candidate_matrix->Height();
+    if ((this->exposed_normal_rows.size() !=
+         static_cast<std::size_t>(n_rows)) ||
+        (this->exposed_tangential_rows.size() !=
+         static_cast<std::size_t>(n_rows))) {
+      return reaction;
+    }
+    // the exposed rows, whose multipliers are conjugate to the raw rows: the
+    // physical force carried by a row is its multiplier multiplied by the
+    // norm of the row, the rows being equilibrated by their norm, see
+    // ConstrainedNewtonSolver::getLagrangeMultipliers
+    const auto& B = *this->constraint_matrix;
+    const auto row_norm = [&B](const int j) noexcept {
+      auto s = real{};
+      for (int k = 0; k != B.RowSize(j); ++k) {
+        const auto v = B.GetRowEntries(j)[k];
+        s += v * v;
+      }
+      return std::sqrt(s);
+    };
+    const auto has_state =
+        this->hasFriction() &&
+        (this->row_semi_multipliers.size() ==
+         static_cast<std::size_t>(n_rows)) &&
+        (this->sticking_rows.size() == static_cast<std::size_t>(n_rows));
+    const auto mu = this->friction_coefficient;
+    const auto n_tan = this->mesh_dimension - 1;
+    for (int r = 0; r != n_rows; ++r) {
+      const auto exposed = this->exposed_normal_rows[r];
+      if ((exposed < 0) || (exposed >= row_multipliers.Size())) {
+        // open or withheld node: no reaction
+        continue;
+      }
+      const auto normal_force = row_norm(exposed) * row_multipliers[exposed];
+      if (normal_force <= real{}) {
+        continue;
+      }
+      const auto& n_r = this->row_normals[r];
+      for (int d = 0; d != this->mesh_dimension; ++d) {
+        reaction[d] += normal_force * n_r[d];
+      }
+      if (has_state && (this->sticking_rows[r] != 0)) {
+        // the friction force of a sticking node is the tangential constraint
+        // force carried by its tangential rows
+        if (this->exposed_tangential_rows[r] >= 0) {
+          mfem::Vector t1(this->mesh_dimension), t2(this->mesh_dimension);
+          computeTangentBasis(n_r, this->mesh_dimension, t1, t2);
+          for (int k = 0; k != n_tan; ++k) {
+            const auto tr = this->getExposedTangentRow(r, k);
+            if ((tr < 0) || (tr >= row_multipliers.Size())) {
+              continue;
+            }
+            const auto& t = (k == 0) ? t1 : t2;
+            const auto tangential_force = row_norm(tr) * row_multipliers[tr];
+            for (int d = 0; d != this->mesh_dimension; ++d) {
+              reaction[d] += tangential_force * t[d];
+            }
+          }
+        }
+      } else if (has_state) {
+        // the friction force of a slipping node is the saturated load
+        // mu P tau, tau = h/|h| the slip direction at the current estimate of
+        // the unknowns, see addFrictionContribution
+        auto tau = mfem::Vector(this->mesh_dimension);
+        auto discarded = mfem::Vector{};
+        if (this->computeSlipDirection(r, u, tau, discarded) != real{}) {
+          reaction.Add(mu * normal_force, tau);
+        }
+      }
+    }
+    // the terms accumulated above are the forces conjugate to the residual
+    // of the coupled system: the residual at the solution belongs to the
+    // range of C^T, r = -C^T lambda
+    // (ConstrainedNewtonSolver::getLagrangeMultipliers), the friction load
+    // enters the residual as +mu P tau (addFrictionContribution) and the
+    // row normals point from the structure into the rigid body
+    // (buildCandidateRows, the orientation is chosen so that the initial gap
+    // is positive): the force exerted by the rigid body on the structure is
+    // the opposite of the accumulated conjugate forces, as checked against
+    // the reactions recorded from the Cast3M test case Coulomb3D, see
+    // tests/Cast3MCoulomb3DTest.cxx
+    reaction *= -1.0;
+    return reaction;
+  }  // end of RigidBodyUnilateralContact::computeContactReaction
 
   RigidBodyUnilateralContact::~RigidBodyUnilateralContact() = default;
 

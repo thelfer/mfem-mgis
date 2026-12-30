@@ -17,6 +17,15 @@ unilateral contact constraint is built by the ``ConstraintFactory``
 from a ``Body`` parameter, which is either a factory argument or the
 name of a rigid body registered in the mesh discretization.
 
+.. figure:: ../img/RigidBodyFactoryScheme.png
+    :align: center
+    :alt: Scheme of the block with the flat rigid punch built from parameters.
+
+.. figure:: ../img/RigidBodyFactoryResult.png
+    :align: center
+    :alt: Deformed mesh of the block under the flat punch.
+
+
 Run the simulation
 ~~~~~~~~~~~~~~~~~~
 

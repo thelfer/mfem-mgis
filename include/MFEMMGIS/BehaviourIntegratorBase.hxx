@@ -63,6 +63,25 @@ namespace mfem_mgis {
     OptionalReference<const Material> getMaterial(
         Context& ctx) const noexcept override;
     void setMacroscopicGradients(std::span<const real> g) override;
+    /*!
+     * \brief return the weight of the integration point, taking the
+     * modelling hypothesis into account
+     *
+     * Under the axisymmetrical hypotheses, the domain of definition of the
+     * behaviour is a solid of revolution whose axis is the z axis: the volume
+     * measure is \f$ \mathrm{d}V = 2\pi r\,\mathrm{d}S \f$, where \f$ r \f$ is
+     * the radius of the integration point, i.e. the first coordinate of its
+     * physical position. Under the other hypotheses, the weight is the product
+     * of the weight of the integration point and of the jacobian of the
+     * element transformation.
+     *
+     * \param[in] tr: element transformation
+     * \param[in] ip: integration point
+     * \return the weight of the integration point
+     */
+    real getIntegrationPointWeight(
+        mfem::ElementTransformation& tr,
+        const mfem::IntegrationPoint& ip) const noexcept override;
     [[nodiscard]] bool requiresCurrentSolutionForResidualAssembly()
         const noexcept override;
     [[nodiscard]] bool requiresCurrentSolutionForJacobianAssembly()

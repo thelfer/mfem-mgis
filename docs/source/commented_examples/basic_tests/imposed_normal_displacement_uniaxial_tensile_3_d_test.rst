@@ -22,9 +22,11 @@ where :math:`g(t)` is the imposed axial displacement at the end of the
 time step.
 
 .. figure:: ../img/ImposedNormalDisplacementUniaxialTensile3DScheme.png
+    :align: center
     :alt: Scheme of the cyclic uniaxial tensile test on the unit cube.
 
 .. figure:: ../img/ImposedNormalDisplacementUniaxialTensile3DResult.png
+    :align: center
     :alt: Deformed mesh at the end of the cycle.
 
 Problem solved

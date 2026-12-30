@@ -21,16 +21,15 @@ the top boundary is equal to the gap and the solution is
 
 where :math:`h(t) = 1 + g_0 - v\, t` is the height of the punch. The
 recovered Lagrange multipliers are the positive contact pressures
-:math:`p_c = 8\, (v\, t - g_0) / 3`. The contact normal is evaluated at the
-beginning of each resolution at the reference position of the nodes and at
-the time at the end of the time step, which corresponds to a small sliding
-linearization; for this rigid body translating without rotating the normal
-does not change.
+:math:`p_c = 8\, (v\, t - g_0) / 3`. The contact normal does not change, as
+this flat rigid body translates without rotating.
 
 .. figure:: ../img/RigidBodyUnilateralContactScheme.png
+    :align: center
     :alt: Scheme of the descending rigid punch.
 
 .. figure:: ../img/RigidBodyUnilateralContactResult.png
+    :align: center
     :alt: Compressed block in contact with the punch.
 
 Problem solved

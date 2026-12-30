@@ -100,9 +100,6 @@ namespace mfem_mgis {
     const mfem::IntegrationRule &getIntegrationRule(
         const mfem::FiniteElement &e,
         const mfem::ElementTransformation &tr) const override;
-    real getIntegrationPointWeight(
-        mfem::ElementTransformation &tr,
-        const mfem::IntegrationPoint &ip) const noexcept override;
     bool integrate(const mfem::FiniteElement &e,
                    mfem::ElementTransformation &tr,
                    const mfem::Vector &u,

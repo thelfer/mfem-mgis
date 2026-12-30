@@ -22,7 +22,6 @@ namespace mfem_mgis {
    * The `Child` class must provide:
    *
    * - a method called `getIntegrationRule`
-   * - a method called `getIntegrationPointWeight`
    * - a method called `updateGradients`
    * - a method called `updateInnerForces`
    * - a method called `updateStiffnessMatrix`

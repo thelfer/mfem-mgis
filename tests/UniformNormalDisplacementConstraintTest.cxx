@@ -105,7 +105,7 @@ namespace mfem_mgis::unit_tests {
     p.addBoundaryCondition(
         ctx, std::make_unique<UniformImposedPressureBoundaryCondition>(
                  p.getFiniteElementDiscretization(), boundary,
-                 [](const real t) noexcept { return 0.1 * t; })) |
+                 [](const real t) noexcept { return 0.1 * t; }, true)) |
         or_die;
     setLinearSolver(may_abort, ctx, p, parameters);
     p.setSolverParameters(ctx, {{"VerbosityLevel", 0},

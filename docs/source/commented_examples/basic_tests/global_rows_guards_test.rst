@@ -7,7 +7,7 @@ The sources of this example live in mfem-mgis, in
 Description:
 
 This test checks the guards checking the global rows of the constraints
-enforced by Lagrange multipliers, see issue #572: a column outside the
+enforced by Lagrange multipliers, see `issue #572 <https://github.com/thelfer/mfem-mgis/issues/572>`__: a column outside the
 global true dof range, a degenerate (zero) row, a right-hand side whose
 size does not match the number of global rows and a local column acting
 on a Dirichlet degree of freedom are rejected. These guards fire in

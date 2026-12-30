@@ -11,6 +11,8 @@
 #include "mfem/mesh/submesh/submesh.hpp"
 #include "mfem/fem/linearform.hpp"
 #include "mfem/fem/bilinearform.hpp"
+#include "mfem/fem/bilininteg.hpp"
+#include "mfem/fem/coefficient.hpp"
 #ifdef MFEM_USE_MPI
 #include "mfem/mesh/pmesh.hpp"
 #include "mfem/fem/pfespace.hpp"
@@ -19,6 +21,8 @@
 #include "mfem/fem/pbilinearform.hpp"
 #endif
 
+#include "MFEMMGIS/Behaviour.hxx"
+#include "MFEMMGIS/AxisymmetricalUtilities.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
 #include "MFEMMGIS/PartialQuadratureFunction.hxx"
 #include "MFEMMGIS/LinearSolverFactory.hxx"
@@ -94,10 +98,19 @@ namespace mfem_mgis {
         fcts.at(0).getPartialQuadratureSpace().isDefinedOnABoundary();
     auto ids = std::vector<size_type>();
     ids.reserve(fcts.size());
+    // only the measure matters: the plane hypotheses can be mixed
+    const auto axisymmetrical =
+        isAxisymmetrical(fcts.front().getPartialQuadratureSpace());
     for (const auto& f : fcts) {
       if (f.getNumberOfComponents() != fcts.front().getNumberOfComponents()) {
         return ctx.registerErrorMessage(
             "functions with different numbers of components given");
+      }
+      if (isAxisymmetrical(f.getPartialQuadratureSpace()) != axisymmetrical) {
+        return ctx.registerErrorMessage(
+            "quadrature functions defined with axisymmetrical modelling "
+            "hypotheses cannot be projected with functions defined with other "
+            "hypotheses");
       }
       const auto& qspace = f.getPartialQuadratureSpace();
       const auto& fed = qspace.getFiniteElementDiscretization();
@@ -341,10 +354,52 @@ namespace mfem_mgis {
     }  // end of makeFunctionsMapping
 
    protected:
+    /*!
+     * \brief assemble the right hand side of the projection of a function
+     * \param[out] elvect: right hand side
+     * \param[in] e: finite element
+     * \param[in] tr: element transformation
+     * \param[in] s: partial quadrature space on which the function is defined
+     * \param[in] value: function returning the value at an integration point
+     */
+    template <typename ValueFunction>
+    void assembleRightHandSide(mfem::Vector& elvect,
+                               const mfem::FiniteElement& e,
+                               mfem::ElementTransformation& tr,
+                               const PartialQuadratureSpace& s,
+                               const ValueFunction& value) {
+      this->shape.SetSize(e.GetDof());
+      elvect.SetSize(e.GetDof());
+      elvect = 0.0;
+      // measure of the element and integral of the function
+      auto measure = real{};
+      auto integral = real{};
+      const auto& ir = s.getIntegrationRule(e, tr);
+      for (int i = 0; i != ir.GetNPoints(); ++i) {
+        const auto& ip = ir.IntPoint(i);
+        tr.SetIntPoint(&ip);
+        const auto w = s.getIntegrationPointWeight(tr, ip);
+        const auto v = w * value(i);
+        measure += w;
+        integral += v;
+        e.CalcPhysShape(tr, this->shape);
+        elvect.Add(v, this->shape);
+      }
+      // the measure vanishes if the element is located on the axis, and it is
+      // negative in one dimension if the element is directed towards the axis
+      if (computeProjectionCorrection(this->correction, this->shape, s, e,
+                                      tr) &&
+          (std::abs(measure) > 0)) {
+        elvect.Add(integral / measure, this->correction);
+      }
+    }  // end of assembleRightHandSide
+
     // functions
     std::unordered_map<size_type, ImmutablePartialQuadratureFunctionView>
         functions;
     mfem::Vector shape;
+    //! \brief see `computeProjectionCorrection`
+    mfem::Vector correction;
   };
 
   struct ScalarL2ProjectionRHSFormIntegrator final
@@ -358,22 +413,10 @@ namespace mfem_mgis {
                                 mfem::Vector& elvect) override {
       const auto m = tr.Attribute;
       const auto& f = this->functions.at(m);
-      const int dof = e.GetDof();
-      //
-      shape.SetSize(dof);  // vector of size dof
-      elvect.SetSize(dof);
-      elvect = 0.0;
-      //
-      const auto& ir = f.getPartialQuadratureSpace().getIntegrationRule(e, tr);
-      //
-      for (int i = 0; i < ir.GetNPoints(); i++) {
-        const auto& ip = ir.IntPoint(i);
-        tr.SetIntPoint(&ip);
-        const auto v =
-            tr.Weight() * f.getIntegrationPointValue(tr.ElementNo, i);
-        e.CalcPhysShape(tr, shape);
-        add(elvect, ip.weight * v, shape, elvect);
-      }
+      this->assembleRightHandSide(
+          elvect, e, tr, f.getPartialQuadratureSpace(), [&](const int i) {
+            return f.getIntegrationPointValue(tr.ElementNo, i);
+          });
     }  // end of AssembleRHSElementVect
   };
 
@@ -403,21 +446,9 @@ namespace mfem_mgis {
         mfem_mgis::abort("invalid mapping");
       }
 #endif /* MFEM_MGIS_DEBUG */
-      const int dof = e.GetDof();
-      //
-      shape.SetSize(dof);  // vector of size dof
-      elvect.SetSize(dof);
-      elvect = 0.0;
-      //
-      const auto& ir = f.getPartialQuadratureSpace().getIntegrationRule(e, tr);
-      //
-      for (int i = 0; i < ir.GetNPoints(); i++) {
-        const auto& ip = ir.IntPoint(i);
-        tr.SetIntPoint(&ip);
-        const auto v = tr.Weight() * f.getIntegrationPointValue(n, i);
-        e.CalcPhysShape(tr, shape);
-        add(elvect, ip.weight * v, shape, elvect);
-      }
+      this->assembleRightHandSide(
+          elvect, e, tr, f.getPartialQuadratureSpace(),
+          [&](const int i) { return f.getIntegrationPointValue(n, i); });
     }  // end of AssembleRHSElementVect
 
    private:
@@ -442,23 +473,11 @@ namespace mfem_mgis {
                                 mfem::Vector& elvect) override {
       const auto m = tr.Attribute;
       const auto& f = this->functions.at(m);
-      const int dof = e.GetDof();
-      //
-      shape.SetSize(dof);  // vector of size dof
-      elvect.SetSize(dof);
-      elvect = 0.0;
-      //
-      const auto& ir = f.getPartialQuadratureSpace().getIntegrationRule(e, tr);
-      //
-      for (int i = 0; i < ir.GetNPoints(); i++) {
-        const auto& ip = ir.IntPoint(i);
-        tr.SetIntPoint(&ip);
-        const auto fv =
-            f.getIntegrationPointValues(tr.ElementNo, i)[this->component];
-        const auto v = tr.Weight() * fv;
-        e.CalcPhysShape(tr, shape);
-        add(elvect, ip.weight * v, shape, elvect);
-      }
+      this->assembleRightHandSide(elvect, e, tr, f.getPartialQuadratureSpace(),
+                                  [&](const int i) {
+                                    return f.getIntegrationPointValues(
+                                        tr.ElementNo, i)[this->component];
+                                  });
     }  // end of AssembleRHSElementVect
    private:
     const size_type component;
@@ -491,22 +510,10 @@ namespace mfem_mgis {
         mfem_mgis::abort("invalid mapping");
       }
 #endif /* MFEM_MGIS_DEBUG */
-      const int dof = e.GetDof();
-      //
-      shape.SetSize(dof);  // vector of size dof
-      elvect.SetSize(dof);
-      elvect = 0.0;
-      //
-      const auto& ir = f.getPartialQuadratureSpace().getIntegrationRule(e, tr);
-      //
-      for (int i = 0; i < ir.GetNPoints(); i++) {
-        const auto& ip = ir.IntPoint(i);
-        tr.SetIntPoint(&ip);
-        const auto fv = f.getIntegrationPointValues(n, i)[this->component];
-        const auto v = tr.Weight() * fv;
-        e.CalcPhysShape(tr, shape);
-        add(elvect, ip.weight * v, shape, elvect);
-      }
+      this->assembleRightHandSide(
+          elvect, e, tr, f.getPartialQuadratureSpace(), [&](const int i) {
+            return f.getIntegrationPointValues(n, i)[this->component];
+          });
     }  // end of AssembleRHSElementVect
 
    private:
@@ -518,6 +525,105 @@ namespace mfem_mgis {
     //
     const size_type component;
   };
+
+  /*!
+   * \brief return true if the given partial quadrature functions are defined
+   * with an axisymmetrical modelling hypothesis
+   *
+   * \note the hypotheses are checked for consistency by `checkConsistency`,
+   * which shall be called before
+   * \param[in] fcts: partial quadrature functions
+   */
+  [[nodiscard]] static bool areAxisymmetrical(
+      const std::vector<ImmutablePartialQuadratureFunctionView>&
+          fcts) noexcept {
+    return isAxisymmetrical(fcts.at(0).getPartialQuadratureSpace());
+  }  // end of areAxisymmetrical
+
+  /*!
+   * \brief coefficient representing the ratio between the volume measure of a
+   * solid of revolution whose axis is the z axis and the measure of its
+   * meridian cross-section: \f$ 2\pi r \f$, where \f$ r \f$ is the first
+   * coordinate of the physical position of the integration point
+   */
+  struct AxisymmetricalWeightCoefficient final : public mfem::Coefficient {
+    /*!
+     * \brief constructor
+     * \param[in] s: scale factor
+     */
+    explicit AxisymmetricalWeightCoefficient(const real s = 1.0) : scale(s) {}
+    mfem::real_t Eval(mfem::ElementTransformation& T,
+                      const mfem::IntegrationPoint& ip) override {
+      return scale * getCircumference(getRadius(T, ip));
+    }
+    //! \brief destructor
+    ~AxisymmetricalWeightCoefficient() override = default;
+
+   private:
+    //! \brief scale factor
+    real scale;
+  };  // end of struct AxisymmetricalWeightCoefficient
+
+  /*!
+   * \brief mass integrator accounting for the axisymmetrical weight
+   * \f$ 2\pi r \f$, where \f$ r \f$ is the first coordinate of the physical
+   * position of the integration point
+   *
+   * The default integration rule is augmented with the polynomial degree of
+   * the radius of the integration point, i.e. the one of the element
+   * transformation, so that the integrand is integrated exactly.
+   */
+  struct AxisymmetricalMassIntegrator final : public mfem::MassIntegrator {
+    /*!
+     * \brief constructor
+     * \param[in] q: quadrature weight coefficient
+     */
+    explicit AxisymmetricalMassIntegrator(mfem::Coefficient& q)
+        : mfem::MassIntegrator(q) {}
+    //! \brief destructor
+    ~AxisymmetricalMassIntegrator() override = default;
+
+   protected:
+    const mfem::IntegrationRule* GetDefaultIntegrationRule(
+        const mfem::FiniteElement& trial_fe,
+        const mfem::FiniteElement& test_fe,
+        const mfem::ElementTransformation& trans) const override {
+      return &mfem::IntRules.Get(trial_fe.GetGeomType(),
+                                 trial_fe.GetOrder() + test_fe.GetOrder() +
+                                     trans.OrderW() + trans.Order());
+    }
+  };  // end of struct AxisymmetricalMassIntegrator
+
+  /*!
+   * \brief diffusion integrator accounting for the axisymmetrical weight
+   * \f$ 2\pi r \f$, where \f$ r \f$ is the first coordinate of the physical
+   * position of the integration point
+   *
+   * The default integration rule is augmented with the polynomial degree of
+   * the radius of the integration point, i.e. the one of the element
+   * transformation, so that the integrand is integrated exactly.
+   */
+  struct AxisymmetricalDiffusionIntegrator final
+      : public mfem::DiffusionIntegrator {
+    /*!
+     * \brief constructor
+     * \param[in] q: diffusion coefficient
+     */
+    explicit AxisymmetricalDiffusionIntegrator(mfem::Coefficient& q)
+        : mfem::DiffusionIntegrator(q) {}
+    //! \brief destructor
+    ~AxisymmetricalDiffusionIntegrator() override = default;
+
+   protected:
+    const mfem::IntegrationRule* GetDefaultIntegrationRule(
+        const mfem::FiniteElement& trial_fe,
+        const mfem::FiniteElement& test_fe,
+        const mfem::ElementTransformation& trans) const override {
+      return &mfem::IntRules.Get(trial_fe.GetGeomType(),
+                                 trial_fe.GetOrder() + test_fe.GetOrder() +
+                                     trans.OrderW() + trans.Order());
+    }
+  };  // end of struct AxisymmetricalDiffusionIntegrator
 
   template <bool parallel>
   [[nodiscard]] static bool checkUpdateFunctionsArguments(
@@ -755,9 +861,14 @@ namespace mfem_mgis {
       L2ProjectionResult<parallel>& r,
       LinearSolverHandler& l,
       const std::vector<ImmutablePartialQuadratureFunctionView>& fcts) {
+    auto weight = AxisymmetricalWeightCoefficient{};
     return updatePartialQuadratureRegularization_impl<parallel>(
-        ctx, r, l, fcts, [](BilinearForm<parallel>& a) {
-          a.AddDomainIntegrator(new mfem::MassIntegrator);
+        ctx, r, l, fcts, [&weight, &fcts](BilinearForm<parallel>& a) {
+          if (areAxisymmetrical(fcts)) {
+            a.AddDomainIntegrator(new AxisymmetricalMassIntegrator(weight));
+          } else {
+            a.AddDomainIntegrator(new mfem::MassIntegrator);
+          }
         });
   }  // end of updateL2Projection_impl
 
@@ -832,10 +943,17 @@ namespace mfem_mgis {
       const std::vector<ImmutablePartialQuadratureFunctionView>& fcts,
       const real lc) noexcept {
     auto c = mfem::ConstantCoefficient(lc * lc);
+    auto weight = AxisymmetricalWeightCoefficient{};
+    auto cd = AxisymmetricalWeightCoefficient(lc * lc);
     return updatePartialQuadratureRegularization_impl<parallel>(
-        ctx, r, l, fcts, [&c](BilinearForm<parallel>& a) {
-          a.AddDomainIntegrator(new mfem::MassIntegrator);
-          a.AddDomainIntegrator(new mfem::DiffusionIntegrator(c));
+        ctx, r, l, fcts, [&c, &weight, &cd, &fcts](BilinearForm<parallel>& a) {
+          if (areAxisymmetrical(fcts)) {
+            a.AddDomainIntegrator(new AxisymmetricalMassIntegrator(weight));
+            a.AddDomainIntegrator(new AxisymmetricalDiffusionIntegrator(cd));
+          } else {
+            a.AddDomainIntegrator(new mfem::MassIntegrator);
+            a.AddDomainIntegrator(new mfem::DiffusionIntegrator(c));
+          }
         });
   }  // end of updateImplicitGradientRegularization_impl
 

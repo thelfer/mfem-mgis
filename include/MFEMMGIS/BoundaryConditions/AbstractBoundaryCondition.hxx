@@ -9,6 +9,7 @@
 #define LIB_MFEM_MGIS_BOUNDARYCONDITIONS_ABSTRACTBOUNDARYCONDITION_HXX
 
 #include "MFEMMGIS/Config.hxx"
+#include "MFEMMGIS/MGISForward.hxx"
 
 namespace mfem_mgis {
 
@@ -110,6 +111,24 @@ namespace mfem_mgis {
      */
     [[nodiscard]] virtual OptionalReference<const LoadingEvolutionManager>
     getLoadingEvolutionManager() const noexcept = 0;
+    /*!
+     * \brief check the compatibility of the boundary condition with the
+     * modelling hypothesis of the problem it is added to
+     *
+     * A boundary condition built from a finite element discretization does
+     * not take the axisymmetrical modelling hypotheses into account: the
+     * modelling hypothesis is not known by the discretization and the
+     * resultants it computes in an axisymmetrical problem would ignore the
+     * volume measure of the solid of revolution. Such a boundary condition
+     * is not compatible with an axisymmetrical modelling hypothesis. Default
+     * implementations are provided by the `BoundaryConditionBase` class.
+     *
+     * \param[in] h: modelling hypothesis of the problem
+     * \return true if the boundary condition is compatible with the
+     * modelling hypothesis
+     */
+    [[nodiscard]] virtual bool checkCompatibility(
+        const Hypothesis h) const noexcept = 0;
     //! \brief destructor
     virtual ~AbstractBoundaryCondition();
   };

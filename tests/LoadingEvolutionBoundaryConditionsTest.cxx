@@ -166,7 +166,8 @@ struct LoadingEvolutionBoundaryConditionsTest final
     TFEL_TESTS_ASSERT(isValid(evolution));
     auto bc = construct<UniformImposedPressureBoundaryCondition>(
         ctx, fed, 1,
-        std::shared_ptr<AbstractLoadingEvolution>(std::move(evolution)));
+        std::shared_ptr<AbstractLoadingEvolution>(std::move(evolution)),
+        true);
     TFEL_TESTS_ASSERT(isValid(bc));
     // the pressure is set at the end of the time step
     TFEL_TESTS_CHECK(bc->setup(ctx, 0.0, 1.0));
@@ -174,7 +175,8 @@ struct LoadingEvolutionBoundaryConditionsTest final
     auto failing = std::make_shared<FunctionLoadingEvolution>(
         [](const real) -> real { throw std::runtime_error("test"); });
     auto bc2 = construct<UniformImposedPressureBoundaryCondition>(ctx, fed, 1,
-                                                                  failing);
+                                                                  failing,
+                                                                  true);
     TFEL_TESTS_ASSERT(isValid(bc2));
     auto ctx2 = Context{};
     TFEL_TESTS_CHECK(!bc2->setup(ctx2, 0.0, 1.0));
@@ -182,13 +184,14 @@ struct LoadingEvolutionBoundaryConditionsTest final
                      std::string::npos);
     // backward compatibility: a std::function is wrapped on the fly
     auto bc3 = construct<UniformImposedPressureBoundaryCondition>(
-        ctx, fed, 2, [](const real t) noexcept { return t; });
+        ctx, fed, 2, [](const real t) noexcept { return t; }, true);
     TFEL_TESTS_ASSERT(isValid(bc3));
     TFEL_TESTS_CHECK(bc3->setup(ctx, 0.0, 1.0));
     // a null loading evolution is rejected
     TFEL_TESTS_CHECK(
         isInvalid(construct<UniformImposedPressureBoundaryCondition>(
-            ctx, fed, 1, std::shared_ptr<AbstractLoadingEvolution>{})));
+            ctx, fed, 1, std::shared_ptr<AbstractLoadingEvolution>{},
+            true)));
   }  // end of testUniformImposedPressure
 
   void testProblemLoadingEvolutions() {

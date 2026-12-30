@@ -90,7 +90,7 @@ the ``Strategy`` parameter is a plain string or when the method
 dictionary does not contain ``Method``. The ``SchurComplement`` method
 of the ``Elimination`` strategy is accepted by the parameter parsing but
 is not implemented yet: the enforcement machinery rejects it with a
-meaningful error message, see issue #543.
+meaningful error message, see `issue #543 <https://github.com/thelfer/mfem-mgis/issues/543>`__.
 
 Each method exposes the parameters which parametrize its resolution:
 
@@ -147,6 +147,138 @@ theory manual, see :ref:`mfem_mgis_theory_constraint_enforcement`.
    another multi-point constraint. An error is reported when this is not
    the case. A unilateral constraint may however share nodes with a Dirichlet
    boundary condition, as long as these nodes do not come into contact.
+
+Available constraints
+---------------------
+
+The following constraints are registered in the :cxx:`ConstraintFactory`
+and can be built from their name and their parameters, or instantiated by
+hand:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 28 26 46
+
+   * - Factory name
+     - Class
+     - Purpose
+   * - ``ImposedNormalDisplacement``
+     - :cxx:`ImposedNormalDisplacementConstraint`
+     - Imposed normal displacement on a set of boundaries, the tangential
+       displacement being free: the multi-point counterpart of the sliding
+       boundary conditions
+   * - ``UniformNormalDisplacement``
+     - :cxx:`UniformNormalDisplacementConstraint`
+     - Uniform normal displacement on a set of boundaries, the common value
+       being unknown and resulting from the solution
+   * - ``FractureSurface``
+     - :cxx:`FractureSurfaceConstraint`
+     - Unilateral constraint forbidding the interpenetration of a fracture
+       surface
+   * - ``RigidBodyUnilateralContact``
+     - :cxx:`RigidBodyUnilateralContact`
+     - Unilateral contact of a boundary on a rigid body, with optional
+       Coulomb friction
+
+The unilateral constraints (``FractureSurface`` and
+``RigidBodyUnilateralContact``) are handled by an active-set method; the
+other two are equalities. The rigid bodies accepted by the
+``Body`` parameter of ``RigidBodyUnilateralContact`` are built by the
+:cxx:`RigidBodyFactory`:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 16 30 54
+
+   * - Name
+     - Class
+     - Parameters
+   * - ``Line`` (2D)
+     - :cxx:`LineRigidBody2D`
+     - ``Origin`` and ``Normal`` (vectors), ``Motion`` (optional)
+   * - ``Circle`` (2D)
+     - :cxx:`CircleRigidBody2D`
+     - ``Center`` (vector), ``Radius`` (positive real), ``Motion``
+       (optional)
+   * - ``Ellipse`` (2D)
+     - :cxx:`EllipseRigidBody2D`
+     - ``Center`` (vector), ``SemiAxes`` (two positive reals), ``Motion``
+       (optional)
+   * - ``Plane`` (3D)
+     - :cxx:`PlaneRigidBody3D`
+     - ``Origin`` and ``Normal`` (vectors), ``Motion`` (optional)
+   * - ``Sphere`` (3D)
+     - :cxx:`SphereRigidBody3D`
+     - ``Center`` (vector), ``Radius`` (positive real), ``Motion``
+       (optional)
+   * - ``Ellipsoid`` (3D)
+     - :cxx:`EllipsoidRigidBody3D`
+     - ``Center`` (vector), ``SemiAxes`` (three positive reals), ``Motion``
+       (optional)
+   * - ``Mesh`` (2D or 3D)
+     - :cxx:`MeshRigidBody2D` or :cxx:`MeshRigidBody3D`, depending on the
+       spatial dimension of the mesh file
+     - ``MeshFileName`` (mesh file whose boundary facets delimit the outer
+       surface of the body), ``BoundaryAttributes`` (optional: identifiers
+       of the boundary elements to extract, the whole boundary being
+       extracted by default), ``ReverseNormals`` (optional, boolean),
+       ``SmoothingAngle`` (optional, in degrees, see
+       `Rigid body unilateral contact`_) and ``Motion`` (optional)
+
+The ``Motion`` dictionary is optional and describes a prescribed rigid-body
+motion: ``Origin``, ``Velocity``, ``Angle`` and ``AngularVelocity`` in 2D,
+``Origin``, ``Velocity`` and ``AngularVelocity`` in 3D, all vanishing by
+default. The general rigid bodies, whose outer surface is an implicit
+surface provided by the user, cannot be built from parameters: they are
+provided with the :cxx:`defineRigidBody` or
+:cxx:`defineRigidBodyOuterSurface` method, see `Rigid body unilateral
+contact`.
+
+Choosing an enforcement strategy
+--------------------------------
+
+Each constraint accepts a ``Strategy`` parameter; the strategies can be
+mixed freely in a single problem. Their respective merits are the following:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 18 41 41
+
+   * - Aspect
+     - ``Elimination`` (default)
+     - ``LagrangeMultipliers``
+   * - System
+     - The rows are slaved: the reduced system has no multiplier unknown
+       and stays symmetric; with a symmetric positive definite problem it
+       can be solved by a preconditioned conjugate gradient, e.g. CG
+       preconditioned by BoomerAMG, which scales to large problems
+     - The rows are the rows of the coupled Karush-Kuhn-Tucker system and
+       the multipliers are its unknowns: the system is larger and
+       indefinite, and unsymmetric when the friction coupling is present,
+       hence a direct solver is required (UMFPack in sequential, MUMPS in
+       parallel)
+   * - Multipliers
+     - Not unknowns: the contact forces are recovered a posteriori from
+       the residual, as estimates whose accuracy is proportional to the
+       nonlinear tolerance
+     - Exact: the multipliers of the coupled system are the contact forces
+       in physical units, which set the Coulomb bound and the reactions
+   * - Tolerances
+     - The friction bound of the ``Elimination`` route reads these
+       estimates: a tighter nonlinear tolerance is required (1e-8 by
+       default for the friction tests, against 1e-5 for the
+       ``LagrangeMultipliers`` route)
+     - The monolithic fixed point is strongly attracting: 1e-5 is the
+       practical floor of the physical checks
+   * - Best for
+     - Large frictionless contact and fracture problems, and the
+       multiplier-free symmetric route of the friction when the iterative
+       solvers are available
+     - The acceptance route of the friction reproduction and every problem
+       whose reactions or contact forces are the output of interest
+
+The friction algorithms and their validation are described in the theory
+manual, see :ref:`mfem_mgis_theory_contact_friction`.
 
 The :cxx:`ImposedNormalDisplacementConstraint` class
 ----------------------------------------------------
@@ -273,14 +405,28 @@ snippet is equivalent to the snippet above:
 The parameters accepted by the ``ImposedNormalDisplacement`` constraint are
 the following:
 
-- ``Boundary`` or ``Boundaries``: identifiers or names of the boundaries on
-  which the normal displacement is constrained. Integers are interpreted as
-  boundary identifiers and strings as regular expressions selecting
-  boundaries by names, as for the other objects built from parameters; both
-  parameters are mutually exclusive;
-- ``NormalDisplacement``: function returning the imposed normal displacement
-  at the end of the time step, see `An evolving constraint value`. The normal
-  displacement is zero if this parameter is absent.
+.. list-table::
+   :header-rows: 1
+   :widths: 26 16 58
+
+   * - Parameter
+     - Required
+     - Meaning
+   * - ``Boundary`` / ``Boundaries``
+     - yes (exclusive)
+     - Identifiers or names of the boundaries on which the normal
+       displacement is constrained. Integers are interpreted as boundary
+       identifiers and strings as regular expressions selecting boundaries
+       by names, as for the other objects built from parameters; the two
+       parameters are mutually exclusive
+   * - ``NormalDisplacement``
+     - no (zero)
+     - Function returning the imposed normal displacement at the end of
+       the time step, see `An evolving constraint value`. The normal
+       displacement is zero if this parameter is absent
+   * - ``Strategy``
+     - no (``Elimination``)
+     - Enforcement strategy, see `Choosing an enforcement strategy`
 
 This overload builds the constraint with the :cxx:`ConstraintFactory` class,
 which mirrors :cxx:`NonLinearSolverFactory` and can be used directly, e.g.
@@ -344,6 +490,11 @@ whose attribute is ``4``:
                          mfem_mgis::Parameters{
                              {"Boundaries", mfem_mgis::list{4}}}) |
        or_die;
+
+The parameters accepted by the ``UniformNormalDisplacement`` constraint are
+``Boundary`` / ``Boundaries`` (required, exclusive, as for
+``ImposedNormalDisplacement``) and ``Strategy`` (optional, ``Elimination``
+by default), see `Choosing an enforcement strategy`.
 
 Fracture surface
 ----------------
@@ -421,6 +572,13 @@ displacement is zero:
                              {"Boundaries", mfem_mgis::list{4}}}) |
        or_die;
 
+The parameters accepted by the ``FractureSurface`` constraint are
+``Boundary`` / ``Boundaries`` (required, exclusive, as for
+``ImposedNormalDisplacement``) and ``Strategy`` (optional, ``Elimination``
+by default), see `Choosing an enforcement strategy`. The admissible maximal
+normal displacement cannot be set from parameters: it requires the
+:cxx:`addGap` method, hence a manual instantiation, see below.
+
 A non zero admissible maximal normal displacement is set with the
 :cxx:`addGap` method, which accepts the gap function
 :math:`g(x, y, t)` in 2D and :math:`g(x, y, z, t)` in 3D; a gap which
@@ -467,20 +625,55 @@ available:
 - in both dimensions: :cxx:`GeneralRigidBody2D` and
   :cxx:`GeneralRigidBody3D`, whose outer surface is the zero level set of
   an implicit surface :math:`f(\vec{x}, t) = 0` provided by the user,
-  together with its spatial gradient.
+  together with its spatial gradient;
+- in both dimensions: :cxx:`MeshRigidBody2D` and :cxx:`MeshRigidBody3D`,
+  whose outer surface is the boundary of a mesh: the boundary elements selected
+  with the ``BoundaryAttributes`` identifiers, or the whole boundary without the
+  internal interfaces. A mesh of first order gives segments (2D) or triangles (3D,
+  a quadrilateral face being split into two triangles), a mesh of second order
+  gives curved facets, which follow its geometry: parabolas (2D), 6-node triangles
+  or 9-node quadrilaterals (3D). The meshes of higher order and the NURBS meshes
+  are refused.
+  The normal is the one of the closest facet: it jumps at the edges and at the
+  corners, and is constant within a facet of first order. If the closest point
+  is an edge or a corner, the sign of the distance is given by the average of
+  the normals of the facets sharing it. If only a part of the boundary is
+  selected, the points beside this part are outside the body. If a plane of
+  symmetry limits the deformable body, the mesh of the rigid body should
+  describe the whole tool rather than its half, with a symmetric mesh and a
+  facet centred on this plane: the normal at a node of the plane must belong to
+  it, as a contact condition which acts on an imposed displacement is refused.
+  In 3D, a doubly curved tool requires quadrilaterals of second order for this
+  purpose. If the mesh describes a smooth surface, the ``SmoothingAngle``
+  parameter, in degrees and null by default, makes the normal continuous: it is
+  interpolated between the averaged normals at the nodes of the facets, except
+  at the edges between two facets whose angle is greater than this parameter.
+  This angle must thus be greater than the angle between two neighbouring facets
+  of the curved parts and lower than the angle at the true edges of the body,
+  for instance 30 degrees. The distance remains the distance to the facets. A
+  mesh of second order is the best choice for a curved body: it is much more
+  accurate, and the jumps of its normal are small. A concave body of first
+  order, such as a die, must be smoothed: the resolution often fails otherwise,
+  however fine the mesh is. The normals follow the
+  orientation of the boundary elements of the mesh: for a consistently
+  oriented mesh they point outward, else the ``ReverseNormals`` parameter of
+  the body reverses them; two neighbouring facets with opposite orientations are
+  refused. In parallel computations the body must be built
+  from a sequential mesh, replicated on all the processes.
 
-The analytic bodies and the rigid-body motions can also be built from a
-dictionary of parameters, using the constructor of the corresponding
-class; this is how the :cxx:`RigidBodyFactory` builds them.
+The analytic bodies, the mesh-based bodies and the rigid-body motions can
+also be built from a dictionary of parameters, using the constructor of the
+corresponding class; this is how the :cxx:`RigidBodyFactory` builds them.
 
 All these bodies may carry a prescribed rigid-body motion, described by
 :cxx:`RigidBodyMotion2D` or :cxx:`RigidBodyMotion3D`, which is a uniform
-translation plus a rotation; the motion supplies the velocity of the body
-material point at the contact, which the future friction models will rely
-on. The motion is provided at construction time, or with the
-:cxx:`addMotion` method, which makes it possible to define the motion after
-the construction of the body. This is how the bodies built by the
-:cxx:`RigidBodyFactory` are given their motion.
+translation plus a rotation. The motion supplies the velocity of the material
+point of the body at the contact: with Coulomb friction, the slip is relative to
+the body, and a node which sticks follows it. The motion is
+provided at construction time, or with the :cxx:`addMotion` method, which
+makes it possible to define the motion after the construction of the
+body. This is how the bodies built by the :cxx:`RigidBodyFactory` are
+given their motion.
 
 .. warning::
 
@@ -530,6 +723,44 @@ the mesh discretization with :cxx:`MeshDiscretization::addRigidBody`. A
 general rigid body built by an implicit surface cannot be described by the
 parameters of the :cxx:`ConstraintFactory`; it shall be provided with the
 :cxx:`defineRigidBody` or :cxx:`defineRigidBodyOuterSurface` method.
+
+The parameters accepted by the ``RigidBodyUnilateralContact`` constraint
+are the following:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 26 16 58
+
+   * - Parameter
+     - Required
+     - Meaning
+   * - ``Body``
+     - yes
+     - The rigid body on which the contact is prescribed: either a
+       dictionary with a unique entry, whose key is the name of a body
+       registered in the :cxx:`RigidBodyFactory` and whose value is the
+       dictionary of the parameters of this body, or the name of a rigid
+       body registered in the mesh discretization with
+       :cxx:`MeshDiscretization::addRigidBody`
+   * - ``Boundary`` / ``Boundaries``
+     - yes (exclusive)
+     - Identifiers or names of the contacted boundaries, as for
+       ``ImposedNormalDisplacement``
+   * - ``SmallStrainHypothesis``
+     - no (``false``)
+     - If true, the gap is measured at the reference position of the nodes
+       and the contact normal is frozen, see the warning below; it can also
+       be set with the :cxx:`setSmallStrainHypothesis` method
+   * - ``FrictionModel``
+     - no (frictionless)
+     - Coulomb friction model, see `Coulomb friction` below; it can also be
+       set with the :cxx:`setFrictionModel` method
+   * - ``Strategy``
+     - no (``Elimination``)
+     - Enforcement strategy, see `Choosing an enforcement strategy`. The
+       ``LagrangeMultipliers`` route is the acceptance route of the friction
+       reproduction: the friction law is resolved monolithically and the
+       Coulomb bound reads the exact multipliers
 
 For each node :math:`i` of the contacted boundary, with :math:`\vec{x}_i`
 the reference position of the node, the contact normal is
@@ -592,13 +823,13 @@ set with the :cxx:`setSmallStrainHypothesis` method.
    under the small strain hypothesis, it is frozen: it is evaluated once,
    at the reference position of each node and at the initial time. Under
    the finite strain hypothesis, which is the default, it follows the
-   motion of the rigid body: it is evaluated again at the beginning of each
-   resolution, at the reference position of the nodes and at the time at
-   the end of the time step, as the gap. In both cases the normal
-   corresponds to a small sliding linearization: it is not evaluated at the
-   deformed position of the contact, which is however taken into account by
-   the gap. The normal is exact for a flat punch translating without
-   rotating. Under the small strain hypothesis, if the rigid body starts
+   deformed position of the nodes, as the gap. It is evaluated again at each
+   active-set iteration and, with the ``LagrangeMultipliers`` strategy, at each
+   Newton iteration. The tangent operator then contains the curvature of the
+   outer surface, which is computed by finite differences for the bodies
+   defined by an implicit surface: their gradient must be accurate and
+   differentiable. Under the small strain
+   hypothesis, if the rigid body starts
    far from its final position, e.g. if it translates or rotates toward
    the structure, the frozen normal can differ from the normal of the outer
    surface at the contact point and the result can be significantly wrong.
@@ -705,6 +936,138 @@ In parallel computations, the candidate rows are node-local, hence no
 coarse stage is required and the stability of the active-set iteration
 is synchronized across the processes of the communicator.
 
+Coulomb friction
+~~~~~~~~~~~~~~~~
+
+The contact can be provided with Coulomb friction through the
+``FrictionModel`` parameter, or with the :cxx:`setFrictionModel` method
+for a constraint instantiated by hand. The friction law is the augmented
+Lagrangian Coulomb friction reproduced from the Code_Aster R5.03.52
+algorithm: it is resolved by the monolithic Karush-Kuhn-Tucker system of
+the ``LagrangeMultipliers`` route or by the symmetric elimination route,
+and the algorithm is described in the theory manual, see
+:ref:`mfem_mgis_theory_contact_friction`. The augmentation parameter of
+the friction law is not a user parameter: it is deduced from the stiffness
+of the contacted nodes and of their Coulomb bound. The contact is
+frictionless when the parameter is absent.
+
+The value of ``FrictionModel`` is a dictionary with a unique entry, whose
+key is the name of the friction model and whose value is a dictionary of
+the parameters of the model. The only valid model is ``Coulomb``:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 16 54
+
+   * - Parameter
+     - Required
+     - Meaning
+   * - ``FrictionCoefficient``
+     - yes
+     - Friction coefficient :math:`\mu`, a strictly positive real
+   * - ``Method``
+     - no (``AugmentedLagrangian``)
+     - Friction resolution method; the only valid value is
+       ``AugmentedLagrangian``
+   * - ``Acceleration``
+     - no (``UAnderson``)
+     - Fixed-point acceleration of the outer Uzawa iteration of the
+       friction: ``None``, ``CrossSecant``, ``UAnderson``, ``Steffensen``,
+       ``Secant``, ``AlternateSecant``, ``Alternate2Delta``,
+       ``AlternateDelta2``, ``CrossedDelta2``, ``Crossed2Delta``,
+       ``IronsTuck`` or ``Castem``. It extrapolates the directions of the
+       friction forces of the slipping nodes. An extrapolation which is too far
+       from the last computed direction is discarded, hence the solution does
+       not depend on it
+   * - ``AndersonMethodOrder`` / ``AndersonAlternance``
+     - no
+     - Positive integers (4 and 2 by default), meaningful only with the
+       ``UAnderson`` acceleration: the order of the Anderson method, i.e. the number of
+       stored iterates combined, and the alternance order, i.e. the mixing
+       period
+   * - ``AccelerationTrigger`` / ``AccelerationPeriod``
+     - no
+     - Positive integers, meaningful only when an acceleration is selected:
+       iterate at which the first extrapolation is made (2 by default for
+       ``CrossSecant``, ``AlternateSecant``, ``Alternate2Delta``,
+       ``Crossed2Delta`` and ``IronsTuck``, 4 for ``Castem`` and 3 for the
+       others), and number of iterates between two extrapolations (2 by
+       default). ``UAnderson`` ignores both, and the period is only used by
+       ``Castem``
+   * - ``AccelerationEpsilon``
+     - no
+     - Strictly positive real, meaningful only when an acceleration is
+       selected: the scale of the underlying iteration tolerance entering
+       the degeneracy guards of the extrapolation formulas
+   * - ``UzawaTolerance``
+     - no (1e-9)
+     - Change of the directions of the friction forces, which are unit
+       vectors, under which they are no longer extrapolated. The convergence of
+       the resolution is decided by the change of the friction forces, compared
+       to the tolerance on the residual
+
+The following snippet prescribes the contact of the boundary whose attribute
+is ``1`` on the line :math:`y = 0`, in 2D, with a friction coefficient of
+0.3:
+
+.. code-block:: c++
+
+   problem.addBoundaryCondition(
+       ctx, "RigidBodyUnilateralContact",
+       mfem_mgis::Parameters{
+           {"Body",
+            mfem_mgis::Parameters{
+                {"Line",
+                 mfem_mgis::Parameters{{"Origin", mfem_mgis::list{0.0, 0.0}},
+                                       {"Normal",
+                                        mfem_mgis::list{0.0, 1.0}}}}}},
+           {"Boundaries", mfem_mgis::list{1}},
+           {"FrictionModel",
+            mfem_mgis::dict{
+                {"Coulomb",
+                 mfem_mgis::dict{{"FrictionCoefficient", 0.3}}}}}}) |
+       or_die;
+
+The same friction model is set on a constraint instantiated by hand with
+the :cxx:`setFrictionModel` method:
+
+.. code-block:: c++
+
+   contact->setFrictionModel(
+       ctx,
+       mfem_mgis::dict{
+           {"Coulomb",
+            mfem_mgis::dict{{"FrictionCoefficient", 0.3}}}}) |
+       or_die;
+
+.. note::
+
+   The Coulomb bound :math:`\mu P_i` is read from the normal contact force
+   :math:`P_i` of the node: the exact multiplier of the normal row of the
+   coupled system with the ``LagrangeMultipliers`` route, the back-computed
+   estimate with the ``Elimination`` route. With the ``Elimination`` route,
+   the estimate is refreshed at each Newton step from the residual of the
+   current iterate, which makes the bound self-consistent with the load it
+   generates: a lagged estimate, refreshed at the active-set iterations
+   only, locked the marginal nodes of the shear front into a period-2
+   release/reactivation orbit, hence the Newton-step refresh is the only
+   behavior. The nonlinear tolerance
+   shall be tighter with this route (1e-8 by default for the friction
+   tests, against 1e-5 for the ``LagrangeMultipliers`` route), the accuracy
+   of the estimate being proportional to it. See the theory manual.
+
+The total contact reaction, i.e. the force exerted by the rigid body on
+the structure through the contact, is recovered with the
+:cxx:`computeContactReaction` method of the constraint, which sums the
+normal row multipliers, the tangential row multipliers of the sticking
+nodes and the saturated friction forces of the slipping nodes, at the
+current estimate of the unknowns. In parallel computations, the reaction
+is local to the process and shall be summed over the processes by the
+caller. The sign convention: the terms accumulated from the rows and from
+the friction forces are the forces conjugate to the residual of the
+coupled system, and the physical reaction of the rigid body on the
+structure is their opposite.
+
 The constraint is validated against the analytical Hertz solutions in
 ``tests/RigidBodyUnilateralContactHertzTest.cxx`` and
 ``tests/RigidBodyUnilateralContactHertzTest3D.cxx``: a rigid
@@ -784,4 +1147,16 @@ Limitations
 - The constraints are enforced by elimination or by Lagrange multipliers. The
   other constraint enforcement strategies provided
   by |MFEM|, in particular the Schur complement and the penalty methods, are
-  not supported for the moment, see Issue 543.
+  not supported for the moment, see `Issue 543 <https://github.com/thelfer/mfem-mgis/issues/543>`__.
+- The unilateral contact on a rigid body is validated for indentation depths
+  small compared to the indenter radius (the Hertz regime) and for the
+  moderate-indentation friction cases. For a deeper indentation, the
+  ``LagrangeMultipliers`` strategy is advised: the ``Elimination`` strategy
+  requires smaller time steps or a prediction of the unknowns, see
+  :ref:`mfem_mgis_theory_contact_friction`. A Newton correction which increases
+  the residual is accepted as computed: the line search which prevents this is
+  tracked as `issue #596
+  <https://github.com/thelfer/mfem-mgis/issues/596>`__.
+- The motion of a rigid body described by an implicit surface which depends on
+  the time is ignored by the friction: the motion must be given with the
+  ``Motion`` parameter or the :cxx:`addMotion` method.

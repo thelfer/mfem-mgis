@@ -15,9 +15,11 @@ solution and the linear reference solution. The results of the full load
 resolution are exported to Paraview.
 
 .. figure:: ../img/ConstrainedSlidingScheme.png
+    :align: center
     :alt: Scheme of the trapezoid pushed into the rigid notch.
 
 .. figure:: ../img/ConstrainedSlidingResult.png
+    :align: center
     :alt: Deformed mesh of the trapezoid.
 
 Problem solved

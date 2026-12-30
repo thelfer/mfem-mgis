@@ -8,7 +8,8 @@ PostProSubMesh
 ~~~~~~~~~~~~~~
 
 This test checks the post-processings defined on submeshes. It runs in
-parallel computations only.
+parallel computations only. The parallel registration is
+``PostProSubMeshPar``.
 
 ParallelReadMode
 ~~~~~~~~~~~~~~~~
@@ -38,6 +39,8 @@ the copies between views defined on the same mesh and the copies
 between views defined on the same location of two different meshes. All
 data layouts are tested: contiguous views and views with a stride.
 
+The two-dimensional variant is registered as ``AssignValuesTest2D``.
+
 GridFunctionTest and GridFunctionInterpolatorTest
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -51,13 +54,17 @@ GridFunctionOnSubMeshTest
 This test checks that a grid function can only be built from partial
 quadrature functions defined on all the materials or on all the
 boundaries of its mesh, and that partial quadrature functions are
-correctly updated from a linear field defined on another mesh.
+correctly updated from a linear field defined on another mesh. The
+two-dimensional variants are registered as
+``GridFunctionOnSubMeshTest2D`` and ``GridFunctionOnSubMeshTest2DP``.
 
 L2ProjectionTest
 ~~~~~~~~~~~~~~~~
 
 This test checks the ``computeL2Projection`` function, which projects a
 partial quadrature function on a grid function.
+
+The parallel counterpart is registered as ``ParallelL2ProjectionTest``.
 
 ImplicitGradientRegularizationTest
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -72,6 +79,8 @@ MeshDiscretizationTest and FiniteElementDiscretizationTest
 These tests check the ``MeshDiscretization``,
 ``FiniteElementDiscretization`` and ``FiniteElementSpacesManager``
 classes.
+
+The parallel counterparts are registered as ``ParallelMeshDiscretizationTest`` and ``ParallelFiniteElementDiscretizationTest``.
 
 AddBehaviourIntegratorTest and BehaviourIntegratorBaseTest
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -113,11 +122,15 @@ StateManagerTest
 
 This test checks the ``StateManager`` class.
 
+The parallel counterpart is registered as ``ParallelStateManagerTest``.
+
 GeometryTest and PointsSetCurveTest
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 The first test checks the ``makePointsOnCurve`` function. The second
 test checks the ``PointsSetCurvesWriter`` class.
+
+The parallel counterpart of ``PointsSetCurveTest`` is registered as ``ParallelPointsSetCurveTest``.
 
 UnitTestParameters
 ~~~~~~~~~~~~~~~~~~

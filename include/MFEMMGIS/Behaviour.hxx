@@ -20,6 +20,16 @@ namespace mfem_mgis {
   using Behaviour = mgis::behaviour::Behaviour;
 
   /*!
+   * \brief return true if the given modelling hypothesis is axisymmetrical
+   * \param[in] h: modelling hypothesis
+   */
+  inline bool isAxisymmetrical(const Hypothesis h) noexcept {
+    return (h == Hypothesis::AXISYMMETRICAL) ||
+           (h == Hypothesis::AXISYMMETRICALGENERALISEDPLANESTRAIN) ||
+           (h == Hypothesis::AXISYMMETRICALGENERALISEDPLANESTRESS);
+  }  // end of isAxisymmetrical
+
+  /*!
    * \brief load a behaviour.
    *
    * Compared to the `mgis::behaviour::load` function, this function

@@ -74,15 +74,15 @@ for name, value in (("YoungModulus", young), ("PoissonRatio", nu)):
 # boundary conditions. Due to symmetry, the plate is blocked in the y
 # direction at the bottom and in the x direction on the left. A pressure is
 # imposed on the right boundary: it is registered as a constant loading
-# evolution and referenced by the boundary condition
+# evolution. It is applied along the normals of the initial configuration
 problem.addLoadingEvolution("pressure", pr)
 problem.addBoundaryCondition(
     "UniformDirichlet", {"Boundary": "bottom", "Component": 1})
 problem.addBoundaryCondition(
     "UniformDirichlet", {"Boundary": "left", "Component": 0})
-problem.addBoundaryCondition(
-    "UniformImposedPressure",
-    {"Boundary": "right", "LoadingEvolution": "pressure"})
+problem.addBoundaryCondition("UniformImposedPressure", {
+    "Boundary": "right", "LoadingEvolution": "pressure",
+    "SmallStrainHypothesis": True})
 
 # solver parameters. A Newton algorithm is used by default; the convergence
 # tolerance is the one used in the original test case
