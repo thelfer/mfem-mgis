@@ -1,6 +1,6 @@
 /*!
  * \file   tests/InteriorPointContactComparisonTest.cxx
- * \brief  This file compares the interior point resolution of the contact
+ * \brief  This file compares the interior point resolutions of the contact
  * with friction to the augmented Lagrangian method, on small problems which
  * differ by the units, the orientation of the function which describes the
  * body, its shape, its motion and the boundary conditions of the nodes in
@@ -369,6 +369,8 @@ namespace mfem_mgis::unit_tests {
          .body = {.radius = 1.2, .hollow = true, .center = {0.5, 1.15}}}};
     auto success = true;
     for (const auto& p : units) {
+      success =
+          compare<parallel>(ctx, parameters, p, "InteriorPoint") && success;
       success = compare<parallel>(ctx, parameters, p, "InteriorPointContact") &&
                 success;
     }

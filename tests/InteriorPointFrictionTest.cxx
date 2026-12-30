@@ -272,6 +272,8 @@ struct InteriorPointFrictionTest final : public tfel::tests::TestCase {
   tfel::tests::TestResult execute() override {
     this->testConfigure();
     this->testSchedule();
+    this->testUnits();
+    this->testPrimalDualLinearization();
     this->testBallStepBound();
     this->testConeRadiiAndInteriorization();
     this->testHomotopy1DSlip();
@@ -338,6 +340,90 @@ struct InteriorPointFrictionTest final : public tfel::tests::TestCase {
     TFEL_TESTS_CHECK(!ipf.setBarrierParameter(ctx, -1.0));
     TFEL_TESTS_ASSERT(ipf.setBarrierParameter(ctx, 1e-6));
     TFEL_TESTS_CHECK_EQUAL(ipf.barrierParameter(), 1e-6);
+    // the schedule is done if all the nodes leave the contact
+    radii = 0.0;
+    TFEL_TESTS_ASSERT(ipf.setConeRadii(ctx, radii));
+    TFEL_TESTS_CHECK(ipf.scheduleDone());
+  }
+
+  // the barrier parameter is the product of a force and a length
+  void testUnits() {
+    using namespace mfem_mgis;
+    auto ctx = Context{};
+    auto schedule = [&ctx](const real force, const real length) {
+      auto ipf = InteriorPointFriction{};
+      auto radii = mfem::Vector(1);
+      radii[0] = 2 * force;
+      auto values = std::vector<real>{};
+      if (!(ipf.configure(ctx, 1) && ipf.setConeRadii(ctx, radii) &&
+            ipf.startResolution(ctx, 0.3 * length, 5 * force / length))) {
+        return values;
+      }
+      do {
+        values.push_back(ipf.barrierParameter() / (force * length));
+      } while ((values.size() < 100) && (ipf.advanceSchedule(ctx)));
+      return values;
+    };
+    const auto expected = schedule(1, 1);
+    const auto values = schedule(1e9, 1e-3);
+    TFEL_TESTS_ASSERT(expected.size() > 1);
+    TFEL_TESTS_ASSERT(expected.size() == values.size());
+    for (std::size_t i = 0; i != values.size(); ++i) {
+      TFEL_TESTS_CHECK(std::abs(values[i] - expected[i]) < 1e-12 * expected[i]);
+    }
+    auto ipf = InteriorPointFriction{};
+    TFEL_TESTS_ASSERT(ipf.configure(ctx, 1));
+    TFEL_TESTS_CHECK(!ipf.startResolution(ctx, 1, 0));
+  }
+
+  void testPrimalDualLinearization() {
+    using namespace mfem_mgis;
+    auto ctx = Context{};
+    auto ipf = InteriorPointFriction{};
+    TFEL_TESTS_ASSERT(ipf.configure(ctx, 2));
+    auto radii = mfem::Vector(2);
+    radii[0] = 1;
+    radii[1] = 0;  // the node carries no friction
+    TFEL_TESTS_ASSERT(ipf.setConeRadii(ctx, radii));
+    TFEL_TESTS_ASSERT(ipf.setBarrierParameter(ctx, 1e-8));
+    auto T = mfem::Vector(4);
+    T = 0.0;
+    T[0] = 0.6;
+    T[1] = -0.2;
+    // the multiplier is first given by the barrier equations: both matrices
+    // are then equal
+    auto primal = mfem::SparseMatrix(4, 4);
+    auto primal_dual = mfem::SparseMatrix(4, 4);
+    TFEL_TESTS_ASSERT(ipf.barrierHessian(ctx, T, primal));
+    TFEL_TESTS_ASSERT(ipf.primalDualHessian(ctx, T, primal_dual));
+    primal.Finalize();
+    primal_dual.Finalize();
+    for (int i = 0; i != 2; ++i) {
+      for (int j = 0; j != 2; ++j) {
+        TFEL_TESTS_CHECK(std::abs(primal.Elem(i, j) - primal_dual.Elem(i, j)) <
+                         1e-20);
+      }
+    }
+    // a correction which stays in the ball is applied in full
+    auto dT = mfem::Vector(4);
+    dT = 0.0;
+    dT[1] = 0.1;
+    ipf.applyPrimalDualCorrection(T, dT);
+    TFEL_TESTS_CHECK(std::abs(T[0] - 0.6) < 1e-14);
+    TFEL_TESTS_CHECK(std::abs(T[1] + 0.1) < 1e-14);
+    // a force which leaves the ball is brought back along its direction
+    dT[0] = 1.4;
+    dT[1] = 2.1;
+    ipf.applyPrimalDualCorrection(T, dT);
+    TFEL_TESTS_CHECK(std::abs(T[0] - T[1]) < 1e-14);
+    TFEL_TESTS_CHECK(T[0] > 0);
+    TFEL_TESTS_CHECK(std::hypot(T[0], T[1]) < 1);
+    TFEL_TESTS_CHECK_EQUAL(T[2], 0.0);
+    // a force on the boundary of the ball is refused
+    T[0] = 1;
+    T[1] = 0;
+    auto matrix = mfem::SparseMatrix(4, 4);
+    TFEL_TESTS_CHECK(!ipf.primalDualHessian(ctx, T, matrix));
   }
 
   void testBallStepBound() {

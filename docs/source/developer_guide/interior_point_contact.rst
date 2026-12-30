@@ -74,7 +74,8 @@ Files and classes
        driven in lockstep, the coupled system factorized by MUMPS.
    * - ``src/InteriorPointFriction.cxx``,
        ``include/MFEMMGIS/Constraints/InteriorPointFriction.hxx``
-     - the scope-1 friction barrier law: the log-barrier homotopy of the
+     - the scope-1 friction barrier law: the primal-dual linearization, the
+       error on the friction equations, the log-barrier homotopy of the
        ball section of the cone, the schedule parameters
        (``InteriorPointTolerance`` and companions), the fraction-to-the-
        boundary corrections.
@@ -111,8 +112,9 @@ Scope 1: the friction law enters the coupled KKT system as unknowns
 following the multiplier rows; the barrier schedule drives the active-set
 iterations (the first internal solve frictionless, then the path descends
 to the limit). The resolution is a driver sequence inside the Newton
-iteration, the friction corrections applied with the fraction-to-the-
-boundary rule of the balls.
+iteration, the friction corrections applied in full and brought back into
+the balls. The barrier parameter is only reduced once the friction equations
+are satisfied.
 
 Scope 2: at each Newton iterate, the linearized contact-friction problem
 is the reduced SOCCP; the Mehrotra driver runs to the inner tolerance,

@@ -1199,26 +1199,6 @@ namespace mfem_mgis {
     };
     // the reference norm of a resolution without any contact is not modified
     auto has_contact = has_active_rows();
-    // the interior point resolution of the Coulomb friction law (issue
-    // #599, scope 1): the friction forces are unknowns of the extended
-    // coupled system and the barrier path following drives the friction
-    // state, so the balance restoration is skipped: at the path limit the
-    // barrier Hessian of the extended system vanishes, the corrections
-    // applied after the stabilization of the active sets are ill-conditioned
-    // and leave the resolved state, while the stabilization itself is the
-    // convergence criterion of the resolution
-    auto has_ipm_friction = std::any_of(
-        constraints.begin(), constraints.end(), [](const auto& c) {
-          auto* const contact =
-              dynamic_cast<ContactConstraintBase*>(c.get());
-          return contact != nullptr && contact->hasInteriorPointFriction();
-        });
-#ifdef MFEM_USE_MPI
-    if (this->is_parallel_computation) {
-      // the same branch must be taken on all the processes
-      has_ipm_friction = isTrueOnAnyProcess(this->comm, has_ipm_friction);
-    }
-#endif /* MFEM_USE_MPI */
     const auto restore_balance = [&]() -> bool {
       // the round-off error on the residual, which is also proportional to a
       // stiffness, may exceed the tolerance. The corrections then stop when the
@@ -1387,7 +1367,7 @@ namespace mfem_mgis {
       if (!(changed || failed || friction_changed || friction_moved)) {
         const auto norm = std::max(this->internal_forces_norm,
                                    this->getMinimalReferenceNorm());
-        if (is_balance_checked || !has_contact || has_ipm_friction ||
+        if (is_balance_checked || !has_contact ||
             (this->global_residual_reference_norm.value_or(0) <= 2 * norm)) {
           is_active_set_stable = true;
           break;

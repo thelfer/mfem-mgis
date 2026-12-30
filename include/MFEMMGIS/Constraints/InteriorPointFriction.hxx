@@ -8,6 +8,7 @@
 #ifndef LIB_MFEM_MGIS_CONSTRAINTS_INTERIORPOINTFRICTION_HXX
 #define LIB_MFEM_MGIS_CONSTRAINTS_INTERIORPOINTFRICTION_HXX
 
+#include <vector>
 #include <cstddef>
 #include <mfem/linalg/sparsemat.hpp>
 #include <mfem/linalg/vector.hpp>
@@ -71,25 +72,26 @@ namespace mfem_mgis {
      */
     struct Parameters {
       /// \brief the initial barrier: `mu_b^0 = theta` times the largest of
-      /// the three anchors: the complementarity product `|sigma| c` (the
-      /// Mehrotra gap at the start), the scale anchor `c max(1, |sigma|)`
-      /// (self-conditioning in physical units, `c << 1`, where the barrier
-      /// Hessian is `~ 2/c >> 1`), and the conditioning anchor
-      /// `barrier_stiffness c^2 / 2` (conditioning the start when the
-      /// radii are of order one: the barrier Hessian at the center of the
-      /// balls is `theta barrier_stiffness >> 1`). A weakly conditioned
-      /// start makes the first Newton step overshoot the balls (the
+      /// two anchors: the complementarity product `|sigma| c` (the Mehrotra
+      /// gap at the start), and the conditioning anchor
+      /// `barrier_stiffness c^2 / (2 k)`, `k` being the stiffness of the
+      /// nodes: the barrier Hessian at the center of the balls is then
+      /// `theta barrier_stiffness / k`, which is large with respect to the
+      /// compliance of the structure in any system of units. A weakly
+      /// conditioned start makes the first Newton step overshoot the balls (the
       /// linearization is nearly tangent to the root), pin the forces at
       /// the machine-precision margin, and turn the Newton iteration into
       /// a crawling sequence
       real theta = 1.0;
       /// \brief the barrier stiffness at the start of the schedule: the
       /// barrier Hessian at the center of the balls is
-      /// `theta barrier_stiffness`
+      /// `theta barrier_stiffness / k`
       real barrier_stiffness = 1e3;
       /// \brief the schedule: `mu_b <- kappa mu_b`
       real kappa = 0.2;
-      /// \brief the path limit: `mu_min = floor max(c)^2`
+      /// \brief the path limit: `mu_min = floor max(c)^2 / k`. The barrier
+      /// parameter is an energy: `c / k` is the displacement of a node under
+      /// the largest friction force
       real floor = 1e-10;
       /// \brief the fraction-to-the-boundary margin on the balls
       real margin = 1e-13;
@@ -141,11 +143,14 @@ namespace mfem_mgis {
      * \brief start a resolution: reset the barrier parameter
      * \param[in, out] ctx: execution context
      * \param[in] slip_scale: the scale of the slips at the current
-     * estimate, `max_i |sigma_i|`: the initial barrier is anchored on the
-     * scales of the problem, `mu_b^0 = theta max(c) max(1, slip_scale)`
+     * estimate, `max_i |sigma_i|`
+     * \param[in] largest_stiffness: the largest stiffness of the nodes in
+     * contact, which converts the friction forces to displacements
      * \return true on success
      */
-    bool startResolution(Context& ctx, const real slip_scale);
+    bool startResolution(Context& ctx,
+                         const real slip_scale,
+                         const real largest_stiffness = real{1});
     /*!
      * \brief advance the barrier schedule: `mu_b <- kappa mu_b`
      * \param[in, out] ctx: execution context
@@ -180,6 +185,18 @@ namespace mfem_mgis {
                                        const mfem::Vector& sigma,
                                        mfem::Vector& out) const noexcept;
     /*!
+     * \brief error on the friction forces due to the barrier equations
+     * \param[in] T: the friction forces, flat, `n_nodes * n_t` entries
+     * \param[in] sigma: the slips, same layout as `T`
+     * \return the largest correction of the friction forces required by the
+     * barrier equations, divided by the largest cone radius
+     * \note the correction of a node is the solution of
+     * `(mu_b H(T) + I / k) dT = -(sigma + mu_b g(T))`, `k` being the stiffness
+     * given to `startResolution`
+     */
+    [[nodiscard]] real barrierError(const mfem::Vector& T,
+                                    const mfem::Vector& sigma) const noexcept;
+    /*!
      * \brief the barrier Hessian `mu_b H(T)`, block diagonal
      * \param[in, out] ctx: execution context
      * \param[in] T: the friction forces, flat, `n_nodes * n_t` entries
@@ -196,6 +213,36 @@ namespace mfem_mgis {
     [[nodiscard]] bool barrierHessian(Context& ctx,
                                       const mfem::Vector& T,
                                       mfem::SparseMatrix& out) const;
+    /*!
+     * \brief the matrix of the primal-dual linearization of the barrier
+     * equations, block diagonal
+     *
+     * With the multiplier `z_i` of the ball of a node as an additional unknown,
+     * the barrier equations are `sigma_i + z_i T_i = 0` and
+     * `z_i (c_i^2 - |T_i|^2) = 2 mu_b`. The elimination of the correction of
+     * `z_i` leaves the residual given by `barrierResidual` and the matrix
+     * `z_i (I + 2 T_i T_i^T / (c_i^2 - |T_i|^2))`. It is equal to
+     * `barrierHessian` when the second equation is satisfied. The Newton
+     * iterations based on `barrierHessian` only converge in a neighbourhood of
+     * the solution whose size is proportional to the barrier parameter
+     * \param[in, out] ctx: execution context
+     * \param[in] T: the friction forces, flat, `n_nodes * n_t` entries
+     * \param[out] out: accumulated on the current content of the matrix
+     * \return true on success
+     */
+    [[nodiscard]] bool primalDualHessian(Context& ctx,
+                                         const mfem::Vector& T,
+                                         mfem::SparseMatrix& out) const;
+    /*!
+     * \brief apply the corrections of the primal-dual linearization
+     * \param[in, out] T: the friction forces, flat, `n_nodes * n_t` entries,
+     * the ones given to `primalDualHessian`
+     * \param[in] dT: the corrections of the friction forces, same layout
+     * \note each node has its own step lengths, which keep its friction force
+     * inside its ball and its multiplier positive
+     */
+    void applyPrimalDualCorrection(mfem::Vector& T,
+                                   const mfem::Vector& dT) const noexcept;
     /*!
      * \brief the fraction-to-the-boundary step length on the balls
      * \param[in] T: the friction forces, flat, `n_nodes * n_t` entries
@@ -257,7 +304,7 @@ namespace mfem_mgis {
 
    private:
     /*!
-     * \brief the path limit, `floor max(c)^2`
+     * \brief the path limit, `floor max(c)^2 / k`
      */
     [[nodiscard]] real floorValue() const noexcept;
     /*!
@@ -273,6 +320,11 @@ namespace mfem_mgis {
     mfem::Vector radii{};
     /// \brief the node count carrying friction
     std::size_t n_active = 0;
+    /// \brief the multipliers of the balls, one per node, null if they are
+    /// not initialized
+    mutable std::vector<real> multipliers{};
+    /// \brief the largest stiffness of the nodes in contact
+    real stiffness = 1.0;
     /// \brief the barrier parameter
     real mu_b = 0.0;
   };  // end of struct InteriorPointFriction

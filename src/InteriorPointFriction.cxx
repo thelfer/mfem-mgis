@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include "MFEMMGIS/Constraints/InteriorPointFriction.hxx"
 
 namespace mfem_mgis {
@@ -36,6 +37,7 @@ namespace mfem_mgis {
     this->radii = mfem::Vector{};
     this->n_active = 0;
     this->mu_b = 0.0;
+    this->multipliers.clear();
     return true;
   }  // end of InteriorPointFriction::configure
 
@@ -44,7 +46,7 @@ namespace mfem_mgis {
     for (int i = 0; i < this->radii.Size(); ++i) {
       c_max = std::max(c_max, this->radii[i]);
     }
-    return this->p.floor * c_max * c_max;
+    return this->p.floor * c_max * c_max / this->stiffness;
   }
 
   void InteriorPointFriction::interiorize(mfem::Vector& block,
@@ -86,13 +88,22 @@ namespace mfem_mgis {
   }  // end of InteriorPointFriction::setConeRadii
 
   bool InteriorPointFriction::startResolution(Context& ctx,
-                                              const real slip_scale) {
+                                              const real slip_scale,
+                                              const real largest_stiffness) {
     if (this->n_t == 0) {
       ctx.registerErrorMessage(
           "InteriorPointFriction::startResolution: the resolution is not "
           "configured");
       return false;
     }
+    if (!(largest_stiffness > 0.0)) {
+      ctx.registerErrorMessage(
+          "InteriorPointFriction::startResolution: the stiffness must be "
+          "positive");
+      return false;
+    }
+    this->stiffness = largest_stiffness;
+    this->multipliers.clear();
     real c_max = 0.0;
     for (int i = 0; i < this->radii.Size(); ++i) {
       c_max = std::max(c_max, this->radii[i]);
@@ -102,19 +113,17 @@ namespace mfem_mgis {
       this->mu_b = 0.0;
       return true;
     }
-    // the initial barrier: the largest of the three anchors
+    // the initial barrier: the largest of the two anchors
     // - the complementarity product |sigma| c (the Mehrotra gap at the
     //   start of the schedule),
-    // - the scale anchor c max(1, |sigma|): in physical units c << 1, it
-    //   self-conditions the start (the barrier Hessian ~ 2/c >> 1),
-    // - the conditioning anchor barrier_stiffness c^2 / 2: it conditions
-    //   the start when the radii are of order one (the unit-test world),
-    //   the barrier Hessian at the center of the balls being
-    //   theta * barrier_stiffness
-    this->mu_b = this->p.theta *
-                 std::max({std::abs(slip_scale) * c_max,
-                           c_max * std::max(1.0, std::abs(slip_scale)),
-                           this->p.barrier_stiffness * c_max * c_max / 2.0});
+    // - the conditioning anchor barrier_stiffness c^2 / (2 k): the barrier
+    //   Hessian at the center of the balls is large with respect to the
+    //   compliance 1 / k of the nodes.
+    // The barrier parameter is the product of a force and a length: an anchor
+    // which is not would depend on the system of units
+    this->mu_b = this->p.theta * std::max(std::abs(slip_scale) * c_max,
+                                          this->p.barrier_stiffness * c_max *
+                                              c_max / (2.0 * this->stiffness));
     return true;
   }  // end of InteriorPointFriction::startResolution
 
@@ -196,6 +205,47 @@ namespace mfem_mgis {
     return true;
   }  // end of InteriorPointFriction::barrierResidual
 
+  real InteriorPointFriction::barrierError(
+      const mfem::Vector& T, const mfem::Vector& sigma) const noexcept {
+    const auto dimension = static_cast<int>(this->n_t);
+    auto c_max = real{};
+    auto error = real{};
+    for (int i = 0; i < this->radii.Size(); ++i) {
+      const auto c = this->radii[i];
+      if (c <= 0) {
+        continue;
+      }
+      c_max = std::max(c_max, c);
+      auto t2 = real{};
+      for (int k = 0; k != dimension; ++k) {
+        t2 += T[i * dimension + k] * T[i * dimension + k];
+      }
+      const auto den = c * c - t2;
+      if (den <= 0) {
+        return std::numeric_limits<real>::max();
+      }
+      // the matrix is a I + b T T^T: its inverse is given by the
+      // Sherman-Morrison formula
+      const auto a = 2 * this->mu_b / den + 1 / this->stiffness;
+      const auto b = 4 * this->mu_b / (den * den);
+      auto rT = real{};
+      for (int k = 0; k != dimension; ++k) {
+        const auto r = sigma[i * dimension + k] +
+                       2 * this->mu_b * T[i * dimension + k] / den;
+        rT += r * T[i * dimension + k];
+      }
+      auto n2 = real{};
+      for (int k = 0; k != dimension; ++k) {
+        const auto t = T[i * dimension + k];
+        const auto r = sigma[i * dimension + k] + 2 * this->mu_b * t / den;
+        const auto dT = (r - b * rT * t / (a + b * t2)) / a;
+        n2 += dT * dT;
+      }
+      error = std::max(error, std::sqrt(n2));
+    }
+    return c_max > 0 ? error / c_max : real{};
+  }  // end of InteriorPointFriction::barrierError
+
   bool InteriorPointFriction::barrierHessian(Context& ctx,
                                              const mfem::Vector& T,
                                              mfem::SparseMatrix& out) const {
@@ -241,6 +291,105 @@ namespace mfem_mgis {
     return true;
   }  // end of InteriorPointFriction::barrierHessian
 
+  bool InteriorPointFriction::primalDualHessian(Context& ctx,
+                                                const mfem::Vector& T,
+                                                mfem::SparseMatrix& out) const {
+    const auto dimension = static_cast<int>(this->n_t);
+    const auto n = this->radii.Size();
+    if ((this->n_t == 0) || (T.Size() != n * dimension)) {
+      return ctx.registerErrorMessage(
+          "InteriorPointFriction::primalDualHessian: the friction forces must "
+          "have the layout of the state");
+    }
+    this->multipliers.resize(n, real{});
+    for (int i = 0; i != n; ++i) {
+      const auto c = this->radii[i];
+      if (c <= 0) {
+        this->multipliers[i] = 0;
+        continue;
+      }
+      const auto offset = i * dimension;
+      auto t2 = real{};
+      for (int k = 0; k != dimension; ++k) {
+        t2 += T[offset + k] * T[offset + k];
+      }
+      const auto den = c * c - t2;
+      if (den <= 0) {
+        return ctx.registerErrorMessage(
+            "InteriorPointFriction::primalDualHessian: the friction force lies "
+            "outside the ball");
+      }
+      auto& z = this->multipliers[i];
+      if (z <= 0) {
+        z = 2 * this->mu_b / den;
+      }
+      for (int j = 0; j != dimension; ++j) {
+        for (int k = 0; k != dimension; ++k) {
+          const auto v = z * ((j == k ? real{1} : real{}) +
+                              2 * T[offset + j] * T[offset + k] / den);
+          if (v != real{}) {
+            out.Add(offset + j, offset + k, v);
+          }
+        }
+      }
+    }
+    return true;
+  }  // end of InteriorPointFriction::primalDualHessian
+
+  void InteriorPointFriction::applyPrimalDualCorrection(
+      mfem::Vector& T, const mfem::Vector& dT) const noexcept {
+    // fraction of the step to the boundary
+    constexpr auto fraction = real{0.99};
+    const auto dimension = static_cast<int>(this->n_t);
+    const auto n = std::min(this->radii.Size(),
+                            static_cast<int>(this->multipliers.size()));
+    if ((T.Size() < n * dimension) || (dT.Size() != T.Size())) {
+      return;
+    }
+    for (int i = 0; i != n; ++i) {
+      const auto c = this->radii[i];
+      if (c <= 0) {
+        continue;
+      }
+      const auto offset = i * dimension;
+      auto t2 = real{};
+      auto td = real{};
+      auto d2 = real{};
+      for (int k = 0; k != dimension; ++k) {
+        t2 += T[offset + k] * T[offset + k];
+        td += T[offset + k] * dT[offset + k];
+        d2 += dT[offset + k] * dT[offset + k];
+      }
+      const auto den = c * c - t2;
+      if ((den <= 0) || (d2 <= 0)) {
+        continue;
+      }
+      auto& z = this->multipliers[i];
+      const auto dz = (2 * this->mu_b - z * den + 2 * z * td) / den;
+      z += dz < 0 ? std::min(real{1}, -fraction * z / dz) * dz : dz;
+      // the whole correction is applied, then the force is brought back into
+      // the ball along its direction. If the step was limited by the boundary,
+      // a force close to it could not turn: the length of the step would be
+      // limited by the curvature of the ball. The product of the multiplier and
+      // of the distance to the boundary is kept large enough with respect to
+      // the barrier parameter
+      constexpr auto centrality = real{0.1};
+      const auto product = centrality * 2 * this->mu_b;
+      const auto distance =
+          std::max(std::min(product / z, c * c / 4),
+                   100 * std::numeric_limits<real>::epsilon() * c * c);
+      t2 += 2 * td + d2;
+      const auto s = (c * c - t2 < distance)
+                         ? std::sqrt((c * c - distance) / t2)
+                         : real{1};
+      for (int k = 0; k != dimension; ++k) {
+        T[offset + k] = s * (T[offset + k] + dT[offset + k]);
+      }
+      t2 *= s * s;
+      z = std::max(z, product / (c * c - t2));
+    }
+  }  // end of InteriorPointFriction::applyPrimalDualCorrection
+
   real InteriorPointFriction::ballStepBound(
       const mfem::Vector& T, const mfem::Vector& dT) const noexcept {
     const auto n_t = static_cast<int>(this->n_t);
@@ -282,8 +431,10 @@ namespace mfem_mgis {
     // the schedule is done when the barrier parameter reached the path
     // limit, and when there is nothing to resolve: the barrier parameter
     // is zero before the resolution starts or when no node carries
-    // friction (the initial barrier is anchored on the cone radii)
-    return this->mu_b <= this->floorValue();
+    // friction (the initial barrier is anchored on the cone radii). The nodes
+    // may also leave the contact during the resolution: the limit of the
+    // barrier parameter then vanishes and would never be reached
+    return (this->n_active == 0) || (this->mu_b <= this->floorValue());
   }
 
   bool InteriorPointFriction::setBarrierParameter(Context& ctx,

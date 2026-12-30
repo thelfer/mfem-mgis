@@ -208,7 +208,8 @@ Multi-point constraints
 - `InteriorPointFrictionTest`: tests of the interior point resolution of
   the Coulomb friction law (issue #599, scope 1): the configuration of the
   barrier law of the ball section of the cone (tangential dimension, active
-  nodes, barrier parameter, schedule) and its rejections.
+  nodes, barrier parameter, schedule), its independence of the system of
+  units, the primal-dual linearization and the rejections.
 - `InteriorPointContactTest`: tests of the Mehrotra predictor-corrector
   driver and of the cone helpers on manufactured states: the stopping test
   blocks, the Jordan product, the cone determinant and the step bound to

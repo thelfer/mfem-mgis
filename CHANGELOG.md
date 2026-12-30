@@ -103,8 +103,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   wired into the constrained Newton solver on the Lagrange multipliers
   route, in sequential and in parallel computations: the friction forces are
   the unknowns of the extended coupled system, in which the slip rows, the
-  loads and the barrier Hessian follow the multiplier rows, and the barrier
-  schedule drives the active-set iterations (`ipm-soccp-spec.md`, section 9.5). The Elimination
+  loads and the primal-dual friction block follow the multiplier rows, and the
+  barrier schedule drives the active-set iterations, which end once the
+  friction equations are satisfied (`ipm-soccp-spec.md`, section 9.5). The
+  Elimination
   strategy is rejected with an explicit message.
   `RigidBodyCoulombFrictionTest` runs the deep shear and
   slip-then-stick cases in this resolution, against the same reference

@@ -596,7 +596,8 @@ The augmented Lagrangian law above is the default and the acceptance route
 of the reproduction. An alternative resolution of the same Coulomb law is
 selected by the `Method` parameter of the `Coulomb` friction model,
 `InteriorPoint` (issue #599): the friction forces are resolved by a
-barrier method, the normal forces being frozen during each resolution.
+primal-dual barrier method, the normal forces being frozen during each
+resolution.
 The method of :cite:`acary_solving_contact_2026`, which resolves the
 contact and the friction together and whose reference implementation is
 the one of the Siconos friction-contact solvers
@@ -637,22 +638,42 @@ path limit, the coupled system
 :math:`g(T) = 2 T / (c^2 - |T|^2)`
 
 is solved by Newton on the extended system, in which the friction forces
-are unknowns following the multiplier rows: the slip rows, the loads and
-the barrier Hessian (symmetric positive definite at the interior of the
-balls) extend the coupled KKT system of the Lagrange multipliers route.
-The friction corrections are applied with the fraction-to-the-boundary
-rule of the balls, and the cone radii are refreshed from the normal forces
-at the active-set iterations, with the re-interiorization of the live
-friction state. The barrier schedule drives the active-set iterations:
-the first internal solve is frictionless and provides the normal forces,
-then the path descends to the limit, the states emerging from it.
+are unknowns following the multiplier rows. The slip rows, the loads and a
+symmetric positive definite friction block extend the coupled KKT system of
+the Lagrange multipliers route.
+
+The friction block is the one of the primal-dual linearization. With the
+multiplier :math:`z_i` of the ball of a node, the equations are
+:math:`sigma_i + z_i T_i = 0` and :math:`z_i (c_i^2 - |T_i|^2) = 2 mu_b`. The
+elimination of the correction of :math:`z_i` gives the block
+:math:`z_i (I + 2 T_i T_i^T / (c_i^2 - |T_i|^2))`. The derivative of
+:math:`mu_b g` would restrict the convergence to a neighbourhood of the
+solution whose size is proportional to :math:`mu_b`.
+
+The corrections of the friction forces are applied in full. A force which
+leaves its ball is then brought back along its direction: if the length of the
+step was limited instead, a force close to the boundary could not turn.
+
+The barrier parameter is the product of a force and a length. Its first and
+last values are therefore proportional to :math:`max(c)^2 / k`, where
+:math:`k` is the largest stiffness of the nodes in contact: the convergence
+and the precision do not depend on the system of units.
+
+The barrier schedule drives the active-set iterations. The first internal
+solve is frictionless and provides the normal forces. The cone radii are
+refreshed from the normal forces at each active-set iteration. The barrier
+parameter is reduced once the friction equations are satisfied with a relative
+error of 1e-2. The iterations end when these equations are satisfied for the
+last barrier parameter, within the tolerance of the solver on the forces.
 
 The resolution requires the ``LagrangeMultipliers`` strategy (the
 elimination strategy is rejected with an explicit message: the extended
 system is indefinite, the barrier Hessian block) and is available in the
 sequential and in the parallel computations: the friction unknowns follow
 the multiplier rows of each process in the interleaved ordering of the
-parallel coupled system, and the barrier schedule is driven in lockstep.
+parallel coupled system. Each process reduces its own barrier parameter, and
+the iterations end when the friction equations are satisfied on all the
+processes.
 In parallel computations the coupled system is factorized by MUMPS: the
 iterative solver stagnates on the indefinite system
 (`issue #610 <https://github.com/thelfer/mfem-mgis/issues/610>`__). The augmented Lagrangian

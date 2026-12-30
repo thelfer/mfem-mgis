@@ -3156,19 +3156,60 @@ namespace mfem_mgis {
         this->ipf_friction_forces_work -= this->ipf_friction_forces;
         variation = this->ipf_friction_forces_work.Norml2() *
                     this->ipf_friction_forces_work.Norml2();
+        // the computation of the stiffnesses is collective
+        const auto node_stiffnesses = this->computeNodeStiffnesses(stiffnesses);
         if (this->ipf.barrierParameter() == 0.0) {
+          auto stiffness = real{};
           real slip_scale = 0.0;
           for (int r = 0; r != n_rows; ++r) {
             if ((this->active_rows[r]) && (this->ipf_cone_radii[r] > 0.0)) {
               const auto s = this->computeSlip(r, u);
               slip_scale = std::max(slip_scale, s.Norml2());
+              stiffness = std::max(stiffness, node_stiffnesses[r]);
             }
           }
-          if (!this->ipf.startResolution(ctx, slip_scale)) {
+          if (!this->ipf.startResolution(ctx, slip_scale,
+                                         stiffness > 0 ? stiffness : real{1})) {
             return false;
           }
         } else {
-          std::ignore = this->ipf.advanceSchedule(ctx);
+          // the convergence criteria of the solver only monitor the balance of
+          // the forces: the barrier equations are checked here. The barrier
+          // parameter is reduced once they are roughly satisfied, and the
+          // resolution ends once they are satisfied for the smallest one. The
+          // error is relative to the largest cone radius: an error on the
+          // friction forces smaller than the tolerance on the residual is not
+          // significant
+          constexpr auto intermediate_tolerance = real{1e-2};
+          const auto largest_radius = this->ipf_cone_radii.Max();
+          const auto final_tolerance =
+              largest_radius > 0
+                  ? std::clamp(force_tolerance / largest_radius, real{1e-8},
+                               intermediate_tolerance)
+                  : intermediate_tolerance;
+          const auto n_t = static_cast<int>(this->mesh_dimension) - 1;
+          mfem::Vector slips(n_rows * n_t);
+          slips = 0.0;
+          mfem::Vector t1(this->mesh_dimension), t2(this->mesh_dimension);
+          for (int r = 0; r != n_rows; ++r) {
+            const auto s = this->computeSlip(r, u);
+            this->getRowTangentBasis(r, t1, t2);
+            for (int k = 0; k != n_t; ++k) {
+              slips[r * n_t + k] = s * ((k == 0) ? t1 : t2);
+            }
+          }
+          const auto error =
+              this->ipf.barrierError(this->ipf_friction_forces, slips);
+          const auto is_last = this->ipf.scheduleDone();
+          const auto is_solved =
+              error <= (is_last ? final_tolerance : intermediate_tolerance);
+          if (is_solved && !is_last) {
+            std::ignore = this->ipf.advanceSchedule(ctx);
+          }
+          if (!(is_solved && is_last)) {
+            // another internal solve is required
+            variation = std::numeric_limits<real>::max();
+          }
         }
         // the friction unknown set of the constraint: when it changes, the
         // enforcement records, built with the previous cone radii, are
@@ -4109,8 +4150,8 @@ namespace mfem_mgis {
       // finalized sparse matrix aborts on them
       const auto full = static_cast<int>(n_rows * n_t);
       mfem::SparseMatrix full_hessian(full, full);
-      if (!this->ipf.barrierHessian(ctx, this->ipf_friction_forces,
-                                    full_hessian)) {
+      if (!this->ipf.primalDualHessian(ctx, this->ipf_friction_forces,
+                                       full_hessian)) {
         return false;
       }
       full_hessian.Finalize();
@@ -4148,10 +4189,9 @@ namespace mfem_mgis {
     // center of their balls) can overshoot the boundary of the balls, where
     // the barrier law is singular. The primary and multiplier corrections
     // are applied in full; only the friction block is limited, as in the
-    // fraction-to-the-boundary rule of the interior point method
-    // (ipm-soccp-spec.md, section 4): the correction is assembled in the
-    // candidate layout, the step length is the component ball bound, and the
-    // limited correction is applied to the state
+    // fraction-to-the-boundary rule of the interior point method: the
+    // correction is assembled in the candidate layout and applied to the state
+    // by the component, with one step length per node
     const auto size =
         static_cast<std::size_t>(this->ipf_friction_forces.Size());
     if ((size == 0) || (active_rows.empty()) || (n_t == 0)) {
@@ -4165,14 +4205,7 @@ namespace mfem_mgis {
         dT[r * n_t + k] = corrections[j * n_t + k];
       }
     }
-    const auto alpha = this->ipf.ballStepBound(this->ipf_friction_forces, dT);
-    for (std::size_t j = 0; j < active_rows.size(); ++j) {
-      const auto r = static_cast<std::size_t>(active_rows[j]);
-      for (std::size_t k = 0; k < n_t; ++k) {
-        this->ipf_friction_forces[r * n_t + k] +=
-            alpha * corrections[j * n_t + k];
-      }
-    }
+    this->ipf.applyPrimalDualCorrection(this->ipf_friction_forces, dT);
   }
 
   InteriorPointFriction* RigidBodyUnilateralContact::interiorPointFriction()

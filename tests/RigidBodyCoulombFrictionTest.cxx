@@ -481,40 +481,59 @@ namespace mfem_mgis::unit_tests {
                      {.displacement = {0.02, -0.01}}},
            .lateral_boundary_condition = true});
     }
-    if constexpr (!parallel) {
-      // the interior point resolution of the Coulomb friction law (issue
-      // #599, ipm-soccp-spec.md section 9): the sequential Lagrange
-      // multipliers route, in which the friction forces are the unknowns
-      // of the extended coupled system, resolved by the log-barrier
-      // homotopy of the ball section of the cone. The physics is the same
-      // as the augmented Lagrangian route: the same reference forces and
-      // the same per-node checks. The parallel computations are rejected
-      // by the solver, hence the sequential-only block
-      checkFrictionPair<parallel>(
-          ctx, parameters,
-          {.dimension = 2,
-           .moduli = 1,
-           .friction_coefficient = 0.3,
-           .strategy = "LagrangeMultipliers",
-           .method = "InteriorPoint",
-           .steps = steps_2d});
-      // some nodes slip and then stick again during the same time step
-      checkFrictionPair<parallel>(
-          ctx, parameters,
-          {.dimension = 2,
-           .moduli = 1,
-           .friction_coefficient = 0.05,
-           .strategy = "LagrangeMultipliers",
-           .method = "InteriorPoint",
-           .steps = {{.displacement = {0.005, -0.01},
-                      .forces = {0.027128, -0.0013564}},
-                     {.displacement = {0.005, -0.02},
-                      .forces = {0.0544408, -0.00109605}},
-                     {.displacement = {0.005, -0.005},
-                      .forces = {0.0135233, -0.000410395}},
-                     {.displacement = {-0.02, -0.01},
-                      .forces = {0.027128, 0.0013564}}}});
+    // the interior point resolution of the Coulomb friction law (issue
+    // #599, ipm-soccp-spec.md section 9): the friction forces are the
+    // unknowns of the extended coupled system, resolved by the log-barrier
+    // homotopy of the ball section of the cone. The physics is the same as
+    // the augmented Lagrangian route: the same reference forces and the
+    // same per-node checks. The coupled system requires a direct solver, which
+    // is not the case of the runs dedicated to the elimination
+    if (std::string_view{parameters.constraint_strategy} == "Elimination") {
+      return;
     }
+    checkFrictionPair<parallel>(ctx, parameters,
+                                {.dimension = 2,
+                                 .moduli = 1,
+                                 .friction_coefficient = 0.3,
+                                 .strategy = "LagrangeMultipliers",
+                                 .method = "InteriorPoint",
+                                 .steps = steps_2d});
+    // some nodes slip and then stick again during the same time step
+    checkFrictionPair<parallel>(
+        ctx, parameters,
+        {.dimension = 2,
+         .moduli = 1,
+         .friction_coefficient = 0.05,
+         .strategy = "LagrangeMultipliers",
+         .method = "InteriorPoint",
+         .steps = {
+             {.displacement = {0.005, -0.01}, .forces = {0.027128, -0.0013564}},
+             {.displacement = {0.005, -0.02},
+              .forces = {0.0544408, -0.00109605}},
+             {.displacement = {0.005, -0.005},
+              .forces = {0.0135233, -0.000410395}},
+             {.displacement = {-0.02, -0.01},
+              .forces = {0.027128, 0.0013564}}}});
+    // the convergence shall not depend on the units
+    checkFrictionPair<parallel>(ctx, parameters,
+                                {.dimension = 2,
+                                 .moduli = 1e11,
+                                 .friction_coefficient = 0.3,
+                                 .strategy = "LagrangeMultipliers",
+                                 .method = "InteriorPoint",
+                                 .steps = steps_2d});
+    // the direction of the slip changes
+    checkFrictionPair<parallel>(
+        ctx, parameters,
+        {.dimension = 3,
+         .moduli = 1,
+         .friction_coefficient = 0.3,
+         .strategy = "LagrangeMultipliers",
+         .method = "InteriorPoint",
+         .steps = {{.displacement = {0, 0, -0.01}},
+                   {.displacement = {0.004, 0.002, -0.01}},
+                   {.displacement = {0.002, 0.01, -0.01}},
+                   {.displacement = {0, 0, -0.01}}}});
   }  // end of execute
 
 }  // end of namespace mfem_mgis::unit_tests

@@ -1099,8 +1099,9 @@ The algorithm is described in the theory manual, see
 Two resolutions are available:
 
 - ``InteriorPoint``: the friction forces are the unknowns of the extended
-  coupled system, resolved by the log-barrier homotopy of the ball section
-  of the cone; the normal contact keeps its Lagrange multipliers;
+  coupled system, resolved by a primal-dual barrier method; the normal
+  contact keeps its Lagrange multipliers. This resolution needs many more
+  Newton iterations than the augmented Lagrangian law;
 - ``InteriorPointContact``: the full contact-friction problem is resolved
   by the primal-dual method of :cite:`acary_solving_contact_2026`, the
   contact membership itself emerging from the path: no row of the constraint
