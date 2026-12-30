@@ -28,12 +28,14 @@ namespace mfem_mgis::python::internal {
   //! \brief trait used to identify `std::optional` types
   template <typename T>
   inline constexpr bool is_std_optional_v = false;
+  //! \brief specialization of `is_std_optional_v`
   template <typename T>
   inline constexpr bool is_std_optional_v<std::optional<T>> = true;
 
   //! \brief trait used to identify `mgis::OptionalReference` types
   template <typename T>
   inline constexpr bool is_optional_reference_v = false;
+  //! \brief specialization of `is_optional_reference_v`
   template <typename T>
   inline constexpr bool is_optional_reference_v<mgis::OptionalReference<T>> =
       true;
@@ -41,12 +43,14 @@ namespace mfem_mgis::python::internal {
   //! \brief trait used to identify `std::unique_ptr` types
   template <typename T>
   inline constexpr bool is_unique_ptr_v = false;
+  //! \brief specialization of `is_unique_ptr_v`
   template <typename T>
   inline constexpr bool is_unique_ptr_v<std::unique_ptr<T>> = true;
 
   //! \brief trait used to identify `std::shared_ptr` types
   template <typename T>
   inline constexpr bool is_shared_ptr_v = false;
+  //! \brief specialization of `is_shared_ptr_v`
   template <typename T>
   inline constexpr bool is_shared_ptr_v<std::shared_ptr<T>> = true;
 
@@ -54,6 +58,7 @@ namespace mfem_mgis::python::internal {
   //! `mfem_mgis::ExitStatus`
   template <typename T>
   inline constexpr bool is_pair_with_exit_status_v = false;
+  //! \brief specialization of `is_pair_with_exit_status_v`
   template <typename T>
   inline constexpr bool
       is_pair_with_exit_status_v<std::pair<mfem_mgis::ExitStatus, T>> = true;
