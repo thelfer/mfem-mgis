@@ -162,6 +162,13 @@ install(FILES
    ${PROJECT_SOURCE_DIR}/cmake/modules/ParELAGCMakeUtilities.cmake
    DESTINATION share/mfem-mgis/cmake)
 
+# install the texts of the licence. The LGPL supplements the GPL, whose text is
+# hence also provided
+install(FILES
+   ${PROJECT_SOURCE_DIR}/LICENSE
+   ${PROJECT_SOURCE_DIR}/docs/licences/LICENCE-GNU-GPL
+   DESTINATION share/doc/mfem-mgis)
+
 # install the demo test-suite, which is run with tfel-check. The src, include
 # and results directories are generated when a demo is run and are not
 # installed
