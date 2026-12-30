@@ -48,14 +48,21 @@ is not associated with a material.
 Example
 -------
 
-.. code-block:: c++
+.. tab-set-code::
 
-   auto& behaviour_integrator =
-       problem.getBehaviourIntegrator(ctx, identifier) | or_die;
-   const auto stress =
-       computeCauchyStress(ctx, behaviour_integrator,
-                           Material::END_OF_TIME_STEP) |
-       or_die;
+   .. code-block:: c++
+
+     auto& behaviour_integrator =
+         problem.getBehaviourIntegrator(ctx, identifier) | or_die;
+     const auto stress =
+         computeCauchyStress(ctx, behaviour_integrator,
+                             Material::END_OF_TIME_STEP) |
+         or_die;
+
+   .. code-block:: python
+
+     behaviour_integrator = problem.getBehaviourIntegrator(identifier)
+     stress = computeCauchyStress(behaviour_integrator, mfem_mgis.ets)
 
 Exporting the results
 =====================

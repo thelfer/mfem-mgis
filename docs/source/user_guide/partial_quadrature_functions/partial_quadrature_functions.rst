@@ -42,13 +42,23 @@ return after the quantity they compute.
 Example of usage
 ----------------
 
-.. code-block:: c++
+.. tab-set-code::
 
-   auto gradient = getGradient(ctx, material, "Strain") | or_die;
-   // the getter names the returned function after the variable it holds
-   const auto oname = gradient.getName(ctx);
-   // a named function can be renamed
-   const auto renamed = gradient.setName(ctx, "OtherName");
+   .. code-block:: c++
+
+     auto gradient = getGradient(ctx, material, "Strain") | or_die;
+     // the getter names the returned function after the variable it holds
+     const auto oname = gradient.getName(ctx);
+     // a named function can be renamed
+     const auto renamed = gradient.setName(ctx, "OtherName");
+
+   .. code-block:: python
+
+     gradient = getGradient(material, "Strain")
+     # the getter names the returned function after the variable it holds
+     oname = gradient.getName()
+     # a named function can be renamed
+     renamed = gradient.setName("OtherName")
 
 Projection of a grid function to a partial quadrature function
 ==============================================================
@@ -244,21 +254,32 @@ The supported parameters are:
 Example of usage
 ----------------
 
-.. code-block:: c++
+.. tab-set-code::
 
-   auto stress = computeCauchyStress(ctx, material,
-                                     Material::END_OF_TIME_STEP) |
-                 or_die;
-   // the export requires named functions
-   if (!stress.setName(ctx, "CauchyStress")) {
-     // the error is registered in the context
-     return;
-   }
-   const std::vector<ImmutablePartialQuadratureFunctionView> fcts{
-       stress.view()};
-   const auto exported = exportToVTK(
-       ctx, fcts, Parameters{{"OutputDirectory", "CauchyStressOutput"},
-                             {"Time", 1.0}});
+   .. code-block:: c++
+
+     auto stress = computeCauchyStress(ctx, material,
+                                       Material::END_OF_TIME_STEP) |
+                   or_die;
+     // the export requires named functions
+     if (!stress.setName(ctx, "CauchyStress")) {
+       // the error is registered in the context
+       return;
+     }
+     const std::vector<ImmutablePartialQuadratureFunctionView> fcts{
+         stress.view()};
+     const auto exported = exportToVTK(
+         ctx, fcts, Parameters{{"OutputDirectory", "CauchyStressOutput"},
+                               {"Time", 1.0}});
+
+   .. code-block:: python
+
+     stress = computeCauchyStress(material, mfem_mgis.ets)
+     # the export requires named functions: a failure raises an exception
+     stress.setName("CauchyStress")
+     exported = exportToVTK([stress],
+                            {"OutputDirectory": "CauchyStressOutput",
+                             "Time": 1.0})
 
 Miscellaneous functions
 =======================
