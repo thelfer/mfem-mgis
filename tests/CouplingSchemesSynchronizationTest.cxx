@@ -107,7 +107,7 @@ struct CountingModel final : public mfem_mgis::ModelBase {
 //! the process
 struct LocalConvergenceCriterion final
     : public mfem_mgis::AbstractCouplingSchemeConvergenceCriterion {
-  bool performInitializationTaksAtTheBeginningOfTheTimeStep(
+  bool performInitializationTasksAtTheBeginningOfTheTimeStep(
       mfem_mgis::Context&, const mfem_mgis::TimeStep&) noexcept override {
     return true;
   }

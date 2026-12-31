@@ -291,16 +291,16 @@ namespace mfem_mgis {
     return true;
   }  // end of updateLoadingsAtTheBeginningOfTheTimeStep
 
-  bool PhysicalSystem::performInitializationTaksAtTheBeginningOfTheTimeStep(
+  bool PhysicalSystem::performInitializationTasksAtTheBeginningOfTheTimeStep(
       Context &ctx, const TimeStep &ts) noexcept {
     if (isInvalid(this->coupling_scheme)) {
       return ctx.registerErrorMessage("no coupling scheme defined");
     }
     ctx.debug(
-        "PhysicalSystem::performInitializationTaksAtTheBeginningOfTheTimeStep");
+        "PhysicalSystem::performInitializationTasksAtTheBeginningOfTheTimeStep");
     return this->coupling_scheme
-        ->performInitializationTaksAtTheBeginningOfTheTimeStep(ctx, ts);
-  }  // end of performInitializationTaksAtTheBeginningOfTheTimeStep
+        ->performInitializationTasksAtTheBeginningOfTheTimeStep(ctx, ts);
+  }  // end of performInitializationTasksAtTheBeginningOfTheTimeStep
 
   std::optional<real> PhysicalSystem::getNextTimeIncrement(
       Context &ctx, const real t, const real te) const noexcept {

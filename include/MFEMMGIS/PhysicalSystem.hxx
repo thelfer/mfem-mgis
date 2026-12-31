@@ -165,7 +165,7 @@ namespace mfem_mgis {
      * `updateLoadingsAtTheBeginningOfTheTimeStep`
      * \note this method shall be called before `computeNextState`
      */
-    [[nodiscard]] bool performInitializationTaksAtTheBeginningOfTheTimeStep(
+    [[nodiscard]] bool performInitializationTasksAtTheBeginningOfTheTimeStep(
         Context& ctx, const TimeStep& ts) noexcept;
     /*!
      * \brief This method is called at the beginning of a time step to determine
@@ -186,7 +186,7 @@ namespace mfem_mgis {
      * coupling scheme
      *
      * \note this method shall be called after
-     * `performInitializationTaksAtTheBeginningOfTheTimeStep`
+     * `performInitializationTasksAtTheBeginningOfTheTimeStep`
      * \note this method shall be called before `update`
      */
     std::pair<ExitStatus, std::optional<ComputeNextStateOutput>>

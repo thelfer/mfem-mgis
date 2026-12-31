@@ -78,13 +78,13 @@ namespace mfem_mgis {
     //     [[nodiscard]] bool initializeAfterResourcesAllocation(Context &)
     //     noexcept override;
     /*!
-     * \brief call `performInitializationTaksAtTheBeginningOfTheTimeStep` on
+     * \brief call `performInitializationTasksAtTheBeginningOfTheTimeStep` on
      * all coupling items and all convergence criteria
      * \param[in, out] ctx: execution context
      * \param[in] ts: description of the time step
      * \return true on success
      */
-    [[nodiscard]] bool performInitializationTaksAtTheBeginningOfTheTimeStep(
+    [[nodiscard]] bool performInitializationTasksAtTheBeginningOfTheTimeStep(
         Context &ctx, const TimeStep &ts) noexcept override;
     /*!
      * \brief call all coupling items until all convergence criteria are

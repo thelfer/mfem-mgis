@@ -8,6 +8,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- the `RigidBody2DBase` and `RigidBody3DBase` classes, which are the concrete
+  base classes of the two- and three-dimensional rigid bodies: they provide
+  the default implementation of `distanceHessian`, which reports that the
+  curvature of the surface is not available, so the linearization of the
+  contact constraint is quasi-Newton. The concrete bodies derive from these
+  classes instead of deriving `AbstractRigidBody2D` and
+  `AbstractRigidBody3D` directly, whose `distanceHessian` method is now pure
+  virtual
 - the `AbstractLoadingEvolution` class, which provides the value of a loading
   as a function of time, along with the `LoadingEvolutionFactory` and its
   three implementations, `DataLoadingEvolution`, which interpolates a set of
@@ -212,6 +220,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- the `performInitializationTaksAtTheBeginningOfTheTimeStep` method of the
+  coupling items and of the physical systems is renamed
+  `performInitializationTasksAtTheBeginningOfTheTimeStep`: "Taks" was a typo.
+  The misspelled name is kept as an alias in the python bindings
 - the `addBehaviourIntegrator` methods return a vector of
   `BehaviourIntegratorIdentifier` instead of a map (see Issue 410)
 - the constructors of the `LoopCouplingScheme`, `IterativeCouplingScheme`,

@@ -174,10 +174,10 @@ namespace mfem_mgis {
     return true;
   }  // end of executeInitialPostProcessingTasks
 
-  bool ModelBase::performInitializationTaksAtTheBeginningOfTheTimeStep(
+  bool ModelBase::performInitializationTasksAtTheBeginningOfTheTimeStep(
       Context &, const TimeStep &) noexcept {
     return true;
-  }  // end of performInitializationTaksAtTheBeginningOfTheTimeStep
+  }  // end of performInitializationTasksAtTheBeginningOfTheTimeStep
 
   std::optional<real> ModelBase::getNextTimeIncrement(
       Context &ctx, const real t, const real te) const noexcept {

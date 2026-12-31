@@ -51,7 +51,7 @@ namespace mfem_mgis {
      * \param[in] ts: description of the time step
      * \return true on success
      */
-    [[nodiscard]] bool performInitializationTaksAtTheBeginningOfTheTimeStep(
+    [[nodiscard]] bool performInitializationTasksAtTheBeginningOfTheTimeStep(
         Context &ctx, const TimeStep &ts) noexcept override;
     /*!
      * \brief execute the registered post-processings and, if `b` is true, the

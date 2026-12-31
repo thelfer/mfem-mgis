@@ -160,31 +160,31 @@ namespace mfem_mgis {
     return true;
   }  // end of checkCompatibility
 
-  bool CouplingSchemeBase::performInitializationTaksAtTheBeginningOfTheTimeStep(
+  bool CouplingSchemeBase::performInitializationTasksAtTheBeginningOfTheTimeStep(
       Context &ctx, const TimeStep &ts) noexcept {
     auto profiler =
-        ctx.startNewProfiling("CouplingSchemeBase::performInitializationTaks",
+        ctx.startNewProfiling("CouplingSchemeBase::performInitializationTasks",
                               ctx.isProfilingEnabled());
 
     for (const auto &i : this->items) {
       auto cs = update(ctx, *i);
       ctx.log(verboseLevel2,
-              "* calling performInitializationTaksAtTheBeginningOfTheTimeStep "
+              "* calling performInitializationTasksAtTheBeginningOfTheTimeStep "
               "for '" +
                   getShortDescription(*i) + "'");
       const auto s =
-          i->performInitializationTaksAtTheBeginningOfTheTimeStep(ctx, ts);
+          i->performInitializationTasksAtTheBeginningOfTheTimeStep(ctx, ts);
       restore(ctx, cs);
       if (!s) {
         ctx.debug(
-            "* performInitializationTaksAtTheBeginningOfTheTimeStep failed for "
+            "* performInitializationTasksAtTheBeginningOfTheTimeStep failed for "
             "'" +
             getShortDescription(*i) + "'");
         return false;
       }
     }
     return true;
-  }  // end of performInitializationTaksAtTheBeginningOfTheTimeStep
+  }  // end of performInitializationTasksAtTheBeginningOfTheTimeStep
 
   bool CouplingSchemeBase::executeInitialPostProcessingTasks(
       Context &ctx, const real t) noexcept {

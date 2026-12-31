@@ -116,13 +116,13 @@ namespace mfem_mgis {
     //     [[nodiscard]] bool initializeAfterResourcesAllocation(
     //         Context &) noexcept override;
     /*!
-     * \brief call `performInitializationTaksAtTheBeginningOfTheTimeStep` on
+     * \brief call `performInitializationTasksAtTheBeginningOfTheTimeStep` on
      * all coupling items
      * \param[in, out] ctx: execution context
      * \param[in] ts: description of the time step
      * \return true on success
      */
-    [[nodiscard]] bool performInitializationTaksAtTheBeginningOfTheTimeStep(
+    [[nodiscard]] bool performInitializationTasksAtTheBeginningOfTheTimeStep(
         Context &ctx, const TimeStep &ts) noexcept override;
     /*!
      * \return the minimum of `te - t` and of the time increments proposed by

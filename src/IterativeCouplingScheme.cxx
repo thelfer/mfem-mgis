@@ -97,19 +97,19 @@ namespace mfem_mgis {
   }  // end of describe
 
   bool
-  IterativeCouplingScheme::performInitializationTaksAtTheBeginningOfTheTimeStep(
+  IterativeCouplingScheme::performInitializationTasksAtTheBeginningOfTheTimeStep(
       Context &ctx, const TimeStep &ts) noexcept {
     const auto r = CouplingSchemeBase::
-        performInitializationTaksAtTheBeginningOfTheTimeStep(ctx, ts);
+        performInitializationTasksAtTheBeginningOfTheTimeStep(ctx, ts);
     if (!r) {
       return false;
     }
     for (const auto &c : this->convergence_criteria) {
       const auto r2 =
-          c->performInitializationTaksAtTheBeginningOfTheTimeStep(ctx, ts);
+          c->performInitializationTasksAtTheBeginningOfTheTimeStep(ctx, ts);
       if (!r2) {
         ctx.debug(
-            "* performInitializationTaksAtTheBeginningOfTheTimeStep failed for "
+            "* performInitializationTasksAtTheBeginningOfTheTimeStep failed for "
             "convergence criterion");
         return false;
       }

@@ -59,14 +59,14 @@ namespace mfem_mgis {
     return success;
   }  // end of executeInitialPostProcessingTasks
 
-  bool NonLinearModel::performInitializationTaksAtTheBeginningOfTheTimeStep(
+  bool NonLinearModel::performInitializationTasksAtTheBeginningOfTheTimeStep(
       Context &ctx, const TimeStep &ts) noexcept {
-    if (!ModelBase::performInitializationTaksAtTheBeginningOfTheTimeStep(ctx,
+    if (!ModelBase::performInitializationTasksAtTheBeginningOfTheTimeStep(ctx,
                                                                          ts)) {
       return false;
     }
     return true;
-  }  // end of performInitializationTaksAtTheBeginningOfTheTimeStep
+  }  // end of performInitializationTasksAtTheBeginningOfTheTimeStep
 
   bool NonLinearModel::executePostProcessingTasks(Context &ctx,
                                                   const TimeStep &ts,

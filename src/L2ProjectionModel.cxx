@@ -119,7 +119,7 @@ namespace mfem_mgis {
     return this->name.value_or("L2ProjectionModel");
   }  // end of getName
 
-  bool L2ProjectionModel::performInitializationTaksAtTheBeginningOfTheTimeStep(
+  bool L2ProjectionModel::performInitializationTasksAtTheBeginningOfTheTimeStep(
       Context &ctx, const TimeStep &) noexcept {
     const auto om =
         this->problem->getMaterial(ctx, Parameter(this->material_name), 0);
@@ -136,7 +136,7 @@ namespace mfem_mgis {
       return false;
     }
     return true;
-  }  // end of performInitializationTaksAtTheBeginningOfTheTimeStep
+  }  // end of performInitializationTasksAtTheBeginningOfTheTimeStep
 
   bool L2ProjectionModel::registerTargetExternalStateVariable(
       Context &ctx, Material &m) noexcept {

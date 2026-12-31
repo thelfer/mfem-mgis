@@ -1265,7 +1265,7 @@ namespace mfem_mgis {
       }
       updateAndSynchronize(
           this->physicalSystem
-              ->performInitializationTaksAtTheBeginningOfTheTimeStep(ctx, ts));
+              ->performInitializationTasksAtTheBeginningOfTheTimeStep(ctx, ts));
       if (!s.shallContinue()) {
         std::ignore = ctx.registerErrorMessage(
             "performing initialization tasks at the beginning of the time step "

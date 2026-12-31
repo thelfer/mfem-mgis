@@ -29,7 +29,7 @@ namespace mfem_mgis {
      * \param[in] ts: description of the time step
      * \return true on success
      */
-    virtual bool performInitializationTaksAtTheBeginningOfTheTimeStep(
+    virtual bool performInitializationTasksAtTheBeginningOfTheTimeStep(
         Context& ctx, const TimeStep& ts) noexcept = 0;
     /*!
      * \return if the criterion is satisfied

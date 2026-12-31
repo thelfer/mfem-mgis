@@ -34,7 +34,7 @@ namespace mfem_mgis {
      * \param[in] ts: description of the time step
      * \return true on success
      */
-    [[nodiscard]] bool performInitializationTaksAtTheBeginningOfTheTimeStep(
+    [[nodiscard]] bool performInitializationTasksAtTheBeginningOfTheTimeStep(
         Context& ctx, const TimeStep& ts) noexcept override;
     /*!
      * \brief check that the solvers of all items, including those of nested

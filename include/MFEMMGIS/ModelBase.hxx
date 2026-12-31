@@ -144,7 +144,7 @@ namespace mfem_mgis {
      * \param[in] ts: description of the time step
      * \return true
      */
-    [[nodiscard]] bool performInitializationTaksAtTheBeginningOfTheTimeStep(
+    [[nodiscard]] bool performInitializationTasksAtTheBeginningOfTheTimeStep(
         Context &ctx, const TimeStep &ts) noexcept override;
     /*!
      * \brief do nothing

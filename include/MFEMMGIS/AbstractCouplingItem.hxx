@@ -167,7 +167,7 @@ namespace mfem_mgis {
      * \return true on success
      */
     [[nodiscard]] virtual bool
-    performInitializationTaksAtTheBeginningOfTheTimeStep(
+    performInitializationTasksAtTheBeginningOfTheTimeStep(
         Context& ctx, const TimeStep& ts) noexcept = 0;
     /*!
      * \brief This method is called at the beginning of a time step to determine

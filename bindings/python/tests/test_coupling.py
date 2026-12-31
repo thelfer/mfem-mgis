@@ -137,7 +137,7 @@ class RecordingModel(mfem_mgis.AbstractModel):
     def getNextTimeIncrement(self, ctx, t, te):
         return te - t
 
-    def performInitializationTaksAtTheBeginningOfTheTimeStep(self, ctx, ts):
+    def performInitializationTasksAtTheBeginningOfTheTimeStep(self, ctx, ts):
         return True
 
     def executeInitialPostProcessingTasks(self, ctx, t):
@@ -201,7 +201,7 @@ class RecordingScheme(mfem_mgis.AbstractCouplingScheme):
     def getNextTimeIncrement(self, ctx, t, te):
         return te - t
 
-    def performInitializationTaksAtTheBeginningOfTheTimeStep(self, ctx, ts):
+    def performInitializationTasksAtTheBeginningOfTheTimeStep(self, ctx, ts):
         return True
 
     def executeInitialPostProcessingTasks(self, ctx, t):
@@ -472,7 +472,7 @@ class CouplingSchemeTest(unittest.TestCase):
         self.assertEqual(output, {"scheme": True})
         # the other methods of the scheme are dispatched as well
         ps.updateLoadingsAtTheBeginningOfTheTimeStep(ts)
-        ps.performInitializationTaksAtTheBeginningOfTheTimeStep(ts)
+        ps.performInitializationTasksAtTheBeginningOfTheTimeStep(ts)
         self.assertEqual(ps.getNextTimeIncrement(0.0, 1.0), 1.0)
         ps.executeInitialPostProcessingTasks(0.0)
         ps.executePostProcessingTasks(ts, False)
@@ -540,7 +540,7 @@ class ModelTest(unittest.TestCase):
         self.assertTrue(ps.isCouplingSchemeDefined())
         ts = mfem_mgis.TimeStep(0.0, 1.0, 1.0)
         ps.updateLoadingsAtTheBeginningOfTheTimeStep(ts)
-        ps.performInitializationTaksAtTheBeginningOfTheTimeStep(ts)
+        ps.performInitializationTasksAtTheBeginningOfTheTimeStep(ts)
         status, output = ps.computeNextState(ts)
         self.assertEqual(status, mfem_mgis.ExitStatus.success)
         self.assertEqual(output["NumberOfIterations"], 1)
@@ -852,7 +852,7 @@ class L2ProjectionModelLifetimeTest(unittest.TestCase):
         ts = mfem_mgis.TimeStep(0.0, 1.0, 1.0)
         # no exception is raised: the target external state variable is
         # registered on the states of the material
-        smoother.performInitializationTaksAtTheBeginningOfTheTimeStep(ts)
+        smoother.performInitializationTasksAtTheBeginningOfTheTimeStep(ts)
 
 
 class RaisingCouplingItem(mfem_mgis.AbstractCouplingItem):
@@ -1063,7 +1063,7 @@ class CouplingWithProblemsTest(unittest.TestCase):
         reference = weakref.ref(problem)
         del problem
         gc.collect()
-        self.ps.performInitializationTaksAtTheBeginningOfTheTimeStep(ts)
+        self.ps.performInitializationTasksAtTheBeginningOfTheTimeStep(ts)
         status, _ = self.ps.computeNextState(ts)
         self.assertEqual(status, mfem_mgis.ExitStatus.success)
 
@@ -1091,7 +1091,7 @@ class CouplingWithProblemsTest(unittest.TestCase):
             TargetVariable="Damage", LinearSolverParameters={
                 "RelativeTolerance": 1e-12, "MaximumNumberOfIterations": 1000})
         ts = mfem_mgis.TimeStep(0.0, 1.0, 1.0)
-        model.performInitializationTaksAtTheBeginningOfTheTimeStep(ts)
+        model.performInitializationTasksAtTheBeginningOfTheTimeStep(ts)
         problem.solve(0.0, 1.0)
         model.computeNextState(ts)
         problem.solve(0.0, 1.0)

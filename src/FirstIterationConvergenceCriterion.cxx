@@ -26,10 +26,10 @@ namespace mfem_mgis {
       default;
 
   bool FirstIterationConvergenceCriterion::
-      performInitializationTaksAtTheBeginningOfTheTimeStep(
+      performInitializationTasksAtTheBeginningOfTheTimeStep(
           Context &, const TimeStep &) noexcept {
     return true;
-  }  // end of performInitializationTaksAtTheBeginningOfTheTimeStep
+  }  // end of performInitializationTasksAtTheBeginningOfTheTimeStep
 
   [[nodiscard]] static std::optional<bool> treatStandardCouplingItem(
       Context &ctx, const Parameters &itemOutput) noexcept {

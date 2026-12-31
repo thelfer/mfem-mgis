@@ -299,11 +299,11 @@ namespace mfem_mgis::python {
         }
         return {};
       }
-      bool performInitializationTaksAtTheBeginningOfTheTimeStep(
+      bool performInitializationTasksAtTheBeginningOfTheTimeStep(
           Context& ctx, const TimeStep& ts) noexcept override {
         try {
           PYBIND11_OVERRIDE_PURE(
-              bool, Base, performInitializationTaksAtTheBeginningOfTheTimeStep,
+              bool, Base, performInitializationTasksAtTheBeginningOfTheTimeStep,
               context_to_python(ctx), ts);
         } catch (...) {
           std::ignore = registerExceptionInErrorBacktrace(ctx);
@@ -667,9 +667,14 @@ namespace mfem_mgis::python {
         &AbstractCouplingItem::checkCompatibility, py::arg("manager"));
     def(aci, "describe", &AbstractCouplingItem::describe, py::arg("b"),
         py::arg("parameters"));
+    def(aci, "performInitializationTasksAtTheBeginningOfTheTimeStep",
+        &AbstractCouplingItem::
+            performInitializationTasksAtTheBeginningOfTheTimeStep,
+        py::arg("timestep"));
+    // the misspelled name was part of the python API: it is kept as an alias
     def(aci, "performInitializationTaksAtTheBeginningOfTheTimeStep",
         &AbstractCouplingItem::
-            performInitializationTaksAtTheBeginningOfTheTimeStep,
+            performInitializationTasksAtTheBeginningOfTheTimeStep,
         py::arg("timestep"));
     def(aci, "getNextTimeIncrement",
         &AbstractCouplingItem::getNextTimeIncrement, py::arg("t"),
@@ -1039,8 +1044,12 @@ namespace mfem_mgis::python {
     def(ps, "updateLoadingsAtTheBeginningOfTheTimeStep",
         &PhysicalSystem::updateLoadingsAtTheBeginningOfTheTimeStep,
         py::arg("timestep"));
+    def(ps, "performInitializationTasksAtTheBeginningOfTheTimeStep",
+        &PhysicalSystem::performInitializationTasksAtTheBeginningOfTheTimeStep,
+        py::arg("timestep"));
+    // the misspelled name was part of the python API: it is kept as an alias
     def(ps, "performInitializationTaksAtTheBeginningOfTheTimeStep",
-        &PhysicalSystem::performInitializationTaksAtTheBeginningOfTheTimeStep,
+        &PhysicalSystem::performInitializationTasksAtTheBeginningOfTheTimeStep,
         py::arg("timestep"));
     def(ps, "getNextTimeIncrement", &PhysicalSystem::getNextTimeIncrement,
         py::arg("t"), py::arg("te"));

@@ -73,12 +73,12 @@ namespace mfem_mgis {
   }  // end of StationaryResultConvergenceCriterion
 
   bool StationaryResultConvergenceCriterion::
-      performInitializationTaksAtTheBeginningOfTheTimeStep(
+      performInitializationTasksAtTheBeginningOfTheTimeStep(
           Context &, const TimeStep &) noexcept {
     // the first iteration of a time step initializes the comparison
     this->previous_values.clear();
     return true;
-  }  // end of performInitializationTaksAtTheBeginningOfTheTimeStep
+  }  // end of performInitializationTasksAtTheBeginningOfTheTimeStep
 
   std::optional<bool> StationaryResultConvergenceCriterion::check(
       Context &ctx, const ComputeNextStateOutput &o) const noexcept {
