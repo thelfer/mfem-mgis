@@ -4,6 +4,9 @@ This directory contains the demo test-suite of the MFEM/MGIS library. It follows
 the convention used by TFEL: each demo is a directory containing the
 source files and a `.check` file that is run by `tfel-check`.
 
+It also contains the `ptest` test-suite: the reproduction in python of the
+test cases of the mtest ptest suite (see `ptest/README.md`).
+
 When the library is installed with the python bindings enabled
 (`-Denable-python-bindings=ON`), this directory is installed in
 `<prefix>/share/mfem-mgis/test-suite`.
@@ -15,6 +18,13 @@ part of TFEL:
 
 ```bash
 cd <prefix>/share/mfem-mgis/test-suite/demos
+tfel-check
+```
+
+The `ptest` test-suite is run the same way, from its own directory:
+
+```bash
+cd <prefix>/share/mfem-mgis/test-suite/ptest
 tfel-check
 ```
 
