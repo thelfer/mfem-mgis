@@ -23,9 +23,21 @@ namespace mfem_mgis {
     /*!
      * \brief status of the resolution:
      * - true if the non linear resolution converged
-     * - false if the non linear resolution did not converge
+     * - false if the non linear resolution did not converge or could not be
+     *   performed: see `convergenceFailure`
      */
     bool status = false;
+    /*!
+     * \brief tells if a resolution failure stems from a convergence issue
+     *
+     * When the status is false, this flag is true if the non linear
+     * resolution did not converge and false if the resolution could not be
+     * performed at all, e.g. because a required solver is not set. The
+     * latter failures cannot be recovered by reducing the time increment.
+     *
+     * \note this flag is meaningless when the status is true
+     */
+    bool convergenceFailure = true;
     /*!
      * \brief initial norm of the residual
      * \note this may not be defined by every solver (in particular by the ones

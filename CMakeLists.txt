@@ -24,6 +24,7 @@ enable_testing()
 # portable-build
 option(enable-portable-build "Produce binary that can be shared between various machine (same architecture, same gcc version, different processors" OFF)
 option(BENCHMARKS "Compile benchmarks" OFF)
+option(enable-python-bindings "Compile the python bindings of the MFEM/MGIS library" OFF)
 
 #compiler options
 include(cmake/modules/compiler.cmake)
@@ -40,6 +41,14 @@ if(MFEM_DIR)
   set(MFEM_MGIS_MFEM_DIR "${MFEM_DIR}")
 endif(MFEM_DIR)
 find_package(MFEM REQUIRED)
+
+# The tests use the std::function overload of mfem::Mesh::Transform, which was
+# introduced in MFEM 4.9: MFEM 4.8 only provides the function pointer overload,
+# which prevents capturing lambdas
+if(MFEM_VERSION VERSION_LESS 40900)
+  message(FATAL_ERROR
+    "MFEM ${MFEM_VERSION_STRING} (${MFEM_VERSION}) is too old: mfem-mgis requires MFEM 4.9 or a newer version")
+endif()
 
 if (MFEM_USE_MPI)
   message(STATUS "MFEM: using MPI, so mfem_mgis will use MPI")
@@ -160,6 +169,9 @@ add_subdirectory(tests)
 if(BENCHMARKS)
   add_subdirectory(benchmarks)
 endif(BENCHMARKS)
+if(enable-python-bindings)
+  add_subdirectory(bindings)
+endif(enable-python-bindings)
 
 # the MFront behaviours library is excluded from the default build and wired
 # to the `check` target only by the behaviours macro: it is added to the
@@ -174,3 +186,14 @@ install(FILES
    ${PROJECT_SOURCE_DIR}/cmake/modules/FindMFEM.cmake
    ${PROJECT_SOURCE_DIR}/cmake/modules/ParELAGCMakeUtilities.cmake
    DESTINATION share/mfem-mgis/cmake)
+
+# install the demo test-suite, which is run with tfel-check. The src, include
+# and results directories are generated when a demo is run and are not
+# installed
+if(enable-python-bindings)
+  install(DIRECTORY test-suite
+    DESTINATION share/mfem-mgis
+    PATTERN "src" EXCLUDE
+    PATTERN "include" EXCLUDE
+    PATTERN "*results*" EXCLUDE)
+endif(enable-python-bindings)

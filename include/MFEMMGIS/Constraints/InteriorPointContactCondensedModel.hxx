@@ -3,6 +3,9 @@
  * \brief  This file declares the condensation of the structure on the contact
  * nodes and the associated model of the interior point iterations
  * \date   31/12/2026
+ * \copyright Copyright (C) 2020-present CEA.
+ * Use, modification and distribution are subject to the GNU Lesser General
+ * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
 #ifndef LIB_MFEM_MGIS_CONSTRAINTS_INTERIORPOINTCONTACTCONDENSEDMODEL_HXX

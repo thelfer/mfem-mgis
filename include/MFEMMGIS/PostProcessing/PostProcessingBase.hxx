@@ -33,9 +33,8 @@ namespace mfem_mgis {
                        const Parameters &params,
                        const bool defaultAllTimeStepsValue);
     //
-    [[nodiscard]] PhysicalSystem &getPhysicalSystem() noexcept override;
-    [[nodiscard]] const PhysicalSystem &getPhysicalSystem()
-        const noexcept override;
+    [[nodiscard]] PhysicalSystem &getPhysicalSystem() override;
+    [[nodiscard]] const PhysicalSystem &getPhysicalSystem() const override;
     [[nodiscard]] bool hasExecuteInitialPostProcessingTasksAlreadyBeenCalled()
         const noexcept override;
     [[nodiscard]] bool executeInitialPostProcessingTasks(

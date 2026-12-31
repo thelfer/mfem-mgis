@@ -56,30 +56,47 @@ constructor of every constraint, hence by the
 :cxx:`ConstraintFactory` and by the :cxx:`addBoundaryCondition` overload
 taking the name of the constraint and its parameters:
 
-.. code-block:: c++
+.. tab-set-code::
 
-   problem.addBoundaryCondition(
-       ctx, "ImposedNormalDisplacement",
-       mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 4}},
-                             {"Strategy", "LagrangeMultipliers"}}) |
-       or_die;
+   .. code-block:: c++
+
+      problem.addBoundaryCondition(
+          ctx, "ImposedNormalDisplacement",
+          mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 4}},
+                                {"Strategy", "LagrangeMultipliers"}}) |
+          or_die;
+
+   .. code-block:: python
+
+      problem.addBoundaryCondition(
+          "ImposedNormalDisplacement",
+          Boundaries=[1, 4], Strategy="LagrangeMultipliers")
 
 The ``Strategy`` parameter also accepts a dictionary whose single key is
 the name of the strategy and whose value is a dictionary of the method
 parameters of the strategy, for instance to select the linear solver used
 for the constrained resolution:
 
-.. code-block:: c++
+.. tab-set-code::
 
-   problem.addBoundaryCondition(
-       ctx, "ImposedNormalDisplacement",
-       mfem_mgis::Parameters{
-           {"Boundaries", mfem_mgis::list{1, 4}},
-           {"Strategy", mfem_mgis::Parameters{
-                            {"Elimination",
-                             mfem_mgis::Parameters{
-                                 {"LinearSolver", "UMFPackSolver"}}}}}) |
-       or_die;
+   .. code-block:: c++
+
+      problem.addBoundaryCondition(
+          ctx, "ImposedNormalDisplacement",
+          mfem_mgis::Parameters{
+              {"Boundaries", mfem_mgis::list{1, 4}},
+              {"Strategy", mfem_mgis::Parameters{
+                               {"Elimination",
+                                mfem_mgis::Parameters{
+                                    {"LinearSolver", "UMFPackSolver"}}}}}) |
+          or_die;
+
+   .. code-block:: python
+
+      problem.addBoundaryCondition(
+          "ImposedNormalDisplacement",
+          Boundaries=[1, 4],
+          Strategy={"Elimination": {"LinearSolver": "UMFPackSolver"}})
 
 ``UMFPackSolver`` is only available in sequential computations:
 ``MUMPSSolver`` can be used in parallel ones.
@@ -394,13 +411,20 @@ constraint and its parameters, the method checking whether the name refers
 to a multi-point constraint or to a boundary condition. The following
 snippet is equivalent to the snippet above:
 
-.. code-block:: c++
+.. tab-set-code::
 
-   problem.addBoundaryCondition(
-       ctx, "ImposedNormalDisplacement",
-       mfem_mgis::Parameters{
-           {"Boundaries", mfem_mgis::list{1, 4}}}) |
-       or_die;
+   .. code-block:: c++
+
+      problem.addBoundaryCondition(
+          ctx, "ImposedNormalDisplacement",
+          mfem_mgis::Parameters{
+              {"Boundaries", mfem_mgis::list{1, 4}}}) |
+          or_die;
+
+   .. code-block:: python
+
+      problem.addBoundaryCondition(
+          "ImposedNormalDisplacement", Boundaries=[1, 4])
 
 The parameters accepted by the ``ImposedNormalDisplacement`` constraint are
 the following:
@@ -484,12 +508,19 @@ with a non-balanced load.
 The following snippet imposes a uniform normal displacement on the boundary
 whose attribute is ``4``:
 
-.. code-block:: c++
+.. tab-set-code::
 
-   problem.addBoundaryCondition(ctx, "UniformNormalDisplacement",
-                         mfem_mgis::Parameters{
-                             {"Boundaries", mfem_mgis::list{4}}}) |
-       or_die;
+   .. code-block:: c++
+
+      problem.addBoundaryCondition(ctx, "UniformNormalDisplacement",
+                            mfem_mgis::Parameters{
+                                {"Boundaries", mfem_mgis::list{4}}}) |
+          or_die;
+
+   .. code-block:: python
+
+      problem.addBoundaryCondition(
+          "UniformNormalDisplacement", Boundaries=[4])
 
 The parameters accepted by the ``UniformNormalDisplacement`` constraint are
 ``Boundary`` / ``Boundaries`` (required, exclusive, as for
@@ -565,12 +596,18 @@ The constraint can be created from parameters, like the other normal
 displacement constraints, in which case the admissible maximal normal
 displacement is zero:
 
-.. code-block:: c++
+.. tab-set-code::
 
-   problem.addBoundaryCondition(ctx, "FractureSurface",
-                         mfem_mgis::Parameters{
-                             {"Boundaries", mfem_mgis::list{4}}}) |
-       or_die;
+   .. code-block:: c++
+
+      problem.addBoundaryCondition(ctx, "FractureSurface",
+                            mfem_mgis::Parameters{
+                                {"Boundaries", mfem_mgis::list{4}}}) |
+          or_die;
+
+   .. code-block:: python
+
+      problem.addBoundaryCondition("FractureSurface", Boundaries=[4])
 
 The parameters accepted by the ``FractureSurface`` constraint are
 ``Boundary`` / ``Boundaries`` (required, exclusive, as for
@@ -898,26 +935,37 @@ The same punch is obtained by letting the :cxx:`ConstraintFactory` build
 the constraint, the rigid body being described by the :cxx:`Body` parameter
 as a dictionary with a unique entry:
 
-.. code-block:: c++
+.. tab-set-code::
 
-   problem.addBoundaryCondition(
-       ctx, "RigidBodyUnilateralContact",
-       mfem_mgis::Parameters{
-           {"Body",
-            mfem_mgis::Parameters{{"Line",
-                                   mfem_mgis::Parameters{
-                                       {"Origin",
-                                        mfem_mgis::list{0.0, 0.0}},
-                                       {"Normal",
-                                        mfem_mgis::list{0.0, -1.0}},
-                                       {"Motion",
-                                        mfem_mgis::Parameters{
-                                            {"Origin",
-                                             mfem_mgis::list{0.0, 1.0 + g0}},
-                                            {"Velocity",
-                                             mfem_mgis::list{0.0, -v}}}}}}}},
-           {"Boundaries", mfem_mgis::list{4}}}) |
-       or_die;
+   .. code-block:: c++
+
+      problem.addBoundaryCondition(
+          ctx, "RigidBodyUnilateralContact",
+          mfem_mgis::Parameters{
+              {"Body",
+               mfem_mgis::Parameters{{"Line",
+                                      mfem_mgis::Parameters{
+                                          {"Origin",
+                                           mfem_mgis::list{0.0, 0.0}},
+                                          {"Normal",
+                                           mfem_mgis::list{0.0, -1.0}},
+                                          {"Motion",
+                                           mfem_mgis::Parameters{
+                                               {"Origin",
+                                                mfem_mgis::list{0.0, 1.0 + g0}},
+                                               {"Velocity",
+                                                mfem_mgis::list{0.0, -v}}}}}}}},
+              {"Boundaries", mfem_mgis::list{4}}}) |
+          or_die;
+
+   .. code-block:: python
+
+      problem.addBoundaryCondition(
+          "RigidBodyUnilateralContact",
+          Body={"Line": {"Origin": [0.0, 0.0], "Normal": [0.0, -1.0],
+                         "Motion": {"Origin": [0.0, 1.0 + g0],
+                                    "Velocity": [0.0, -v]}}},
+          Boundaries=[4])
 
 If the rigid body has been registered in the mesh discretization with
 :cxx:`MeshDiscretization::addRigidBody` under the name ``punch``, the
@@ -1015,23 +1063,33 @@ The following snippet prescribes the contact of the boundary whose attribute
 is ``1`` on the line :math:`y = 0`, in 2D, with a friction coefficient of
 0.3:
 
-.. code-block:: c++
+.. tab-set-code::
 
-   problem.addBoundaryCondition(
-       ctx, "RigidBodyUnilateralContact",
-       mfem_mgis::Parameters{
-           {"Body",
-            mfem_mgis::Parameters{
-                {"Line",
-                 mfem_mgis::Parameters{{"Origin", mfem_mgis::list{0.0, 0.0}},
-                                       {"Normal",
-                                        mfem_mgis::list{0.0, 1.0}}}}}},
-           {"Boundaries", mfem_mgis::list{1}},
-           {"FrictionModel",
-            mfem_mgis::dict{
-                {"Coulomb",
-                 mfem_mgis::dict{{"FrictionCoefficient", 0.3}}}}}}) |
-       or_die;
+   .. code-block:: c++
+
+      problem.addBoundaryCondition(
+          ctx, "RigidBodyUnilateralContact",
+          mfem_mgis::Parameters{
+              {"Body",
+               mfem_mgis::Parameters{
+                   {"Line",
+                    mfem_mgis::Parameters{{"Origin", mfem_mgis::list{0.0, 0.0}},
+                                          {"Normal",
+                                           mfem_mgis::list{0.0, 1.0}}}}}},
+              {"Boundaries", mfem_mgis::list{1}},
+              {"FrictionModel",
+               mfem_mgis::dict{
+                   {"Coulomb",
+                    mfem_mgis::dict{{"FrictionCoefficient", 0.3}}}}}}) |
+          or_die;
+
+   .. code-block:: python
+
+      problem.addBoundaryCondition(
+          "RigidBodyUnilateralContact",
+          Body={"Line": {"Origin": [0.0, 0.0], "Normal": [0.0, 1.0]}},
+          Boundaries=[1],
+          FrictionModel={"Coulomb": {"FrictionCoefficient": 0.3}})
 
 The same friction model is set on a constraint instantiated by hand with
 the :cxx:`setFrictionModel` method:
@@ -1163,7 +1221,7 @@ tuned by the optional ``InteriorPointTheta``,
 ``InteriorPointKappa``, ``InteriorPointFloor``, ``InteriorPointMargin``
 and ``InteriorPointBarrierStiffness`` keys of the model dictionary (see
 the theory manual). The interior point tests are described in the
-tests documentation, :ref:`mfem_mgis_contact_and_friction_tests`.
+tests documentation, :ref:`mfem_mgis_basic_tests`.
 
 Lagrange multipliers
 --------------------

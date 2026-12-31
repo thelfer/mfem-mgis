@@ -27,17 +27,19 @@ namespace mfem_mgis {
     /*!
      * \brief constructor
      * \param[in, out] ctx: execution context
-     * \param[in] m: mesh
+     * \param[in] m: finite element spaces manager the coupling items of the
+     * scheme are built on
      */
-    LoopCouplingScheme(Context &ctx, const MeshDiscretization &m);
+    LoopCouplingScheme(Context &ctx, const FiniteElementSpacesManager &m);
     /*!
      * \brief constructor
      * \param[in, out] ctx: execution context
-     * \param[in] m: mesh
+     * \param[in] m: finite element spaces manager the coupling items of the
+     * scheme are built on
      * \param[in] params: parameters
      */
     LoopCouplingScheme(Context &ctx,
-                       const MeshDiscretization &m,
+                       const FiniteElementSpacesManager &m,
                        const Parameters &params);
     /*!
      * \brief set the number of iterations

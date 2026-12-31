@@ -107,6 +107,22 @@ The ``add`` method can:
 
 The ``addIncompatibleParametersList`` method declares mutually exclusive parameters.
 
+The ``addRequirements`` method declares that the presence of a parameter requires the
+presence of other parameters:
+
+.. code-block:: c++
+
+   auto validator = ParametersValidator{}
+       .add<std::string>("MeshReadMode")
+       .add<std::string>("MeshFileName")
+       .addRequirements("MeshReadMode", {"MeshFileName"});
+
+   // fails with: parameter 'MeshReadMode' requires parameter 'MeshFileName'
+   auto ctx = Context{};
+   if (!validator.validate(ctx, Parameters{{"MeshReadMode", "FromScratch"}})) {
+       return {};
+   }
+
 Predefined Validators
 ~~~~~~~~~~~~~~~~~~~~~
 
@@ -169,6 +185,9 @@ Best Practices
 
 6. **Incompatible parameters**: Use ``addIncompatibleParametersList`` to enforce mutual 
    exclusivity between parameters.
+
+7. **Conditional requirements**: Use ``addRequirements`` to declare that the presence of a
+   parameter implies the presence of other parameters.
 
 Examples
 --------

@@ -6,6 +6,7 @@
 
 #include "MGIS/Profiling.hxx"
 #include "MFEMMGIS/Profiler.hxx"
+#include "MFEMMGIS/MeshDiscretization.hxx"
 #include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/LoopCouplingScheme.hxx"
 
@@ -24,12 +25,12 @@ namespace mfem_mgis {
     return d;
   }  // end of getParametersDescription
 
-  LoopCouplingScheme::LoopCouplingScheme(Context &ctx,
-                                         const MeshDiscretization &m)
+  LoopCouplingScheme::LoopCouplingScheme(
+      Context &ctx, const FiniteElementSpacesManager &m)
       : CouplingSchemeBase(ctx, m) {}  // end of LoopCouplingScheme
 
   LoopCouplingScheme::LoopCouplingScheme(Context &ctx,
-                                         const MeshDiscretization &m,
+                                         const FiniteElementSpacesManager &m,
                                          const Parameters &params)
       : CouplingSchemeBase(
             ctx,
@@ -128,6 +129,7 @@ namespace mfem_mgis {
       return {ExitStatus::unrecoverableError, {}};
     }
     CatchTimeSection(ctx, "LoopCouplingScheme::computeNextState");
+    const auto mesh = this->getMeshDiscretization();
     auto status = ExitStatus{};
     auto iterationsOutputs = std::vector<Parameter>{};
     auto iterationOutputs = std::vector<Parameter>{};
@@ -144,6 +146,13 @@ namespace mfem_mgis {
         const auto o = m->computeNextState(ctx, ts);
         restore(ctx, cs);
         status.update(o.first);
+#ifdef MFEM_USE_MPI
+        // an item may fail on some processes only: the decision to call the
+        // next item, which may be collective, is the same on every process
+        if (mesh.describesAParallelComputation()) {
+          status = synchronize(status, getMPICommunicator(mesh));
+        }
+#endif /* MFEM_USE_MPI */
         if (status.shallStop()) {
           ctx.debug("* computeNextState failed for '" +
                     getShortDescription(*m) + "'");

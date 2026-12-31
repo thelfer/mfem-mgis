@@ -5,7 +5,9 @@
  */
 
 #include "MGIS/Profiling.hxx"
+#include "MFEMMGIS/MPI.hxx"
 #include "MFEMMGIS/Profiler.hxx"
+#include "MFEMMGIS/MeshDiscretization.hxx"
 #include "MFEMMGIS/AbstractCouplingSchemeConvergenceCriterion.hxx"
 #include "MFEMMGIS/IterativeCouplingScheme.hxx"
 
@@ -23,8 +25,8 @@ namespace mfem_mgis {
     return {};
   }  // end of getParametersDescription
 
-  IterativeCouplingScheme::IterativeCouplingScheme(Context &ctx,
-                                                   const MeshDiscretization &m)
+  IterativeCouplingScheme::IterativeCouplingScheme(
+      Context &ctx, const FiniteElementSpacesManager &m)
       : CouplingSchemeBase(ctx, m) {}  // end of IterativeCouplingScheme
 
   bool IterativeCouplingScheme::setMaximumNumberOfIterations(
@@ -128,6 +130,7 @@ namespace mfem_mgis {
           ctx.registerErrorMessage("invalid maximum number of iterations");
       return {ExitStatus::unrecoverableError, {}};
     }
+    const auto mesh = this->getMeshDiscretization();
     auto status = ExitStatus{};
     auto iterationsOutputs = std::vector<Parameter>{};
     for (size_type i = 0; i != this->maximum_number_of_iterations; ++i) {
@@ -144,13 +147,20 @@ namespace mfem_mgis {
         const auto o = m->computeNextState(ctx, ts);
         restore(ctx, cs);
         status.update(o.first);
+#ifdef MFEM_USE_MPI
+        // an item may fail on some processes only: the decision to call the
+        // next item, which may be collective, is the same on every process
+        if (mesh.describesAParallelComputation()) {
+          status = synchronize(status, getMPICommunicator(mesh));
+        }
+#endif /* MFEM_USE_MPI */
         if (status.shallStop()) {
           ctx.debug("* computeNextState failed for '" +
                     getShortDescription(*m) + "'");
           std::ignore =
               ctx.registerErrorMessage("computing the next state of model '" +
                                        getShortDescription(*m) + "' failed");
-          return {o.first, {}};
+          return {status, {}};
         }
         auto itemOutput = Parameters{};
         itemOutput.replaceOrInsert("Name", m->getName());
@@ -161,26 +171,29 @@ namespace mfem_mgis {
         iterationOutputs.push_back(itemOutput);
       }  // end of loop on coupling items
       iterationsOutputs.push_back(iterationOutputs);
-      // preparing the output of the coupling scheme
+      // preparing the output of the coupling scheme. The outputs of the
+      // previous iterations are only added after convergence: they may hold the
+      // values of a field, copying them at each iteration would be quadratic
       auto output = ComputeNextStateOutput{};
       output.replaceOrInsert("NumberOfIterations", i + 1);
-      output.replaceOrInsert("IterationsOutputs", iterationsOutputs);
       output.replaceOrInsert("ItemsOutputs", iterationOutputs);
       //
       auto converged = true;
       for (const auto &c : this->convergence_criteria) {
         const auto ob = c->check(ctx, output);
-        if (isInvalid(ob)) {
+        // a criterion may compare values which are local to the process
+        if (!isValidOnAllProcesses(mesh, ob)) {
           return {ExitStatus::unrecoverableError, {}};
         }
         if (!(*ob)) {
           converged = false;
         }
       }
-      if (converged) {
+      if (isTrueOnAllProcesses(mesh, converged)) {
         ctx.log(verboseLevel2, "* iterative coupling scheme '" +
                                    this->getName() + "' converged after " +
                                    std::to_string(i + 1) + " iterations");
+        output.replaceOrInsert("IterationsOutputs", iterationsOutputs);
         return {status, output};
       }
     }
@@ -189,6 +202,10 @@ namespace mfem_mgis {
                 "' did not converge after " +
                 std::to_string(this->maximum_number_of_iterations) +
                 " iterations");
+    std::ignore = ctx.registerErrorMessage(
+        "the iterative coupling scheme '" + this->getName() +
+        "' did not converge after " +
+        std::to_string(this->maximum_number_of_iterations) + " iterations");
     return {ExitStatus::recoverableError, {}};
   }  // end of computeNextState
 

@@ -247,6 +247,26 @@ namespace mfem_mgis {
     return this->data_size == v.getNumberOfComponents();
   }  // end of checkCompatibility
 
+  bool ImmutablePartialQuadratureFunctionView::setName(
+      Context& ctx, std::string_view n) noexcept {
+    if (!isValidPartialQuadratureFunctionName(n)) {
+      return ctx.registerErrorMessage("'" + std::string{n} +
+                                      "' is not a valid name for a partial "
+                                      "quadrature function");
+    }
+    this->name = std::string{n};
+    return true;
+  }  // end of setName
+
+  OptionalReference<const std::string>
+  ImmutablePartialQuadratureFunctionView::getName(Context& ctx) const noexcept {
+    if (mgis::isInvalid(this->name)) {
+      return ctx.registerErrorMessage(
+          "the partial quadrature function has no name");
+    }
+    return OptionalReference<const std::string>{&(*this->name)};
+  }  // end of getName
+
   ImmutablePartialQuadratureFunctionView::
       ~ImmutablePartialQuadratureFunctionView() = default;
 
@@ -279,6 +299,7 @@ namespace mfem_mgis {
             {.data_begin = f.getDataOffset(),
              .data_size = f.getNumberOfComponents(),
              .data_stride = f.getDataStride()}) {
+    this->name = std::move(f.name);
   }  // end of PartialQuadratureFunction
 
   [[nodiscard]] std::optional<PartialQuadratureFunction>
@@ -338,6 +359,7 @@ namespace mfem_mgis {
       const ImmutablePartialQuadratureFunctionView& v)
       : PartialQuadratureFunction(v.getPartialQuadratureSpace(),
                                   v.getNumberOfComponents()) {
+    this->name = v.name;
     auto ctx = Context{};
     auto or_raise = ctx.getThrowingFailureHandler();
     assign_values(ctx, *this, v) | or_raise;
@@ -1468,6 +1490,49 @@ namespace mfem_mgis {
           fcts) noexcept {
     return updateGridFunction_impl<false>(ctx, f, fcts);
   }
+
+
+  [[nodiscard]] static PartialQuadratureFunction getCoordinates_impl(
+      Context& ctx, const PartialQuadratureSpace& s) {
+    auto or_raise = ctx.getThrowingFailureHandler();
+    const auto& fespace = s.getFiniteElementSpace<false>(ctx) | or_raise;
+    const auto dim = static_cast<size_type>(
+        getSpaceDimension(s.getFiniteElementDiscretization()));
+    PartialQuadratureFunction f(s, dim);
+    const auto use_bdr_api = s.shallUseBoundaryElementsAPI();
+    /* iterate over the elements of the space: the keys of the offsets map
+     * are the element numbers of the space. They are boundary element
+     * numbers if the space is built on the boundary elements of the mesh */
+    for (const auto& [e, o] : s.getOffsets()) {
+      static_cast<void>(o);
+      const auto& fe =
+          use_bdr_api ? *(fespace.GetBE(e)) : *(fespace.GetFE(e));
+      auto& tr = use_bdr_api ? *(fespace.GetBdrElementTransformation(e))
+                             : *(fespace.GetElementTransformation(e));
+      const auto& ir = s.getIntegrationRule(fe, tr);
+      for (size_type g = 0; g != ir.GetNPoints(); ++g) {
+        const auto& ip = ir.IntPoint(g);
+        tr.SetIntPoint(&ip);
+        mfem::Vector p;
+        tr.Transform(ip, p);
+        auto values = f.getIntegrationPointValues(e, g);
+        for (size_type k = 0; k != dim; ++k) {
+          values[k] = p[k];
+        }
+      }
+    }
+    return f;
+  }  // end of getCoordinates_impl
+
+
+  PartialQuadratureFunction getCoordinates(Context& ctx,
+                                           const PartialQuadratureSpace& s) {
+    const auto& fed = s.getFiniteElementDiscretization();
+    if (fed.describesAParallelComputation()) {
+      reportUnsupportedParallelComputations();
+    }
+    return getCoordinates_impl(ctx, s);
+  }  // end of getCoordinates
 
 }  // end of namespace mfem_mgis
 

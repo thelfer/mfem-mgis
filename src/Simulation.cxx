@@ -616,7 +616,9 @@ namespace mfem_mgis {
     auto p_bts = this->timesDescription.begin();
     auto p_ets = std::next(p_bts);
     //
-    for (const auto &[n, t] : this->initializationTasks) {
+    // a task may add tasks: the loop is performed on a copy
+    const auto tasks = this->initializationTasks;
+    for (const auto &[n, t] : tasks) {
       updateAndSynchronize(invoke(ctx, t));
       if (!s.shallContinue()) {
         std::ignore =
@@ -1172,7 +1174,9 @@ namespace mfem_mgis {
         ctx.warning("The post-processing tasks failed for the ",
                     getTimeStepDescription(), ": ", ctx.getErrorMessage());
       }
-      for (const auto &[n, pt] : this->postProcessingTasks) {
+      // a task may add tasks: the loop is performed on a copy
+      const auto tasks = this->postProcessingTasks;
+      for (const auto &[n, pt] : tasks) {
         updateAndSynchronize(invoke(ctx, pt));
         if (!s.shallContinue()) {
           std::ignore = ctx.registerErrorMessage("post-processing task '" + n +
@@ -1273,7 +1277,12 @@ namespace mfem_mgis {
         const auto routput =
             this->nonlinearEvolutionProblem->solve(ctx, ts.begin, ts.dt);
         if (isInvalid(routput)) {
-          return {ExitStatus::recoverableError, {}};
+          /* a failure that does not stem from a convergence issue cannot be
+           * recovered by reducing the time increment */
+          const auto failure = routput.convergenceFailure
+                                   ? ExitStatus::recoverableError
+                                   : ExitStatus::unrecoverableError;
+          return {failure, {}};
         }
         return {ExitStatus::success, convertToComputeNextStateOutput(routput)};
       }

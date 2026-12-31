@@ -1,3 +1,5 @@
+.. _mfem_mgis_mesh_reader:
+
 ===========
 Mesh Reader
 ===========

@@ -18,19 +18,12 @@ namespace mfem_mgis {
 
   bool LoadingEvolutionManager::add(Context& ctx,
                                     std::string_view n,
-                                    const Parameters& params) noexcept {
-    const auto oargs = extractFactoryArgument(ctx, params);
-    if (isInvalid(oargs)) {
-      return false;
-    }
-    auto loading = LoadingEvolutionFactory::get().generate(ctx, oargs->first,
-                                                           oargs->second);
+                                    const Parameter& params) noexcept {
+    auto loading = makeLoadingEvolution(ctx, params);
     if (isInvalid(loading)) {
       return false;
     }
-    const auto ptr =
-        std::shared_ptr<AbstractLoadingEvolution>(std::move(loading));
-    return this->add(ctx, n, ptr);
+    return this->add(ctx, n, loading);
   }  // end of add
 
   bool LoadingEvolutionManager::add(

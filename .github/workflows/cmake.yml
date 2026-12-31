@@ -196,10 +196,110 @@ jobs:
       if: ${{ !cancelled() && steps.ccache.outcome == 'success' }}
       uses: ./.github/actions/save-ccache
 
+  # the python bindings are built and tested here only: the dependencies are
+  # installed with the python support, which the jobs of run_tests do not need
+  python_bindings:
+    runs-on: ubuntu-24.04  # provides GCC 12, required below
+    permissions:
+      contents: read
+      packages: write
+    steps:
+    - uses: actions/checkout@v7
+    - name: Set up Spack
+      uses: spack/setup-spack@v3
+      with:
+        spack_ref: v1.2.2      # Spack version
+        packages_ref: develop  # Spack packages (builtin repository) version
+        buildcache: false      # Our own build cache is configured below
+        color: true            # Force color output (SPACK_COLOR=always)
+        spack_path: ${{github.workspace}}/spack       # Where to clone Spack
+
+    - name: Set up the build cache
+      uses: ./.github/actions/setup-build-cache
+
+    - name: Install dependencies
+      env:
+        GITHUB_USER: ${{ github.actor }}
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        spack compiler find
+        spack config add "packages:c:require:[gcc@12.4.0]"
+        spack config add "packages:cxx:require:[gcc@12.4.0]"
+        spack config add "packages:fortran:require:[gcc@12.4.0]"
+        # pin the master commits, otherwise older binaries from the cache would be reused
+        tfel=$(git ls-remote https://github.com/thelfer/tfel.git refs/heads/master | cut -f1)
+        mgis=$(git ls-remote https://github.com/thelfer/MFrontGenericInterfaceSupport.git refs/heads/master | cut -f1)
+        # the python bindings of MFEM/MGIS require the python bindings of MGIS,
+        # which require the python bindings of TFEL (the mfront.database module)
+        deps="^tfel@master commit=$tfel +python +python_bindings ^mgis@master commit=$mgis +python~fortran"
+        spack install --only dependencies mfem-mgis@master $deps
+
+    - name: Push dependencies to the build cache
+      if: github.ref == 'refs/heads/master'
+      uses: ./.github/actions/push-build-cache
+      env:
+        GITHUB_USER: ${{ github.actor }}
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      with:
+        artifact: used-hashes-python-bindings
+
+    - name: Set up ccache
+      id: ccache
+      uses: ./.github/actions/setup-ccache
+      with:
+        key: python-bindings
+
+    - name: Configure MFEM-MGIS
+      shell: spack-sh {0}
+      run: |
+        spack load mfem
+        spack load mgis
+        # the bindings are built against the python of Spack, which is the one
+        # the python bindings of MGIS are built with: the pybind11 recorded by
+        # MGIS in its cmake configuration is reused, so that both modules are
+        # built with the same pybind11 version (see bindings/python/CMakeLists.txt)
+        py=$(spack location -i python)
+        pyver=$("$py/bin/python3" -c 'import sys; print(f"{sys.version_info[0]}.{sys.version_info[1]}")')
+        # numpy is installed by Spack outside the site-packages of the
+        # interpreter: it is made visible to cmake, which records its location
+        # in the PYTHONPATH of the python tests
+        export PYTHONPATH="$(spack location -i py-numpy)/lib/python${pyver}/site-packages"
+        # a portable build, without -march=native, whose compilations ccache can share
+        # between the runners, which have different processors (see setup-ccache)
+        cmake -B ${{github.workspace}}/build \
+              -DCMAKE_INSTALL_PREFIX=${{github.workspace}}/install/mfem-mgis \
+              -Denable-portable-build=ON \
+              -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=gcc-12 \
+              -DCMAKE_CXX_COMPILER=g++-12 \
+              -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+              -Denable-python-bindings=ON \
+              -DPython_EXECUTABLE="$py/bin/python3" \
+              -DMFEM_DIR=`spack location -i mfem` \
+              -DHYPRE_DIR=`spack location -i hypre` \
+              -DMFrontGenericInterface_DIR=`spack location -i mgis`/share/mgis/cmake \
+              -DTFEL_DIR=`spack location -i tfel`/share/tfel/cmake
+
+    - name: Build MFEM-MGIS
+      run: cmake --build ${{github.workspace}}/build --target build-tests -j $(nproc)
+
+    - name: Test the python bindings
+      shell: spack-sh {0}
+      working-directory: ${{github.workspace}}/build
+      run: |
+        spack load mfem
+        spack load tfel
+        spack load mgis
+        ctest -R python_ --output-on-failure
+
+    # even when a test fails, so that the next run does not compile everything again
+    - name: Save ccache
+      if: ${{ !cancelled() && steps.ccache.outcome == 'success' }}
+      uses: ./.github/actions/save-ccache
+
   # a single update of the build cache once all the jobs have pushed, to avoid
   # concurrent index updates, only on master
   update_build_cache:
-    needs: run_tests
+    needs: [run_tests, python_bindings]
     if: ${{ !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/master' }}
     runs-on: ubuntu-latest
     permissions:

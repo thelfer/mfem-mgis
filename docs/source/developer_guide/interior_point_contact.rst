@@ -162,7 +162,7 @@ Restrictions and known limitations
 Tests
 -----
 
-The unit tests (:ref:`mfem_mgis_contact_and_friction_tests`):
+The unit tests (:ref:`mfem_mgis_basic_tests`):
 ``InteriorPointFrictionTest`` (the scope-1 law),
 ``InteriorPointContactTest`` and ``InteriorPointContactRowsTest`` (the
 cone helpers and the rows), ``InteriorPointContactExtendedTest`` (the

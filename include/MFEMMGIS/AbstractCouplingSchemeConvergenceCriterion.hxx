@@ -34,9 +34,9 @@ namespace mfem_mgis {
      * \param[in] o: output of all items of the
      * coupling scheme
      *
-     * \note in parallel, the returned value must be the same on all
-     * processes, since the coupling scheme decides from it whether to iterate
-     * again.
+     * \note in parallel, the returned value may differ from one process to
+     * another: the coupling scheme iterates until the criterion is satisfied
+     * on every process
      */
     virtual std::optional<bool> check(
         Context& ctx, const ComputeNextStateOutput& o) const noexcept = 0;

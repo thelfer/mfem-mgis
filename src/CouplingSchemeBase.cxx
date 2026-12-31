@@ -41,13 +41,14 @@ namespace mfem_mgis {
   }  // end of restore
 
   CouplingSchemeBase::CouplingSchemeBase(Context &,
-                                         const MeshDiscretization &m) noexcept
-      : mesh(m) {}
+                                         const FiniteElementSpacesManager &m)
+      noexcept
+      : fespaces_manager(m) {}
 
   CouplingSchemeBase::CouplingSchemeBase(Context &ctx,
-                                         const MeshDiscretization &m,
+                                         const FiniteElementSpacesManager &m,
                                          const Parameters &parameters)
-      : mesh(m) {
+      : fespaces_manager(m) {
     auto or_raise = ctx.getThrowingFailureHandler();
     checkParameters(ctx, parameters,
                     CouplingSchemeBase::getParametersDescription()) |
@@ -55,10 +56,14 @@ namespace mfem_mgis {
     handleCouplingItemParameters(ctx, *this, parameters) | or_raise;
   }  // end of CouplingSchemeBase
 
-  MeshDiscretization CouplingSchemeBase::getMeshDiscretization()
-      const noexcept {
-    return this->mesh;
+  MeshDiscretization CouplingSchemeBase::getMeshDiscretization() const {
+    return this->fespaces_manager.getMeshDiscretization();
   }  // end of getMeshDiscretization
+
+  FiniteElementSpacesManager CouplingSchemeBase::getFiniteElementSpacesManager()
+      const {
+    return this->fespaces_manager;
+  }  // end of getFiniteElementSpacesManager
 
   void CouplingSchemeBase::setName(std::string_view n) noexcept {
     this->name = n;
@@ -109,8 +114,17 @@ namespace mfem_mgis {
     if (i.get() == nullptr) {
       return ctx.registerErrorMessage("invalid coupling item");
     }
-    if (i->getMeshDiscretization() != this->mesh) {
-      return ctx.registerErrorMessage("inconsistent meshes");
+    /* getMeshDiscretization is not noexcept: a python override may raise.
+     * The exception is registered in the context instead of crossing the
+     * noexcept boundary, which would terminate the process */
+    try {
+      if (i->getMeshDiscretization() !=
+          this->fespaces_manager.getMeshDiscretization()) {
+        return ctx.registerErrorMessage("inconsistent meshes");
+      }
+    } catch (...) {
+      std::ignore = registerExceptionInErrorBacktrace(ctx);
+      return false;
     }
     this->items.push_back(i);
     return true;
@@ -132,6 +146,16 @@ namespace mfem_mgis {
     auto wrapper = make_shared<NonLinearModel>(ctx, m);
     return this->addCouplingItem(ctx, wrapper);
   }  // end of addModel
+
+  bool CouplingSchemeBase::checkCompatibility(
+      Context &ctx, const FiniteElementSpacesManager &manager) const noexcept {
+    for (const auto &i : this->items) {
+      if (!i->checkCompatibility(ctx, manager)) {
+        return false;
+      }
+    }
+    return true;
+  }  // end of checkCompatibility
 
   bool CouplingSchemeBase::performInitializationTaksAtTheBeginningOfTheTimeStep(
       Context &ctx, const TimeStep &ts) noexcept {

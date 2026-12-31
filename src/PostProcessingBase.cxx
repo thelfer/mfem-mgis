@@ -25,11 +25,11 @@ namespace mfem_mgis {
         allTimeSteps(get_if<bool>(
             throwing, params, "AllTimeSteps", defaultAllTimeStepsValue)) {}
 
-  PhysicalSystem &PostProcessingBase::getPhysicalSystem() noexcept {
+  PhysicalSystem &PostProcessingBase::getPhysicalSystem() {
     return this->physicalSystem;
   }
 
-  const PhysicalSystem &PostProcessingBase::getPhysicalSystem() const noexcept {
+  const PhysicalSystem &PostProcessingBase::getPhysicalSystem() const {
     return this->physicalSystem;
   }
 

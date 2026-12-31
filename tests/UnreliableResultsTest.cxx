@@ -25,9 +25,10 @@ const char* mesh_file = nullptr;
 
 //! \brief a model whose time steps always return unreliable results
 struct UnreliableModel final : public mfem_mgis::ModelBase {
-  UnreliableModel(mfem_mgis::Context& ctx,
-                  const mfem_mgis::MeshDiscretization& m) noexcept
-      : ModelBase(ctx, m) {}
+  UnreliableModel(
+      mfem_mgis::Context& ctx,
+      const mfem_mgis::FiniteElementSpacesManager& manager) noexcept
+      : ModelBase(ctx, manager) {}
   std::string getName() const noexcept override { return "UnreliableModel"; }
   bool addPostProcessing(mfem_mgis::Context& ctx,
                          std::string_view,
@@ -75,10 +76,13 @@ struct UnreliableResultsTest final : public tfel::tests::TestCase {
     auto ps = construct<PhysicalSystem>(ctx, *mesh);
     TFEL_TESTS_ASSERT(isValid(ps));
     auto c = make_shared<LoopCouplingScheme>(
-        ctx, *mesh, Parameters{{"NumberOfIterations", 1}});
+        ctx, ps->getFiniteElementSpacesManager(),
+        Parameters{{"NumberOfIterations", 1}});
     TFEL_TESTS_ASSERT(isValid(c));
     TFEL_TESTS_ASSERT(
-        c->addModel(ctx, std::make_shared<UnreliableModel>(ctx, *mesh)));
+        c->addModel(ctx,
+                    std::make_shared<UnreliableModel>(
+                        ctx, ps->getFiniteElementSpacesManager())));
     TFEL_TESTS_ASSERT(ps->setCouplingScheme(ctx, c));
     auto s = construct<Simulation>(
         ctx, *ps,

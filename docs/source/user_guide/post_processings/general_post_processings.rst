@@ -25,11 +25,18 @@ evolution problem for visualization in :code:`paraview`:
 
 **Example:**
 
-.. code-block:: cpp
+.. tab-set-code::
 
-  problem.addPostProcessing(ctx, "ParaviewExportResults",
-                            {{"OutputFileName", "SatohTestOutput"}}) |
-      or_die;
+  .. code-block:: cpp
+
+    problem.addPostProcessing(ctx, "ParaviewExportResults",
+                              {{"OutputFileName", "SatohTestOutput"}}) |
+        or_die;
+
+  .. code-block:: python
+
+    problem.addPostProcessing("ParaviewExportResults",
+                              OutputFileName="SatohTestOutput")
 
 **Results**
 
@@ -40,19 +47,31 @@ It is also possible to extract only portions of the mesh by defining either the 
 
 **Example**
 
-.. code-block:: cpp
+.. tab-set-code::
 
-    std::vector<mfem_mgis::Parameter> materials{"Attr1", "Attr2"};
-    std::vector<mfem_mgis::Parameter> bdrs{"left", "right"};
-    /** You can not define Materials and Boundaries in a single post processing
-     */
-    problem.addPostProcessing(
-        ctx, "ParaviewExportResults",
-        {{"OutputFileName", "TestPPSubMeshOutputDir/AllMesh"},
-         {"Materials", materials},
-         {"OutputFieldName", "Displacement"},
-         {"Verbosity", 1}}) |
-        or_die;
+  .. code-block:: cpp
+
+      std::vector<mfem_mgis::Parameter> materials{"Attr1", "Attr2"};
+      std::vector<mfem_mgis::Parameter> bdrs{"left", "right"};
+      /** You can not define Materials and Boundaries in a single post processing
+       */
+      problem.addPostProcessing(
+          ctx, "ParaviewExportResults",
+          {{"OutputFileName", "TestPPSubMeshOutputDir/AllMesh"},
+           {"Materials", materials},
+           {"OutputFieldName", "Displacement"},
+           {"Verbosity", 1}}) |
+          or_die;
+
+  .. code-block:: python
+
+      materials = ["Attr1", "Attr2"]
+      bdrs = ["left", "right"]
+      # You can not define Materials and Boundaries in a single post processing
+      problem.addPostProcessing(
+          "ParaviewExportResults",
+          OutputFileName="TestPPSubMeshOutputDir/AllMesh",
+          Materials=materials, OutputFieldName="Displacement", Verbosity=1)
     problem.addPostProcessing(
         ctx, "ParaviewExportResults",
         {{"OutputFileName", "TestPPSubMeshOutputDir/Attribute1"},
@@ -113,16 +132,26 @@ Export Integration Point Results At Nodes
 
 **Example:**
 
-.. code-block:: cpp
+.. tab-set-code::
 
-  auto results = std::vector<mfem_mgis::Parameter>{
-      "Stress", "ImposedTemperature", "HydrostaticPressure"};
-  problem.addPostProcessing(
-      ctx, "ParaviewExportIntegrationPointResultsAtNodes",
-      {{"OutputFileName", "SatohTestIntegrationPointOutput"},
-       {"Materials", {"plate"}},
-       {"Results", results}}) |
-      or_die;
+  .. code-block:: cpp
+
+    auto results = std::vector<mfem_mgis::Parameter>{
+        "Stress", "ImposedTemperature", "HydrostaticPressure"};
+    problem.addPostProcessing(
+        ctx, "ParaviewExportIntegrationPointResultsAtNodes",
+        {{"OutputFileName", "SatohTestIntegrationPointOutput"},
+         {"Materials", {"plate"}},
+         {"Results", results}}) |
+        or_die;
+
+  .. code-block:: python
+
+    results = ["Stress", "ImposedTemperature", "HydrostaticPressure"]
+    problem.addPostProcessing(
+        "ParaviewExportIntegrationPointResultsAtNodes",
+        OutputFileName="SatohTestIntegrationPointOutput",
+        Materials=["plate"], Results=results)
 
 The optional ``ExecuteInitialPostProcessing`` boolean parameter (``true`` by
 default) states if the results are exported at the initial time of the
@@ -154,11 +183,18 @@ thermodynamic forces are the stresses.
 
 **Example:**
 
-.. code-block:: cpp
+.. tab-set-code::
 
-  problem.addPostProcessing(ctx, "MeanThermodynamicForces",
-                            {{"OutputFileName", "avgStress"}}) |
-      or_die;
+  .. code-block:: cpp
+
+    problem.addPostProcessing(ctx, "MeanThermodynamicForces",
+                              {{"OutputFileName", "avgStress"}}) |
+        or_die;
+
+  .. code-block:: python
+
+    problem.addPostProcessing("MeanThermodynamicForces",
+                              OutputFileName="avgStress")
 
 **Results**
 
@@ -182,11 +218,17 @@ Compute Stored Energy
 
 **Example:**
 
-.. code-block:: cpp
+.. tab-set-code::
 
-  problem.addPostProcessing(ctx, "StoredEnergy",
-                            {{"OutputFileName", "energy.txt"}}) |
-      or_die;
+  .. code-block:: cpp
+
+    problem.addPostProcessing(ctx, "StoredEnergy",
+                              {{"OutputFileName", "energy.txt"}}) |
+        or_die;
+
+  .. code-block:: python
+
+    problem.addPostProcessing("StoredEnergy", OutputFileName="energy.txt")
 
 Compute dissipated Energy
 =========================
@@ -195,11 +237,18 @@ Compute dissipated Energy
 
 **Example:**
 
-.. code-block:: cpp
+.. tab-set-code::
 
-  problem.addPostProcessing(ctx, "DissipatedEnergy",
-                            {{"OutputFileName", "dissipated_energy.txt"}}) |
-      or_die;
+  .. code-block:: cpp
+
+    problem.addPostProcessing(ctx, "DissipatedEnergy",
+                              {{"OutputFileName", "dissipated_energy.txt"}}) |
+        or_die;
+
+  .. code-block:: python
+
+    problem.addPostProcessing("DissipatedEnergy",
+                              OutputFileName="dissipated_energy.txt")
 
 
 Materials with several behaviour integrators
@@ -217,9 +266,16 @@ Without this parameter, each material must have a single behaviour integrator.
 
 **Example:**
 
-.. code-block:: cpp
+.. tab-set-code::
 
-  problem.addPostProcessing(ctx, "StoredEnergy",
-                            {{"OutputFileName", "energy.txt"},
-                             {"BehaviourIntegrator", "All"}}) |
-      or_die;
+  .. code-block:: cpp
+
+    problem.addPostProcessing(ctx, "StoredEnergy",
+                              {{"OutputFileName", "energy.txt"},
+                               {"BehaviourIntegrator", "All"}}) |
+        or_die;
+
+  .. code-block:: python
+
+    problem.addPostProcessing("StoredEnergy", OutputFileName="energy.txt",
+                              BehaviourIntegrator="All")

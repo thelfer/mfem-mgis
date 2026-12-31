@@ -90,17 +90,23 @@ which is triggered manually only.
 The ``Coverage`` job uploads its report as the ``code-coverage-report``
 artifact.
 
+The ``python_bindings`` job builds the python bindings with
+``-Denable-python-bindings=ON`` and runs the python tests, which the other
+jobs do not cover because their dependencies are installed without Python.
+TFEL and MGIS are built with their python bindings: the python bindings of
+MGIS require the python bindings of TFEL (the ``mfront.database`` module).
+The bindings are built against the python of Spack, which is the one the
+python bindings of MGIS are built with, and the pybind11 recorded by MGIS is
+reused, so that both modules are built with the same pybind11 version.
+
 ``spack.yml``
 -------------
 
-The ``build`` job covers two versions of Spack, with and without MPI:
-
-- Spack 1.1.0 with the ``releases/v2025.11`` packages, on Ubuntu 24.04. They
-  do not provide mfem-mgis, which comes from the
-  `mfem-mgis Spack repository <https://github.com/rprat-pro/spack-repo-mfem-mgis>`_.
-  Their m4 does not build with the glibc of Ubuntu 26.04.
-- Spack 1.2.2 with the ``develop`` packages, which provide mfem-mgis, on the
-  latest Ubuntu.
+The ``build`` job covers Spack 1.2.2 with the ``develop`` packages, which
+provide mfem-mgis, with and without MPI, on the latest Ubuntu. The older
+package releases are not tested anymore: the mfem of ``releases/v2025.11``,
+which was the last package release usable with an older Spack version, stops at
+4.8.0, which is below the minimum MFEM version required by mfem-mgis.
 
 The job first creates a Spack environment, where ``spack develop`` points
 mfem-mgis to the checked out sources. It installs the dependencies and, on

@@ -79,6 +79,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - the `MaximumActiveSetIterations` parameter of `ConstrainedNewtonSolver`,
   which sets the maximum number of active-set iterations performed for the
   unilateral constraints
+- python bindings, built with the `enable-python-bindings` option (see the
+  `python_bindings.rst` page of the developer guide), and the demos of the
+  `test-suite` directory which use them
+- the `FiniteElementSpacesManager` class, shared by the problems and the models
+  of a physical system
+- the `DOFSpace` and `DOFFunction` classes, which describe values at the degrees
+  of freedom of a material or of a boundary, and their export by `exportToVTK`
+- the `L2ProjectionModel` class and the `StationaryResultConvergenceCriterion`
+  convergence criterion
+- the `BehaviourIntegratorIdentifier` class, which identifies a behaviour
+  integrator. It is accepted by the `getBehaviourIntegrator` and `getMaterial`
+  methods (see Issue 410)
+- the partial quadrature functions can hold a name, and the `exportToVTK`
+  function exports a set of named functions
+- the `Times` parameter of `DataLoadingEvolution`, which allows giving the
+  times and the values as two lists
+- the `Method` parameter of the `ParaviewExportIntegrationPointResultsAtNodes`
+  post-processing, which drives the mapping of the integration points results
+  onto the nodes of the mesh: `AveragingAtNodes` (the default), which
+  interpolates the results at the nodes of each element, or `L2Projection`,
+  which projects them on the nodes of the mesh through a continuous L2
+  projection solved with the linear solver given by the `LinearSolver` and
+  `LinearSolverParameters` parameters
 - parallel variants of the tests exercising the constraints enforced by
   Lagrange multipliers: `ConstrainedSlidingTestLMP`,
   `ImposedNormalDisplacementEvolutionTestLMP`,
@@ -230,6 +253,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- the `addBehaviourIntegrator` methods return a vector of
+  `BehaviourIntegratorIdentifier` instead of a map (see Issue 410)
+- the constructors of the `LoopCouplingScheme`, `IterativeCouplingScheme`,
+  `CouplingSchemeBase` and `ModelBase` classes take a
+  `FiniteElementSpacesManager`, as returned by the
+  `PhysicalSystem::getFiniteElementSpacesManager` method, instead of a
+  `MeshDiscretization`
+- the `AbstractCouplingItem` class has two new pure virtual methods,
+  `getFiniteElementSpacesManager` and `checkCompatibility`, and its
+  `getMeshDiscretization` method is no longer `noexcept`
+- the constructor of `NonLinearModel` from a mesh and parameters is removed
+- a missing linear solver is reported at the beginning of the solve step, and
+  is not treated as a convergence failure
 - the hierarchy of the nonlinear solvers (see Issues 534 and 535). The
   `NewtonSolver` class, which is the default solver, is now a facade which
   uses `ConstrainedNewtonSolver` if the problem has multi-point constraints
@@ -264,6 +300,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   execution context and return whether the operation succeeded, as for the
   other methods of the library. The errors raised by the loading evolutions
   and by the user-provided functions are reported through the context
+- the `ParaviewExportIntegrationPointResultsAtNodes` post-processing and the
+  `exportToVTK` function share the same field grouping and the same mesh
+  selection: the functions sharing a name define a unique field and the
+  exported fields are defined on a submesh when the materials on which they
+  are defined do not cover the whole mesh. The functions explicitly given to
+  the post-processing can be defined on boundaries
 - when a resolution involving constraints enforced by Lagrange multipliers
   fails, the solver checks whether the multiplier rows are linearly
   dependent, which makes the coupled system singular: the error message names
@@ -293,6 +335,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   without any error being reported
 
 ### Fixed
+
+- the `ParaviewExportIntegrationPointResultsAtNodes` post-processing reports
+  the failures of its write operations through the execution context: it used
+  to write nothing and to end without any error when the output directory was
+  not writable
+- the mesh selection of the `ParaviewExportIntegrationPointResultsAtNodes`
+  post-processing: the exported fields are defined on the submesh covered by
+  the materials on which the exported results are defined. A mesh holding a
+  material without behaviour integrator could previously make the post-processing
+  select the whole mesh and refuse the export
 
 These corrections change the results of existing computations, even without
 any multi-point constraint:

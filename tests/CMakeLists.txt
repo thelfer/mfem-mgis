@@ -139,6 +139,14 @@ add_tfel_test_executable(PerTimeStepPostProcessingTest)
 add_test(NAME PerTimeStepPostProcessingTest
          COMMAND ./PerTimeStepPostProcessingTest
                  "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/cube2d.msh")
+# processes of a parallel computation must take the same decisions in the
+# coupling schemes
+add_tfel_test_executable(CouplingSchemesSynchronizationTest)
+if(MFEM_USE_MPI)
+  add_test(NAME CouplingSchemesSynchronizationTestP
+           COMMAND mpirun -n 2 ./CouplingSchemesSynchronizationTest
+                   "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/cube2d.msh")
+endif(MFEM_USE_MPI)
 add_tfel_test_executable(UnreliableResultsTest)
 add_test(NAME UnreliableResultsTest COMMAND ./UnreliableResultsTest
          "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/cube2d.msh")
@@ -175,6 +183,9 @@ if(MFEM_MGIS_HAVE_TFEL)
     MicromorphicDamageII
     StationaryNonLinearHeatTransfer
     UO2Shrinkage_RAPHAEL2008)
+  # the behaviour library is consumed by the C++ tests and by the python
+  # tests: it must be built with the test executables
+  add_dependencies(build-tests BehaviourTest)
 
   # TwoLayerCube executable
   add_test_executable(TwoLayerCube)
@@ -448,12 +459,16 @@ if(MFEM_MGIS_HAVE_TFEL)
   # Helper function for AddBehaviourIntegratorTest cases
   function(add_add_behaviour_integrator_test)
     set(test "AddBehaviourIntegratorTest")
-    set(params "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/cube.mesh")
+    set(params "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/cube.mesh"
+             "--library" "$<TARGET_FILE:BehaviourTest>"
+             "--behaviour" "IsotropicLinearElasticity")
     add_test(NAME ${test}
              COMMAND ./AddBehaviourIntegratorTest ${params} "--parallel" 0)
+    set_property(TEST ${test} PROPERTY DEPENDS BehaviourTest)
     if(MFEM_USE_MPI)
       add_test(NAME Parallel${test}
                COMMAND mpirun -n 2 ./AddBehaviourIntegratorTest ${params} "--parallel" 1)
+      set_property(TEST Parallel${test} PROPERTY DEPENDS BehaviourTest)
     endif(MFEM_USE_MPI)
   endfunction()
 
@@ -478,6 +493,48 @@ if(MFEM_MGIS_HAVE_TFEL)
   endfunction()
 
   add_material_quantity_provider_search_test()
+
+  # ParaviewExportSubMeshTest executable
+  add_tfel_test_executable(ParaviewExportSubMeshTest)
+
+  # Helper function for ParaviewExportSubMeshTest cases
+  function(add_paraview_export_submesh_test)
+    set(test "ParaviewExportSubMeshTest")
+    set(params "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/cube_2mat_per.mesh"
+               "--library" "$<TARGET_FILE:BehaviourTest>")
+    add_test(NAME ${test}
+             COMMAND ./ParaviewExportSubMeshTest ${params} "--parallel" 0)
+    set_property(TEST ${test} PROPERTY DEPENDS BehaviourTest)
+    if(MFEM_USE_MPI)
+      add_test(NAME Parallel${test}
+               COMMAND mpirun -n 2 ./ParaviewExportSubMeshTest ${params}
+                       "--parallel" 1)
+      set_property(TEST Parallel${test} PROPERTY DEPENDS BehaviourTest)
+    endif(MFEM_USE_MPI)
+  endfunction()
+
+  add_paraview_export_submesh_test()
+
+  # ParaviewExportL2ProjectionTest executable
+  add_tfel_test_executable(ParaviewExportL2ProjectionTest)
+
+  # Helper function for ParaviewExportL2ProjectionTest cases
+  function(add_paraview_export_l2_projection_test)
+    set(test "ParaviewExportL2ProjectionTest")
+    set(params "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/cube.mesh"
+               "--library" "$<TARGET_FILE:BehaviourTest>")
+    add_test(NAME ${test}
+             COMMAND ./ParaviewExportL2ProjectionTest ${params} "--parallel" 0)
+    set_property(TEST ${test} PROPERTY DEPENDS BehaviourTest)
+    if(MFEM_USE_MPI)
+      add_test(NAME Parallel${test}
+               COMMAND mpirun -n 2 ./ParaviewExportL2ProjectionTest ${params}
+                       "--parallel" 1)
+      set_property(TEST Parallel${test} PROPERTY DEPENDS BehaviourTest)
+    endif(MFEM_USE_MPI)
+  endfunction()
+
+  add_paraview_export_l2_projection_test()
 
   # BehaviourIntegratorBaseTest executable
   add_tfel_test_executable(BehaviourIntegratorBaseTest)
@@ -540,6 +597,28 @@ if(MFEM_MGIS_HAVE_TFEL)
   endfunction()
 
   add_behaviour_integrators_selection_test()
+
+  # MissingLinearSolverTest executable
+  add_test_executable(MissingLinearSolverTest)
+
+  # Helper function for MissingLinearSolverTest
+  function(add_missing_linear_solver_test)
+    set(test "MissingLinearSolverTest")
+    set(params "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/cube.mesh"
+               "--library" "$<TARGET_FILE:BehaviourTest>"
+               "--behaviour" "OrthotropicElasticity")
+    add_test(NAME ${test} COMMAND ./MissingLinearSolverTest ${params}
+                       "--parallel" "0")
+    set_property(TEST ${test} PROPERTY DEPENDS BehaviourTest)
+    if(MFEM_USE_MPI)
+      add_test(NAME ${test}P
+               COMMAND mpirun -n 2 ./MissingLinearSolverTest ${params}
+                       "--parallel" "1")
+      set_property(TEST ${test}P PROPERTY DEPENDS BehaviourTest)
+    endif(MFEM_USE_MPI)
+  endfunction()
+
+  add_missing_linear_solver_test()
 
   # ElementaryResidualConvergenceCriterionTest executable
   add_tfel_test_executable(ElementaryResidualConvergenceCriterionTest)
@@ -681,7 +760,10 @@ if(MFEM_MGIS_HAVE_TFEL)
   # PartialQuadratureFunctionTest executable
   add_tfel_test_executable(PartialQuadratureFunctionTest)
 
-  # Helper function for PartialQuadratureFunctionTest cases
+  # Helper function for PartialQuadratureFunctionTest cases. This test checks
+  # the structure of the partial quadrature functions, not their values: the
+  # numerical comparison against a reference file is made by
+  # UniaxialTensileTest
   function(add_partial_quadrature_function_test behaviour
            internal_state_variable)
     set(test "PartialQuadratureFunctionTest-${behaviour}")
@@ -692,8 +774,6 @@ if(MFEM_MGIS_HAVE_TFEL)
         "$<TARGET_FILE:BehaviourTest>"
         "--behaviour"
         "${behaviour}"
-        "--reference-file"
-        "${CMAKE_CURRENT_SOURCE_DIR}/references/${behaviour}.ref"
         "--internal-state-variable"
         "${internal_state_variable}")
     add_test(NAME ${test} COMMAND ./PartialQuadratureFunctionTest ${params}
@@ -854,6 +934,20 @@ if(MFEM_MGIS_HAVE_TFEL)
 
   add_assign_values_test(AssignValuesTest beam-tet.mesh)
   add_assign_values_test(AssignValuesTest2D quad-2-materials.mesh)
+
+  # GetCoordinatesTest executable
+  add_tfel_test_executable(GetCoordinatesTest)
+
+  # Helper function for GetCoordinatesTest cases
+  function(add_get_coordinates_test test mesh order)
+    set(params "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/${mesh}" "--order"
+               "${order}")
+    add_test(NAME ${test} COMMAND ./GetCoordinatesTest ${params} "--parallel"
+                                  "0")
+  endfunction()
+
+  add_get_coordinates_test(GetCoordinatesTest cube2d.msh 1)
+  add_get_coordinates_test(GetCoordinatesTest2 cube2d.msh 2)
 
   # ImplicitGradientRegularizationTest executable
   add_test_executable(ImplicitGradientRegularizationTest)

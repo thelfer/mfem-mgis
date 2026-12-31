@@ -7,6 +7,7 @@ Mesh
 .. toctree::
    :maxdepth: 1
 
+   mesh_discretization.rst
    mesh-reader.rst
    curves.rst
 

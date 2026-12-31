@@ -27,7 +27,7 @@ author = 'Thomas Helfer, Guillaume Latu, Raphaël Prat, Maxence Wangermez'
 # extensions coming with Sphinx (named 'sphinx.ext.*') or your custom
 # ones.
 
-extensions = ['sphinx_rtd_theme', 'sphinxcontrib.bibtex', 'sphinx_reredirects', 'myst_parser']
+extensions = ['sphinx_rtd_theme', 'sphinxcontrib.bibtex', 'sphinx_reredirects', 'myst_parser', 'sphinx_design']
 
 bibtex_bibfiles= ["bibliography.bib"]
 

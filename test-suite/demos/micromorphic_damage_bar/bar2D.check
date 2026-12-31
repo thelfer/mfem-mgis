@@ -1,0 +1,9 @@
+@Command "@mfront@ --obuild --interface=generic MicromorphicDamage.mfront";
+@Command "@python@ bar2D.py";
+
+// the profile of the micromorphic damage along the bottom of the bar is
+// compared to the reference solution: the first column is the x coordinate
+// and the second column is the micromorphic damage
+@TestType Absolute;
+@Precision 1.e-8;
+@Test "reference/micromorphic-damage.res" "micromorphic-damage.res" 1 2;
