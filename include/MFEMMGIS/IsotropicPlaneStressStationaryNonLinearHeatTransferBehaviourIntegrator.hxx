@@ -45,6 +45,13 @@ namespace mfem_mgis {
         gradientsComputationRequiresShapeFunctionsDerivatives = true;
     //! \brief if the external state variables are updated from the unknowns
     static constexpr bool updateExternalStateVariablesFromUnknownsValues = true;
+    //! \brief if the radius of the integration points is required
+    static constexpr bool requiresRadius = false;
+    /*!
+     * \brief if the inner forces computation requires the shape functions
+     */
+    static constexpr bool
+        innerForcesComputationRequiresShapeFunctions = false;
   };  // end of struct BehaviourIntegratorTraits<>
 
   /*!

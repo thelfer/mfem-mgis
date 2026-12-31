@@ -26,12 +26,18 @@
 #include "MFEMMGIS/OrthotropicPlaneStrainStandardSmallStrainMechanicsBehaviourIntegrator.hxx"
 #include "MFEMMGIS/OrthotropicPlaneStressStandardFiniteStrainMechanicsBehaviourIntegrator.hxx"
 #include "MFEMMGIS/OrthotropicPlaneStressStandardSmallStrainMechanicsBehaviourIntegrator.hxx"
+#include "MFEMMGIS/IsotropicAxisymmetricalStandardFiniteStrainMechanicsBehaviourIntegrator.hxx"
+#include "MFEMMGIS/IsotropicAxisymmetricalStandardSmallStrainMechanicsBehaviourIntegrator.hxx"
+#include "MFEMMGIS/OrthotropicAxisymmetricalStandardFiniteStrainMechanicsBehaviourIntegrator.hxx"
+#include "MFEMMGIS/OrthotropicAxisymmetricalStandardSmallStrainMechanicsBehaviourIntegrator.hxx"
 #include "MFEMMGIS/IsotropicPlaneStressStationaryNonLinearHeatTransferBehaviourIntegrator.hxx"
 #include "MFEMMGIS/OrthotropicPlaneStressStationaryNonLinearHeatTransferBehaviourIntegrator.hxx"
 #include "MFEMMGIS/IsotropicPlaneStrainStationaryNonLinearHeatTransferBehaviourIntegrator.hxx"
 #include "MFEMMGIS/OrthotropicPlaneStrainStationaryNonLinearHeatTransferBehaviourIntegrator.hxx"
 #include "MFEMMGIS/IsotropicTridimensionalStationaryNonLinearHeatTransferBehaviourIntegrator.hxx"
 #include "MFEMMGIS/OrthotropicTridimensionalStationaryNonLinearHeatTransferBehaviourIntegrator.hxx"
+#include "MFEMMGIS/IsotropicAxisymmetricalStationaryNonLinearHeatTransferBehaviourIntegrator.hxx"
+#include "MFEMMGIS/OrthotropicAxisymmetricalStationaryNonLinearHeatTransferBehaviourIntegrator.hxx"
 #include "MFEMMGIS/BidimensionalMicromorphicDamageBehaviourIntegrator.hxx"
 #include "MFEMMGIS/OrthotropicBidimensionalMicromorphicDamageBehaviourIntegrator.hxx"
 #include "MFEMMGIS/TridimensionalMicromorphicDamageBehaviourIntegrator.hxx"
@@ -392,7 +398,7 @@ namespace mfem_mgis {
         [](Context& ctx, const FiniteElementDiscretization& fed,
            const size_type m, std::unique_ptr<const Behaviour> b,
            const Parameters& params) noexcept
-        -> std::unique_ptr<AbstractBehaviourIntegrator> {
+            -> std::unique_ptr<AbstractBehaviourIntegrator> {
           return generateBehaviourIntegratorWithReferenceAmplitudes(
               ctx, fed, m, std::move(b), params,
               [](const FiniteElementDiscretization& nfed, const size_type nm,
@@ -548,7 +554,7 @@ namespace mfem_mgis {
         [](Context& ctx, const FiniteElementDiscretization& fed,
            const size_type m, std::unique_ptr<const Behaviour> b,
            const Parameters& params) noexcept
-        -> std::unique_ptr<AbstractBehaviourIntegrator> {
+            -> std::unique_ptr<AbstractBehaviourIntegrator> {
           return generateBehaviourIntegratorWithReferenceAmplitudes(
               ctx, fed, m, std::move(b), params,
               [](const FiniteElementDiscretization& nfed, const size_type nm,
@@ -700,7 +706,169 @@ namespace mfem_mgis {
         [](Context& ctx, const FiniteElementDiscretization& fed,
            const size_type m, std::unique_ptr<const Behaviour> b,
            const Parameters& params) noexcept
-        -> std::unique_ptr<AbstractBehaviourIntegrator> {
+            -> std::unique_ptr<AbstractBehaviourIntegrator> {
+          return generateBehaviourIntegratorWithReferenceAmplitudes(
+              ctx, fed, m, std::move(b), params,
+              [](const FiniteElementDiscretization& nfed, const size_type nm,
+                 std::unique_ptr<const Behaviour> nb)
+                  -> std::unique_ptr<AbstractBehaviourIntegrator> {
+                if (nb->symmetry == Behaviour::ISOTROPIC) {
+                  return std::make_unique<
+                      BidimensionalMicromorphicDamageBehaviourIntegrator>(
+                      nfed, nm, std::move(nb));
+                }
+                return std::make_unique<
+                    OrthotropicBidimensionalMicromorphicDamageBehaviourIntegrator>(
+                    nfed, nm, std::move(nb));
+              });
+        });
+  }  // end of buildFactory
+
+  [[nodiscard]] static std::unique_ptr<AbstractBehaviourIntegrator>
+  generateAxisymmetricalMechanicalBehaviourIntegratorsImpl(
+      Context& ctx,
+      const FiniteElementDiscretization& fed,
+      const size_type m,
+      std::unique_ptr<const Behaviour> b,
+      const Parameters& params) noexcept {
+    if (!checkParameters(
+            ctx, params,
+            std::map<std::string, std::string>{
+                {"Regularization", "Regularization method (optional)"},
+                {"ReferenceThermodynamicForceAmplitude",
+                 "reference thermodynamic force amplitude (optional)"}})) {
+      return {};
+    }
+    if (contains(params, "Regularization")) {
+      const auto oreg_params = get<Parameters>(ctx, params, "Regularization");
+      if (isInvalid(oreg_params)) {
+        return {};
+      }
+      const auto ofa = extractFactoryArgument(ctx, *oreg_params);
+      if (isInvalid(ofa)) {
+        return {};
+      }
+      if ((ofa->first != "Faltus2026") && (ofa->first != "FBar")) {
+        return ctx.registerErrorMessage(
+            "invalid regularisation '" + ofa->first +
+            "'. The only valid regularisations are 'FBar' and 'Faltus2026'");
+      }
+      if (ofa->first == "Faltus2026") {
+        return generateAxisymmetricalFaltus2026RegularizedMechanicalBehaviourIntegrators(
+            ctx, fed, m, std::move(b), ofa->second);
+      }
+#ifdef MGIS_HAVE_TFEL
+      return generateAxisymmetricalFBarBehaviourIntegrators(
+          ctx, fed, m, std::move(b), ofa->second);
+#else
+      return ctx.registerErrorMessage(
+          "the 'FBar' regularisation is not available as TFEL support is not "
+          "enabled in MGIS");
+#endif
+    }
+    if (b->btype == Behaviour::STANDARDSTRAINBASEDBEHAVIOUR) {
+      if (b->symmetry == Behaviour::ISOTROPIC) {
+        return make_unique<
+            IsotropicAxisymmetricalStandardSmallStrainMechanicsBehaviourIntegrator>(
+            ctx, fed, m, std::move(b));
+      }
+      return make_unique<
+          OrthotropicAxisymmetricalStandardSmallStrainMechanicsBehaviourIntegrator>(
+          ctx, fed, m, std::move(b));
+    } else if (b->btype != Behaviour::STANDARDFINITESTRAINBEHAVIOUR) {
+      return ctx.registerErrorMessage("invalid behaviour type");
+    }
+    auto bi = [&]() -> std::unique_ptr<AbstractBehaviourIntegrator> {
+      if (b->symmetry == Behaviour::ISOTROPIC) {
+        return make_unique<
+            IsotropicAxisymmetricalStandardFiniteStrainMechanicsBehaviourIntegrator>(
+            ctx, fed, m, std::move(b));
+      }
+      return make_unique<
+          OrthotropicAxisymmetricalStandardFiniteStrainMechanicsBehaviourIntegrator>(
+          ctx, fed, m, std::move(b));
+    }();
+    if (isInvalid(bi)) {
+      return {};
+    }
+    const auto F = std::array<real, 5u>{1, 1, 1, 0, 0};
+    // getMaterial can't fail here
+    bi->getMaterial(ctx)->setMacroscopicGradients(F);
+    return bi;
+  }  // end of generateAxisymmetricalMechanicalBehaviourIntegratorsImpl
+
+  /*!
+   * \brief declare behaviour integrators valid for the axisymmetrical
+   * hypothesis
+   * \param[in, out] ctx: execution context
+   * \param[in] fed: finite element discretization
+   * \param[in] m: material attribute
+   * \param[in] b: behaviour
+   * \param[in] params: parameters
+   * \return the generated behaviour integrator, a null pointer on failure
+   */
+  [[nodiscard]] static std::unique_ptr<AbstractBehaviourIntegrator>
+  generateAxisymmetricalMechanicalBehaviourIntegrators(
+      Context& ctx,
+      const FiniteElementDiscretization& fed,
+      const size_type m,
+      std::unique_ptr<const Behaviour> b,
+      const Parameters& params) noexcept {
+    std::optional<std::map<std::string, real>> amplitudes;
+    if (contains(params, ReferenceThermodynamicForceAmplitude)) {
+      amplitudes =
+          extractReferenceThermodynamicForceAmplitudes(ctx, params, *b);
+      if (isInvalid(amplitudes)) {
+        return {};  // the error message has been registered
+      }
+    }
+    auto bi = generateAxisymmetricalMechanicalBehaviourIntegratorsImpl(
+        ctx, fed, m, std::move(b), params);
+    if (isInvalid(bi)) {
+      return {};
+    }
+    if (!setReferenceThermodynamicForceAmplitudes(ctx, amplitudes, bi)) {
+      return {};
+    }
+    return bi;
+  }  // end of generateAxisymmetricalMechanicalBehaviourIntegrators
+
+  /*!
+   * \brief explicit specialisation for the axisymmetrical case
+   * \param[in, out] f: factory
+   */
+  template <>
+  void buildFactory<Hypothesis::AXISYMMETRICAL>(BehaviourIntegratorFactory& f) {
+    auto reg_ctx = Context{};
+    auto or_die = reg_ctx.getFatalFailureHandler();
+    fillWithDefaultBehaviourIntegrators<Hypothesis::AXISYMMETRICAL>(f);
+    f.addGenerator(reg_ctx, "Mechanics",
+                   generateAxisymmetricalMechanicalBehaviourIntegrators) |
+        or_die;
+    f.addGenerator(
+        may_abort, "StationaryNonLinearHeatTransfer",
+        [](const FiniteElementDiscretization& fed, const size_type m,
+           std::unique_ptr<const Behaviour> b)
+            -> std::unique_ptr<AbstractBehaviourIntegrator> {
+          if (b->btype != Behaviour::GENERALBEHAVIOUR) {
+            raise("invalid behaviour type");
+          }
+          if (b->symmetry == Behaviour::ISOTROPIC) {
+            return std::make_unique<
+                IsotropicAxisymmetricalStationaryNonLinearHeatTransferBehaviourIntegrator>(
+                fed, m, std::move(b));
+          }
+          return std::make_unique<
+              OrthotropicAxisymmetricalStationaryNonLinearHeatTransferBehaviourIntegrator>(
+              fed, m, std::move(b));
+        });
+    f.addGenerator(
+        may_abort,
+        "MicromorphicDamage",  //
+        [](Context& ctx, const FiniteElementDiscretization& fed,
+           const size_type m, std::unique_ptr<const Behaviour> b,
+           const Parameters& params) noexcept
+            -> std::unique_ptr<AbstractBehaviourIntegrator> {
           return generateBehaviourIntegratorWithReferenceAmplitudes(
               ctx, fed, m, std::move(b), params,
               [](const FiniteElementDiscretization& nfed, const size_type nm,
@@ -734,7 +902,8 @@ namespace mfem_mgis {
         std::map<Hypothesis, std::unique_ptr<BehaviourIntegratorFactory>>{};
     //     addFactory<Hypothesis::AXISYMMETRICALGENERALISEDPLANESTRAIN>(factories);
     //     addFactory<Hypothesis::AXISYMMETRICALGENERALISEDPLANESTRESS>(factories);
-    //     addFactory<Hypothesis::AXISYMMETRICAL>(factories);
+    BehaviourIntegratorFactory::addFactory<Hypothesis::AXISYMMETRICAL>(
+        factories);
     BehaviourIntegratorFactory::addFactory<Hypothesis::PLANESTRESS>(factories);
     BehaviourIntegratorFactory::addFactory<Hypothesis::PLANESTRAIN>(factories);
     //     addFactory<Hypothesis::GENERALISEDPLANESTRAIN>(factories);

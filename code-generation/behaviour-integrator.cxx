@@ -86,6 +86,20 @@ static bool isFiniteStrainIntegrator(const BehaviourIntegratorDescription &d) {
 }  // end of isFiniteStrainIntegrator
 
 /*!
+ * \return true if the integrator is an axisymmetrical mechanics integrator:
+ * the strain and the deformation gradient contain the circumferential
+ * component \f$ u_r / r \f$, which requires the values of the shape functions
+ * and the radius of the integration points
+ * \param[in] d: description of the behaviour integrator
+ */
+static bool isAxisymmetricalMechanicsIntegrator(
+    const BehaviourIntegratorDescription &d) {
+  return isAxisymmetricalHypothesis(d.hypothesis) &&
+         ((d.generator_name == "StandardSmallStrainMechanics") ||
+          (d.generator_name == "StandardFiniteStrainMechanics"));
+}  // end of isAxisymmetricalMechanicsIntegrator
+
+/*!
  * \return the modelling hypothesis as in the text of the documentation
  * \param[in] h: modelling hypothesis
  */
@@ -96,6 +110,8 @@ static std::string getHypothesisDescription(const std::string &h) {
     return "plane stress";
   } else if (h == "Tridimensional") {
     return "tridimensional";
+  } else if (h == "Axisymmetrical") {
+    return "axisymmetrical";
   }
   raise("getHypothesisDescription: unsupported hypothesis '" + h + "'");
 }  // end of getHypothesisDescription
@@ -111,6 +127,8 @@ static std::string getHypothesisEnumeration(const std::string &h) {
     return "PLANESTRESS";
   } else if (h == "Tridimensional") {
     return "TRIDIMENSIONAL";
+  } else if (h == "Axisymmetrical") {
+    return "AXISYMMETRICAL";
   }
   raise("getHypothesisEnumeration: unsupported hypothesis '" + h + "'");
 }  // end of getHypothesisEnumeration
@@ -259,11 +277,21 @@ GiNaC::matrix makeVectorOfUnknowns(std::ostream &os,
 
 void generateUpdateGradient(std::ostream &os,
                             const BehaviourIntegratorDescription &d) {
-  os << "inline void\n"
-     << d.name << "::updateGradients(std::span<real> &g,\n"
-     << "const mfem::Vector &u,\n"
-     << "const mfem::DenseMatrix &dN,\n"
-     << "const size_type ni) noexcept {\n";
+  if (isAxisymmetricalMechanicsIntegrator(d)) {
+    os << "inline void\n"
+       << d.name << "::updateGradients(std::span<real> &g,\n"
+       << "const mfem::Vector &u,\n"
+       << "const mfem::Vector &N,\n"
+       << "const mfem::DenseMatrix &dN,\n"
+       << "const size_type ni,\n"
+       << "const real r) noexcept {\n";
+  } else {
+    os << "inline void\n"
+       << d.name << "::updateGradients(std::span<real> &g,\n"
+       << "const mfem::Vector &u,\n"
+       << "const mfem::DenseMatrix &dN,\n"
+       << "const size_type ni) noexcept {\n";
+  }
   const auto [b, Bi] = d.generator(os, "i", true);
   if (Bi.cols() != 1) {
     os << "const auto nnodes = dN.NumRows();\n";
@@ -278,12 +306,23 @@ void generateUpdateGradient(std::ostream &os,
 
 void generateUpdateInnerForces(std::ostream &os,
                                const BehaviourIntegratorDescription &d) {
-  os << "inline void\n"
-     << d.name << "::updateInnerForces(mfem::Vector &Fe,\n"
-     << "const std::span<const real> &s,\n"
-     << "const mfem::DenseMatrix &dN,\n"
-     << "const real w,\n"
-     << "const size_type ni) const noexcept {\n";
+  if (isAxisymmetricalMechanicsIntegrator(d)) {
+    os << "inline void\n"
+       << d.name << "::updateInnerForces(mfem::Vector &Fe,\n"
+       << "const std::span<const real> &s,\n"
+       << "const mfem::Vector &N,\n"
+       << "const mfem::DenseMatrix &dN,\n"
+       << "const real w,\n"
+       << "const size_type ni,\n"
+       << "const real r) const noexcept {\n";
+  } else {
+    os << "inline void\n"
+       << d.name << "::updateInnerForces(mfem::Vector &Fe,\n"
+       << "const std::span<const real> &s,\n"
+       << "const mfem::DenseMatrix &dN,\n"
+       << "const real w,\n"
+       << "const size_type ni) const noexcept {\n";
+  }
   const auto [bi, Bi] = d.generator(os, "i", true);
   const auto S = makeVectorOfSymbols("s", Bi.rows());
   const auto Fe = transpose(Bi).mul(S);
@@ -301,7 +340,16 @@ void generateUpdateInnerForces(std::ostream &os,
 
 void generateUpdateStiffnessMatrix(std::ostream &os,
                                    const BehaviourIntegratorDescription &d) {
-  if (d.requires_unknown_value_as_external_state_variable) {
+  if (isAxisymmetricalMechanicsIntegrator(d)) {
+    os << "inline void\n"
+       << d.name << "::updateStiffnessMatrix(mfem::DenseMatrix &Ke,\n"
+       << "const std::span<const real> &Kip,\n"
+       << "const mfem::Vector &N,\n"
+       << "const mfem::DenseMatrix &dN,\n"
+       << "const real w,\n"
+       << "const size_type ni,\n"
+       << "const real r) const noexcept {\n";
+  } else if (d.requires_unknown_value_as_external_state_variable) {
     os << "inline void\n"
        << d.name << "::updateStiffnessMatrix(mfem::DenseMatrix &Ke,\n"
        << "const std::span<const real> &Kip,\n"
@@ -455,6 +503,82 @@ std::pair<bool, GiNaC::matrix> makeHeatTransferBMatrix(std::ostream &os,
   return std::make_pair(false, B);
 }
 
+/*!
+ * \brief B matrix of an axisymmetrical small strain behaviour integrator
+ *
+ * The mesh lies in the meridian plane (r, z) and the unknowns are the radial
+ * and axial displacements. The strain tensor seen by the behaviour is a
+ * four-component symmetric tensor whose components are, in order:
+ * \f$ \varepsilon_{rr} \f$, \f$ \varepsilon_{zz} \f$,
+ * \f$ \varepsilon_{\theta\theta} = u_r / r \f$ and
+ * \f$ \sqrt{2}\varepsilon_{rz} \f$. The circumferential strain requires the
+ * values of the shape functions and the radius of the integration points.
+ * \param[out] os: output stream
+ * \param[in] nid: node id
+ * \param[in] b: if true, the definitions of the components of the B matrix
+ * are written to the output stream
+ * \return a pair made of a boolean stating if the B matrix is constant and
+ * the B matrix
+ */
+std::pair<bool, GiNaC::matrix> makeAxisymmetricalSmallStrainMechanicsBMatrix(
+    std::ostream &os, const std::string &nid, const bool b) {
+  auto B = GiNaC::matrix(4, 2);
+  const auto Bn = "B" + nid;
+  const auto dN = [&nid](const size_type i) {
+    return "dN(n" + nid + ", " + std::to_string(i) + ")";
+  };
+  const auto N = "N(n" + nid + ")";
+  const auto generate = [&os, &B, &Bn, &b](const size_type i, const size_type j,
+                                           const std::string &v) {
+    B(i, j) = GiNaC::symbol(getMatrixComponentId(Bn, i, j));
+    if (b) {
+      os << "const auto " << B(i, j) << " = " << v << ";\n";
+    }
+  };
+  generate(0, 0, dN(0));               // eps_rr = du_r/dr
+  generate(1, 1, dN(1));               // eps_zz = du_z/dz
+  generate(2, 0, N + " / r");          // eps_thta = u_r / r
+  generate(3, 0, dN(1) + " * icste");  // sqrt(2) eps_rz = du_r/dz / sqrt(2)
+  generate(3, 1, dN(0) + " * icste");  // sqrt(2) eps_rz = du_z/dr / sqrt(2)
+  return std::make_pair(false, B);
+}
+
+/*!
+ * \brief B matrix of an axisymmetrical finite strain behaviour integrator
+ *
+ * The mesh lies in the meridian plane (r, z) and the unknowns are the radial
+ * and axial displacements. The deformation gradient seen by the behaviour is
+ * a five-component tensor whose components are, in order: \f$ F_{rr} \f$,
+ * \f$ F_{zz} \f$, \f$ F_{\theta\theta} = 1 + u_r / r \f$, \f$ F_{rz} \f$ and
+ * \f$ F_{zr} \f$. The identity part of \f$ F_{\theta\theta} \f$ comes from the
+ * macroscopic gradients. The circumferential component requires the values of
+ * the shape functions and the radius of the integration points.
+ * \param[out] os: output stream
+ * \param[in] idx: node id
+ * \param[in] b: if true, the definitions of the components of the B matrix
+ * are written to the output stream
+ * \return a pair made of a boolean stating if the B matrix is constant and
+ * the B matrix
+ */
+std::pair<bool, GiNaC::matrix> makeAxisymmetricalFiniteStrainMechanicsBMatrix(
+    std::ostream &os, const std::string &idx, const bool b) {
+  const auto d = size_type{2};
+  const auto dN = makeShapeFunctionDerivatives(os, idx, d, b);
+  const auto N = "N" + idx;
+  const auto Nthta = N + "_thta";
+  if (b) {
+    os << "const auto " << N << " = N(n" << idx << ");\n"
+       << "const auto " << Nthta << " = " << N << " / r;\n";
+  }
+  auto B = GiNaC::matrix(5, d);
+  B(0, 0) = dN[0];
+  B(1, 1) = dN[1];
+  B(2, 0) = GiNaC::symbol(Nthta);  // F_thta = u_r / r
+  B(3, 0) = dN[1];                 // F_rz = du_r/dz
+  B(4, 1) = dN[0];                 // F_zr = du_z/dr
+  return std::make_pair(false, B);
+}
+
 void generateHeaderFile(std::ostream &os,
                         const BehaviourIntegratorDescription &d) {
   const auto fs = isFiniteStrainIntegrator(d);
@@ -493,7 +617,8 @@ void generateHeaderFile(std::ostream &os,
      << "//! \\brief if the computation of the gradients requires the shape "
      << "functions\n"
      << "static constexpr bool gradientsComputationRequiresShapeFunctions"
-     << " = false;\n"
+     << " = " << (isAxisymmetricalMechanicsIntegrator(d) ? "true" : "false")
+     << ";\n"
      << "/*!\n"
      << " * \\brief if the computation of the gradients requires the "
      << "derivatives of\n"
@@ -510,6 +635,17 @@ void generateHeaderFile(std::ostream &os,
     os << "static constexpr bool "
           "updateExternalStateVariablesFromUnknownsValues = false;\n";
   }
+  const auto axisymmetrical_mechanics = isAxisymmetricalMechanicsIntegrator(d);
+  os << "//! \\brief if the radius of the integration points is required\n"
+     << "static constexpr bool requiresRadius = "
+     << (axisymmetrical_mechanics ? "true" : "false") << ";\n"
+     << "/*!\n"
+     << " * \\brief if the inner forces computation requires the shape "
+     << "functions\n"
+     << " */\n"
+     << "static constexpr bool "
+     << "innerForcesComputationRequiresShapeFunctions = "
+     << (axisymmetrical_mechanics ? "true" : "false") << ";\n";
   os << "}; // end of struct BehaviourIntegratorTraits<>\n"
      << '\n'
      << "/*!\n"
@@ -701,34 +837,61 @@ void generateHeaderFile(std::ostream &os,
     const auto heat = d.generator_name == "StationaryNonLinearHeatTransfer";
     const auto g = std::string(heat ? "temperature gradient" : "strain");
     const auto s = std::string(heat ? "heat flux" : "stress");
+    const auto axisym = isAxisymmetricalMechanicsIntegrator(d);
     os << "/*!\n"
        << " * \\brief update the " << g << " with the contribution of the\n"
        << " * given node\n"
        << " * \\param[in, out] g: " << g << "\n"
        << " * \\param[in] u: nodal "
-       << (heat ? "temperatures" : "displacements") << "\n"
-       << " * \\param[in] dN: derivatives of the shape functions\n"
-       << " * \\param[in] ni: node index\n"
-       << " */\n"
+       << (heat ? "temperatures" : "displacements") << "\n";
+    if (axisym) {
+      os << " * \\param[in] N: values of the shape functions\n";
+    }
+    os << " * \\param[in] dN: derivatives of the shape functions\n"
+       << " * \\param[in] ni: node index\n";
+    if (axisym) {
+      os << " * \\param[in] r: radius of the integration point\n";
+    }
+    os << " */\n"
        << "void updateGradients(std::span<real> &g,\n"
-       << "                     const mfem::Vector &u,\n"
-       << "                     const mfem::DenseMatrix &dN,\n"
-       << "                     const size_type ni) noexcept;\n"
+       << "                     const mfem::Vector &u,\n";
+    if (axisym) {
+      os << "                     const mfem::Vector &N,\n";
+    }
+    os << "                     const mfem::DenseMatrix &dN,\n"
+       << "                     const size_type ni";
+    if (axisym) {
+      os << ",\n                     const real r";
+    }
+    os << ") noexcept;\n"
        << "/*!\n"
        << " * \\brief update the inner forces of the given node with\n"
        << " * the contribution of the " << s << " of an integration point.\n"
        << " *\n"
        << " * \\param[in, out] Fe: inner forces\n"
-       << " * \\param[in] s: " << s << "\n"
-       << " * \\param[in] dN: derivatives of the shape functions\n"
+       << " * \\param[in] s: " << s << "\n";
+    if (axisym) {
+      os << " * \\param[in] N: values of the shape functions\n";
+    }
+    os << " * \\param[in] dN: derivatives of the shape functions\n"
        << " * \\param[in] w: weight of the integration point\n"
-       << " * \\param[in] ni: node index\n"
-       << " */\n"
+       << " * \\param[in] ni: node index\n";
+    if (axisym) {
+      os << " * \\param[in] r: radius of the integration point\n";
+    }
+    os << " */\n"
        << "void updateInnerForces(mfem::Vector &Fe,\n"
-       << "                       const std::span<const real> &s,\n"
-       << "                       const mfem::DenseMatrix &dN,\n"
+       << "                       const std::span<const real> &s,\n";
+    if (axisym) {
+      os << "                       const mfem::Vector &N,\n";
+    }
+    os << "                       const mfem::DenseMatrix &dN,\n"
        << "                       const real w,\n"
-       << "                       const size_type ni) const noexcept;\n"
+       << "                       const size_type ni";
+    if (axisym) {
+      os << ",\n                       const real r";
+    }
+    os << ") const noexcept;\n"
        << "/*!\n"
        << " * \\brief update the stiffness matrix of the given node\n"
        << " * with the contribution of the consistent tangent operator of an\n"
@@ -737,21 +900,28 @@ void generateHeaderFile(std::ostream &os,
        << " * \\param[in, out] Ke: stiffness matrix\n"
        << " * \\param[in] Kip: consistent tangent operator of the integration "
        << "point\n";
-    if (d.requires_unknown_value_as_external_state_variable) {
+    if (d.requires_unknown_value_as_external_state_variable || axisym) {
       os << " * \\param[in] N: shape function values\n";
     }
     os << " * \\param[in] dN: derivatives of the shape functions\n"
        << " * \\param[in] w: weight of the integration point\n"
-       << " * \\param[in] ni: node index\n"
-       << " */\n"
+       << " * \\param[in] ni: node index\n";
+    if (axisym) {
+      os << " * \\param[in] r: radius of the integration point\n";
+    }
+    os << " */\n"
        << "void updateStiffnessMatrix(mfem::DenseMatrix &Ke,\n"
        << "                           const std::span<const real> &Kip,\n";
-    if (d.requires_unknown_value_as_external_state_variable) {
+    if (d.requires_unknown_value_as_external_state_variable || axisym) {
       os << "                           const mfem::Vector &N,\n";
     }
     os << "                           const mfem::DenseMatrix &dN,\n"
        << "                           const real w,\n"
-       << "                           const size_type ni) const noexcept;\n";
+       << "                           const size_type ni";
+    if (axisym) {
+      os << ",\n                           const real r";
+    }
+    os << ") const noexcept;\n";
   }
   os << '\n';
   if (d.requires_unknown_value_as_external_state_variable) {
@@ -800,7 +970,11 @@ void generateSourceFile(std::ostream &os,
      << "      -> const mfem::IntegrationRule & {\n"
      << "    return selectIntegrationRule(e, tr);\n"
      << "  };  // end of selector\n"
-     << "  return {fed, LocationIdentifier{MaterialIdentifier{m}}, selector};\n"
+     << "  return {fed, LocationIdentifier{MaterialIdentifier{m}}, selector"
+     << (isAxisymmetricalHypothesis(d.hypothesis)
+             ? ", Hypothesis::" + getHypothesisEnumeration(d.hypothesis)
+             : std::string{})
+     << "};\n"
      << "}  // end of buildQuadratureSpace\n"
      << '\n'
      << d.name << "::" << d.name << "(\n"
@@ -1244,6 +1418,10 @@ int main(const int argc, const char *const *const argv) {
          &makePlaneStressFiniteStrainMechanicsBMatrix);
   insert("PlaneStress", "StandardSmallStrainMechanics",
          &makePlaneStressSmallStrainMechanicsBMatrix);
+  insert("Axisymmetrical", "StandardFiniteStrainMechanics",
+         &makeAxisymmetricalFiniteStrainMechanicsBMatrix);
+  insert("Axisymmetrical", "StandardSmallStrainMechanics",
+         &makeAxisymmetricalSmallStrainMechanicsBMatrix);
   //
   insert("PlaneStrain", "StationaryNonLinearHeatTransfer",
          &makeHeatTransferBMatrix<2u>);
@@ -1251,6 +1429,8 @@ int main(const int argc, const char *const *const argv) {
          &makeHeatTransferBMatrix<2u>);
   insert("Tridimensional", "StationaryNonLinearHeatTransfer",
          &makeHeatTransferBMatrix<3u>);
+  insert("Axisymmetrical", "StationaryNonLinearHeatTransfer",
+         &makeHeatTransferBMatrix<2u>);
   //
   auto d = BehaviourIntegratorDescription{};
   //

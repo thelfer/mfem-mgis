@@ -32,6 +32,24 @@ namespace mfem_mgis {
    * - a method called `rotateGradients`
    * - a method called `rotateThermodynamicForces`
    * - a method called `rotateTangentOperatorBlocks`
+   *
+   * The signatures of the methods called by this class depend on the
+   * specialisation of the `BehaviourIntegratorTraits` class for the `Child`
+   * class:
+   *
+   * - if `BehaviourIntegratorTraits<Child>::requiresRadius` is true, the
+   *   methods `updateGradients`, `updateInnerForces` and
+   *   `updateStiffnessMatrix` are given the radius of the integration point
+   *   as their last argument. The radius is computed by the function
+   *   `getRadius` of `MFEMMGIS/AxisymmetricalUtilities.hxx`. It is required
+   *   by the behaviour laws defined under the axisymmetrical modelling
+   *   hypotheses, which depend on the circumferential strain
+   *   \f$ u_r / r \f$, where \f$ u_r \f$ is the radial displacement of the
+   *   integration point and \f$ r \f$ its radius;
+   * - if
+   *   `BehaviourIntegratorTraits<Child>::innerForcesComputationRequiresShapeFunctions`
+   *   is true, the method `updateInnerForces` is also given the values of the
+   *   shape functions, before their derivatives.
    */
   template <typename Child>
   struct StandardBehaviourIntegratorCRTPBase : BehaviourIntegratorBase {
