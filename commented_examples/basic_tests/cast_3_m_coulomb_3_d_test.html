@@ -186,9 +186,15 @@ reactions of this test, FX = -10.5383 and FZ = 52.6979.</p>
 <p>The run takes about 12 minutes on a core. The registered variants are
 <code class="docutils literal notranslate"><span class="pre">Cast3MCoulomb3DTestP</span></code> (two ranks, unsymmetric MUMPS, <code class="docutils literal notranslate"><span class="pre">--linearsolver</span>
 <span class="pre">6</span></code>) and <code class="docutils literal notranslate"><span class="pre">Cast3MCoulomb3DTestEliminationP</span></code> (two ranks, HyprePCG
-preconditioned by BoomerAMG, <code class="docutils literal notranslate"><span class="pre">--linearsolver</span> <span class="pre">7</span></code>, about 30 minutes):
-both are in the stress tier, excluded from <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">check</span></code> and run by
-<code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">check-all</span></code>, see <a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/589">issue #589</a>.</p>
+preconditioned by BoomerAMG, <code class="docutils literal notranslate"><span class="pre">--linearsolver</span> <span class="pre">7</span></code>, about 30 minutes). The
+interior point resolutions of the same benchmark (issue #599) are
+<code class="docutils literal notranslate"><span class="pre">Cast3MCoulomb3DTestIPM</span></code> and <code class="docutils literal notranslate"><span class="pre">Cast3MCoulomb3DTestIPMP</span></code> (the
+friction-only resolution, selected by the <code class="docutils literal notranslate"><span class="pre">MFEM_MGIS_IPM_FRICTION</span></code>
+environment variable) and <code class="docutils literal notranslate"><span class="pre">Cast3MCoulomb3DTestIPMContact</span></code> and
+<code class="docutils literal notranslate"><span class="pre">Cast3MCoulomb3DTestIPMContactP</span></code> (the full contact-friction resolution,
+<code class="docutils literal notranslate"><span class="pre">MFEM_MGIS_IPM_CONTACT</span></code>): the same reference reactions are checked, the
+parallel variants factorizing the coupled system by MUMPS. The categories of
+these tests are given in the developer guide, see also <a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/589">issue #589</a>.</p>
 </section>
 </section>
 

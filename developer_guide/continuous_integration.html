@@ -59,6 +59,11 @@
 <li class="toctree-l4"><a class="reference internal" href="#spack-yml"><code class="docutils literal notranslate"><span class="pre">spack.yml</span></code></a></li>
 </ul>
 </li>
+<li class="toctree-l3"><a class="reference internal" href="#test-categories-and-check-targets">Test categories and check targets</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#known-failures">Known failures</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#re-measuring-the-categories">Re-measuring the categories</a></li>
+</ul>
+</li>
 <li class="toctree-l3"><a class="reference internal" href="#spack-binary-caches">Spack binary caches</a><ul>
 <li class="toctree-l4"><a class="reference internal" href="#reusing-the-binaries">Reusing the binaries</a></li>
 <li class="toctree-l4"><a class="reference internal" href="#filling-and-cleaning">Filling and cleaning</a></li>
@@ -74,6 +79,7 @@
 <li class="toctree-l2"><a class="reference internal" href="contributing_guide.html">Contributing guide</a></li>
 <li class="toctree-l2"><a class="reference internal" href="contributors.html">Contributors</a></li>
 <li class="toctree-l2"><a class="reference internal" href="guidelines.html">Guidelines</a></li>
+<li class="toctree-l2"><a class="reference internal" href="interior_point_contact.html">Interior point resolution of contact and friction</a></li>
 <li class="toctree-l2"><a class="reference internal" href="parameter.html">Parameter Handling</a></li>
 <li class="toctree-l2"><a class="reference internal" href="python_bindings.html">Python Bindings</a></li>
 <li class="toctree-l2"><a class="reference internal" href="reviewing.html">Reviewing</a></li>
@@ -118,17 +124,23 @@
 <li><p><a class="reference internal" href="#spack-yml" id="id4"><code class="docutils literal notranslate"><span class="pre">spack.yml</span></code></a></p></li>
 </ul>
 </li>
-<li><p><a class="reference internal" href="#spack-binary-caches" id="id5">Spack binary caches</a></p>
+<li><p><a class="reference internal" href="#test-categories-and-check-targets" id="id5">Test categories and check targets</a></p>
 <ul>
-<li><p><a class="reference internal" href="#reusing-the-binaries" id="id6">Reusing the binaries</a></p></li>
-<li><p><a class="reference internal" href="#filling-and-cleaning" id="id7">Filling and cleaning</a></p></li>
-<li><p><a class="reference internal" href="#visibility" id="id8">Visibility</a></p></li>
+<li><p><a class="reference internal" href="#known-failures" id="id6">Known failures</a></p></li>
+<li><p><a class="reference internal" href="#re-measuring-the-categories" id="id7">Re-measuring the categories</a></p></li>
 </ul>
 </li>
-<li><p><a class="reference internal" href="#ccache" id="id9">ccache</a></p></li>
-<li><p><a class="reference internal" href="#safety" id="id10">Safety</a></p></li>
-<li><p><a class="reference internal" href="#common-operations" id="id11">Common operations</a></p></li>
-<li><p><a class="reference internal" href="#rules-to-keep" id="id12">Rules to keep</a></p></li>
+<li><p><a class="reference internal" href="#spack-binary-caches" id="id8">Spack binary caches</a></p>
+<ul>
+<li><p><a class="reference internal" href="#reusing-the-binaries" id="id9">Reusing the binaries</a></p></li>
+<li><p><a class="reference internal" href="#filling-and-cleaning" id="id10">Filling and cleaning</a></p></li>
+<li><p><a class="reference internal" href="#visibility" id="id11">Visibility</a></p></li>
+</ul>
+</li>
+<li><p><a class="reference internal" href="#ccache" id="id12">ccache</a></p></li>
+<li><p><a class="reference internal" href="#safety" id="id13">Safety</a></p></li>
+<li><p><a class="reference internal" href="#common-operations" id="id14">Common operations</a></p></li>
+<li><p><a class="reference internal" href="#rules-to-keep" id="id15">Rules to keep</a></p></li>
 </ul>
 </nav>
 <section id="how-it-works">
@@ -174,21 +186,26 @@ most of the compilations in the caches.</p>
 <td><p>pushes and pull requests on <code class="docutils literal notranslate"><span class="pre">master</span></code>, every night, manual</p></td>
 <td><p>CMake builds, tests, examples, OperaHPC and coverage report</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">spack.yml</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">full-tests.yml</span></code></p></td>
+<td><p>weekly and manual</p></td>
+<td><p>full test suite: every test except the known failures, the heavy
+contact benchmarks included</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">spack.yml</span></code></p></td>
 <td><p>pushes and pull requests on <code class="docutils literal notranslate"><span class="pre">master</span></code>, every night, releases, manual</p></td>
 <td><p>Spack builds and tests of the checked out sources</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">clean-build-cache.yml</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">clean-build-cache.yml</span></code></p></td>
 <td><p>first day of every month, manual</p></td>
 <td><p>empties the two Spack binary caches</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">doxygen.yml</span></code> and <code class="docutils literal notranslate"><span class="pre">sphinx.yml</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">doxygen.yml</span></code> and <code class="docutils literal notranslate"><span class="pre">sphinx.yml</span></code></p></td>
 <td><p>pushes and pull requests on <code class="docutils literal notranslate"><span class="pre">master</span></code></p></td>
 <td><p>build the documentation, published on pushes. <code class="docutils literal notranslate"><span class="pre">doxygen.yml</span></code> fails
 on any warning, unless <code class="docutils literal notranslate"><span class="pre">FAIL_ON_DOXYGEN_WARNINGS</span></code> is set to <code class="docutils literal notranslate"><span class="pre">false</span></code>
 in the workflow</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">ci.yml</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">ci.yml</span></code></p></td>
 <td><p>end of a run of <code class="docutils literal notranslate"><span class="pre">cmake.yml</span></code> or <code class="docutils literal notranslate"><span class="pre">spack.yml</span></code> on <code class="docutils literal notranslate"><span class="pre">master</span></code></p></td>
 <td><p>succeeds when the last runs of both succeeded, for the ci badge of the
 README. Cancelled runs are ignored.</p></td>
@@ -207,12 +224,10 @@ step of the workflow: the tests which use MUMPS (<code class="docutils literal n
 MUMPS with several MPI processes, and MUMPS spawns internal threads when
 <code class="docutils literal notranslate"><span class="pre">OMP_NUM_THREADS</span></code> is greater than one, which oversubscribes the two cores
 (see the warning of <code class="docutils literal notranslate"><span class="pre">LinearSolverFactory</span></code>).</p>
-<p>The test suite is split in two tiers: <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">check</span></code> runs the standard tier,
-the fast everyday regression tests, and excludes the tests labeled
-<code class="docutils literal notranslate"><span class="pre">stress</span></code>; <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">check-all</span></code> runs every test. The stress tier gathers the
-slow contact benchmarks, i.e. the four reproductions of the Cast3M test case
-<code class="docutils literal notranslate"><span class="pre">Coulomb3D</span></code>, which take most of the test time, and is run by the workflow on
-the <code class="docutils literal notranslate"><span class="pre">Release</span></code> build type only.</p>
+<p>The workflow runs <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">check-standard</span></code>: the light and standard categories
+of the test suite (see <a class="reference internal" href="#test-categories-and-check-targets">Test categories and check targets</a>), the heavy
+contact benchmarks excluded. They are run on demand by <code class="docutils literal notranslate"><span class="pre">full-tests.yml</span></code>,
+which is triggered weekly and manually.</p>
 <p>The <code class="docutils literal notranslate"><span class="pre">Coverage</span></code> job uploads its report as the <code class="docutils literal notranslate"><span class="pre">code-coverage-report</span></code>
 artifact.</p>
 <p>The <code class="docutils literal notranslate"><span class="pre">python_bindings</span></code> job builds the python bindings with
@@ -238,8 +253,74 @@ and tests mfem-mgis. Only the hash of mfem-mgis differs from a regular
 installation, so the dependencies still come from the cache.</p>
 </section>
 </section>
+<section id="test-categories-and-check-targets">
+<h2><a class="toc-backref" href="#id5" role="doc-backlink">Test categories and check targets</a><a class="headerlink" href="#test-categories-and-check-targets" title="Link to this heading"></a></h2>
+<p>The tests are classified in three categories by their measured duration on
+the reference machine, a Linux x86_64 workstation running the suite in
+<code class="docutils literal notranslate"><span class="pre">Release</span></code> mode with four parallel jobs (December 30, 2026):</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 20.0%" />
+<col style="width: 25.0%" />
+<col style="width: 55.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Category</p></th>
+<th class="head"><p>Duration</p></th>
+<th class="head"><p>Content</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">light</span></code></p></td>
+<td><p>below 30 s</p></td>
+<td><p>the unit tests and the small problems, the vast majority. If MFEM is
+built with MUMPS, the <code class="docutils literal notranslate"><span class="pre">IPMContact</span></code> variants of the Cast3M <code class="docutils literal notranslate"><span class="pre">Coulomb3D</span></code>
+and SSNP157 benchmarks, except the fine mesh of the latter</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">standard</span></code></p></td>
+<td><p>up to 60 s</p></td>
+<td><p>the medium problems: <code class="docutils literal notranslate"><span class="pre">RigidBodyCoulombFrictionTestP</span></code> (33.6 s),
+<code class="docutils literal notranslate"><span class="pre">SSNP155SheetFormingTest</span></code> (55.6 s) and
+<code class="docutils literal notranslate"><span class="pre">SSNP157RollerOnRubberTestIPM</span></code> (56.1 s)</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">heavy</span></code></p></td>
+<td><p>above 60 s</p></td>
+<td><p>the other contact benchmarks: the Cast3M <code class="docutils literal notranslate"><span class="pre">Coulomb3D</span></code> reproductions,
+the SSNP157 and SSNP155 variants and
+<code class="docutils literal notranslate"><span class="pre">RigidBodyUnilateralContactHertzTest3DLM</span></code> (111.8 s), most of the test
+time</p></td>
+</tr>
+</tbody>
+</table>
+<p>The categories are carried by the test labels: a heavy test is labeled
+<code class="docutils literal notranslate"><span class="pre">heavy</span></code> and keeps the <code class="docutils literal notranslate"><span class="pre">stress</span></code> label of the former tier; a test of 30
+to 60 s is labeled <code class="docutils literal notranslate"><span class="pre">standard</span></code>. A test which carries none of these labels is
+light: a new test which is not classified is thus run by every target until it
+is measured.</p>
+<p>The check targets run the categories:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">check-light</span></code>: the light tests;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">check</span></code> and <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">check-standard</span></code>, which are equivalent: the light
+and standard tests. <code class="docutils literal notranslate"><span class="pre">cmake.yml</span></code> runs <code class="docutils literal notranslate"><span class="pre">check-standard</span></code>, and Spack, hence
+<code class="docutils literal notranslate"><span class="pre">spack.yml</span></code>, runs <code class="docutils literal notranslate"><span class="pre">check</span></code>;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">check-all</span></code>: every working test, the heavy benchmarks included.</p></li>
+</ul>
+<section id="known-failures">
+<h3><a class="toc-backref" href="#id6" role="doc-backlink">Known failures</a><a class="headerlink" href="#known-failures" title="Link to this heading"></a></h3>
+<p>A test which fails for a reason known to the library is labeled <code class="docutils literal notranslate"><span class="pre">broken</span></code>
+and excluded from every check target. It is listed in the pull request which
+introduces it. At the time of writing, there is none.</p>
+</section>
+<section id="re-measuring-the-categories">
+<h3><a class="toc-backref" href="#id7" role="doc-backlink">Re-measuring the categories</a><a class="headerlink" href="#re-measuring-the-categories" title="Link to this heading"></a></h3>
+<p>The durations depend on the machine. To re-classify the tests: run the suite
+once and record the duration of each test, then move the labels of the tests
+which cross a threshold. The labels are set in <code class="docutils literal notranslate"><span class="pre">tests/CMakeLists.txt</span></code>,
+next to the registration of each test.</p>
+</section>
+</section>
 <section id="spack-binary-caches">
-<h2><a class="toc-backref" href="#id5" role="doc-backlink">Spack binary caches</a><a class="headerlink" href="#spack-binary-caches" title="Link to this heading"></a></h2>
+<h2><a class="toc-backref" href="#id8" role="doc-backlink">Spack binary caches</a><a class="headerlink" href="#spack-binary-caches" title="Link to this heading"></a></h2>
 <p>Each workflow has its own cache, as their dependencies differ:</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">ghcr.io/&lt;owner&gt;/mfem-mgis-buildcache</span></code> for <code class="docutils literal notranslate"><span class="pre">cmake.yml</span></code>;</p></li>
@@ -247,7 +328,7 @@ installation, so the dependencies still come from the cache.</p>
 </ul>
 <p><code class="docutils literal notranslate"><span class="pre">&lt;owner&gt;</span></code> is the owner of the repository. A fork thus has its own caches.</p>
 <section id="reusing-the-binaries">
-<h3><a class="toc-backref" href="#id6" role="doc-backlink">Reusing the binaries</a><a class="headerlink" href="#reusing-the-binaries" title="Link to this heading"></a></h3>
+<h3><a class="toc-backref" href="#id9" role="doc-backlink">Reusing the binaries</a><a class="headerlink" href="#reusing-the-binaries" title="Link to this heading"></a></h3>
 <p>Spack only reuses a binary when its hash matches. The configuration must thus
 stay the same from one run to the next. The <code class="docutils literal notranslate"><span class="pre">setup-build-cache</span></code> action sets
 it:</p>
@@ -262,7 +343,7 @@ Otherwise, an older binary of <code class="docutils literal notranslate"><span c
 the hashes. The first run after such a change rebuilds the dependencies.</p>
 </section>
 <section id="filling-and-cleaning">
-<h3><a class="toc-backref" href="#id7" role="doc-backlink">Filling and cleaning</a><a class="headerlink" href="#filling-and-cleaning" title="Link to this heading"></a></h3>
+<h3><a class="toc-backref" href="#id10" role="doc-backlink">Filling and cleaning</a><a class="headerlink" href="#filling-and-cleaning" title="Link to this heading"></a></h3>
 <ol class="arabic simple">
 <li><p>Each job of a run on <code class="docutils literal notranslate"><span class="pre">master</span></code> pushes the dependencies it installed.
 mfem-mgis itself is never pushed.</p></li>
@@ -281,7 +362,7 @@ mirrors. The <code class="docutils literal notranslate"><span class="pre">clean-
 with the GitHub API.</p>
 </section>
 <section id="visibility">
-<h3><a class="toc-backref" href="#id8" role="doc-backlink">Visibility</a><a class="headerlink" href="#visibility" title="Link to this heading"></a></h3>
+<h3><a class="toc-backref" href="#id11" role="doc-backlink">Visibility</a><a class="headerlink" href="#visibility" title="Link to this heading"></a></h3>
 <p>The first run on <code class="docutils literal notranslate"><span class="pre">master</span></code> creates the two caches as private packages. They
 should be made public in their package settings. Public packages are free,
 whereas private ones count against the storage quota of the owner.</p>
@@ -292,7 +373,7 @@ them.</p>
 </section>
 </section>
 <section id="ccache">
-<h2><a class="toc-backref" href="#id9" role="doc-backlink">ccache</a><a class="headerlink" href="#ccache" title="Link to this heading"></a></h2>
+<h2><a class="toc-backref" href="#id12" role="doc-backlink">ccache</a><a class="headerlink" href="#ccache" title="Link to this heading"></a></h2>
 <p>The compilations of mfem-mgis, of its tests, of the examples and of OperaHPC
 go through ccache. In <code class="docutils literal notranslate"><span class="pre">spack.yml</span></code>, only the compilation of mfem-mgis does.</p>
 <ul class="simple">
@@ -311,7 +392,7 @@ another processor. <code class="docutils literal notranslate"><span class="pre">
 measurable slowdown.</p>
 </section>
 <section id="safety">
-<h2><a class="toc-backref" href="#id10" role="doc-backlink">Safety</a><a class="headerlink" href="#safety" title="Link to this heading"></a></h2>
+<h2><a class="toc-backref" href="#id13" role="doc-backlink">Safety</a><a class="headerlink" href="#safety" title="Link to this heading"></a></h2>
 <p>Nobody outside the project can fill or corrupt the caches.</p>
 <ul class="simple">
 <li><p>The steps writing to the Spack binary caches only run on <code class="docutils literal notranslate"><span class="pre">master</span></code>. Only
@@ -329,7 +410,7 @@ worst slow down the next runs. It cannot make them wrong.</p></li>
 </ul>
 </section>
 <section id="common-operations">
-<h2><a class="toc-backref" href="#id11" role="doc-backlink">Common operations</a><a class="headerlink" href="#common-operations" title="Link to this heading"></a></h2>
+<h2><a class="toc-backref" href="#id14" role="doc-backlink">Common operations</a><a class="headerlink" href="#common-operations" title="Link to this heading"></a></h2>
 <dl class="simple">
 <dt>Empty the Spack binary caches</dt><dd><p>Run the <code class="docutils literal notranslate"><span class="pre">Clean</span> <span class="pre">the</span> <span class="pre">build</span> <span class="pre">caches</span></code> workflow from the Actions tab.</p>
 </dd>
@@ -348,7 +429,7 @@ marks a reused binary and <code class="docutils literal notranslate"><span class
 </dl>
 </section>
 <section id="rules-to-keep">
-<h2><a class="toc-backref" href="#id12" role="doc-backlink">Rules to keep</a><a class="headerlink" href="#rules-to-keep" title="Link to this heading"></a></h2>
+<h2><a class="toc-backref" href="#id15" role="doc-backlink">Rules to keep</a><a class="headerlink" href="#rules-to-keep" title="Link to this heading"></a></h2>
 <ul class="simple">
 <li><p>Never write to the Spack binary caches from a pull request.</p></li>
 <li><p>Never enable the <code class="docutils literal notranslate"><span class="pre">Send</span> <span class="pre">write</span> <span class="pre">tokens</span> <span class="pre">to</span> <span class="pre">workflows</span> <span class="pre">from</span> <span class="pre">pull</span> <span class="pre">requests</span></code>

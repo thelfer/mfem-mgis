@@ -203,7 +203,17 @@ with these corrections the results are the same with and without it.</p>
 case needs the prediction and stops at step 161 of 240 on the mesh of the
 benchmark, for a cause which is not known (issue #598). The variant
 <code class="docutils literal notranslate"><span class="pre">SSNP157RollerOnRubberTestFine</span></code>, which uses <code class="docutils literal notranslate"><span class="pre">--length-elements</span> <span class="pre">120</span>
-<span class="pre">--height-elements</span> <span class="pre">10</span></code>, is in the stress tier.</p>
+<span class="pre">--height-elements</span> <span class="pre">10</span></code>, is a heavy test. The interior point resolutions of
+the same benchmark (issue #599) are <code class="docutils literal notranslate"><span class="pre">SSNP157RollerOnRubberTestIPMContact</span></code>,
+<code class="docutils literal notranslate"><span class="pre">SSNP157RollerOnRubberTestFineIPMContact</span></code> and their two-process variants,
+whose names end with <code class="docutils literal notranslate"><span class="pre">P</span></code> (the full contact-friction resolution, selected by
+the <code class="docutils literal notranslate"><span class="pre">MFEM_MGIS_IPM_CONTACT</span></code> environment variable), and
+<code class="docutils literal notranslate"><span class="pre">SSNP157RollerOnRubberTestIPM</span></code>, <code class="docutils literal notranslate"><span class="pre">SSNP157RollerOnRubberTestFineIPM</span></code> and
+<code class="docutils literal notranslate"><span class="pre">SSNP157RollerOnRubberTestFineIPMP</span></code> (the friction-only resolution,
+<code class="docutils literal notranslate"><span class="pre">MFEM_MGIS_IPM_FRICTION</span></code>). Their categories are given in the developer
+guide. The belt is compressed, then only held by the contact and by the
+friction during the rolling stage: the structural tangent computed without
+the contact is not positive definite, see the theory manual.</p>
 </section>
 </section>
 

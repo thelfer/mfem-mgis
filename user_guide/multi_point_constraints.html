@@ -116,25 +116,26 @@
 <span id="mfem-mgis-multi-point-constraints"></span><h1>Multi-point constraints<a class="headerlink" href="#multi-point-constraints" title="Link to this heading"></a></h1>
 <nav class="contents local" id="contents">
 <ul class="simple">
-<li><p><a class="reference internal" href="#general-purpose" id="id1">General purpose</a></p>
+<li><p><a class="reference internal" href="#general-purpose" id="id2">General purpose</a></p>
 <ul>
-<li><p><a class="reference internal" href="#available-constraints" id="id2">Available constraints</a></p></li>
-<li><p><a class="reference internal" href="#choosing-an-enforcement-strategy" id="id3">Choosing an enforcement strategy</a></p></li>
-<li><p><a class="reference internal" href="#the-imposednormaldisplacementconstraint-class" id="id4">The <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ImposedNormalDisplacementConstraint</span></code> class</a></p></li>
-<li><p><a class="reference internal" href="#an-evolving-constraint-value" id="id5">An evolving constraint value</a></p></li>
-<li><p><a class="reference internal" href="#creation-from-parameters" id="id6">Creation from parameters</a></p></li>
-<li><p><a class="reference internal" href="#uniform-normal-displacement" id="id7">Uniform normal displacement</a></p></li>
-<li><p><a class="reference internal" href="#fracture-surface" id="id8">Fracture surface</a></p></li>
-<li><p><a class="reference internal" href="#rigid-body-unilateral-contact" id="id9">Rigid body unilateral contact</a></p>
+<li><p><a class="reference internal" href="#available-constraints" id="id3">Available constraints</a></p></li>
+<li><p><a class="reference internal" href="#choosing-an-enforcement-strategy" id="id4">Choosing an enforcement strategy</a></p></li>
+<li><p><a class="reference internal" href="#the-imposednormaldisplacementconstraint-class" id="id5">The <code class="code highlight c++ docutils literal highlight-c++"><span class="n">ImposedNormalDisplacementConstraint</span></code> class</a></p></li>
+<li><p><a class="reference internal" href="#an-evolving-constraint-value" id="id6">An evolving constraint value</a></p></li>
+<li><p><a class="reference internal" href="#creation-from-parameters" id="id7">Creation from parameters</a></p></li>
+<li><p><a class="reference internal" href="#uniform-normal-displacement" id="id8">Uniform normal displacement</a></p></li>
+<li><p><a class="reference internal" href="#fracture-surface" id="id9">Fracture surface</a></p></li>
+<li><p><a class="reference internal" href="#rigid-body-unilateral-contact" id="id10">Rigid body unilateral contact</a></p>
 <ul>
-<li><p><a class="reference internal" href="#coulomb-friction" id="id10">Coulomb friction</a></p></li>
+<li><p><a class="reference internal" href="#coulomb-friction" id="id11">Coulomb friction</a></p></li>
+<li><p><a class="reference internal" href="#interior-point-resolution" id="id12">Interior point resolution</a></p></li>
 </ul>
 </li>
-<li><p><a class="reference internal" href="#lagrange-multipliers" id="id11">Lagrange multipliers</a></p></li>
-<li><p><a class="reference internal" href="#writing-a-custom-constraint" id="id12">Writing a custom constraint</a></p></li>
+<li><p><a class="reference internal" href="#lagrange-multipliers" id="id13">Lagrange multipliers</a></p></li>
+<li><p><a class="reference internal" href="#writing-a-custom-constraint" id="id14">Writing a custom constraint</a></p></li>
 </ul>
 </li>
-<li><p><a class="reference internal" href="#limitations" id="id13">Limitations</a></p></li>
+<li><p><a class="reference internal" href="#limitations" id="id15">Limitations</a></p></li>
 </ul>
 </nav>
 <section id="general-purpose">
@@ -1155,8 +1156,13 @@ the parameters of the model. The only valid model is <code class="docutils liter
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">Method</span></code></p></td>
 <td><p>no (<code class="docutils literal notranslate"><span class="pre">AugmentedLagrangian</span></code>)</p></td>
-<td><p>Friction resolution method; the only valid value is
-<code class="docutils literal notranslate"><span class="pre">AugmentedLagrangian</span></code></p></td>
+<td><p>Friction resolution method: <code class="docutils literal notranslate"><span class="pre">AugmentedLagrangian</span></code>,
+<code class="docutils literal notranslate"><span class="pre">InteriorPoint</span></code> (the friction forces are the unknowns of an
+interior point resolution of the Coulomb law) or
+<code class="docutils literal notranslate"><span class="pre">InteriorPointContact</span></code> (the full contact-friction problem is
+resolved by the same interior point machinery, the contact
+membership emerging from the path); see the theory manual and
+<cite>Interior point resolution</cite> below</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">Acceleration</span></code></p></td>
 <td><p>no (<code class="docutils literal notranslate"><span class="pre">UAnderson</span></code>)</p></td>
@@ -1286,6 +1292,90 @@ force, recovered from the Lagrange multipliers of the active rows, and the
 vertical displacement of the contacted nodes are compared with the analytical
 relations of the Hertz theory, with a 5% relative tolerance. See the
 <a class="reference internal" href="tests/unit_tests.html#mfem-mgis-list-unit-tests"><span class="std std-ref">List of unit tests</span></a> for the description of these tests.</p>
+</section>
+<section id="interior-point-resolution">
+<h4>Interior point resolution<a class="headerlink" href="#interior-point-resolution" title="Link to this heading"></a></h4>
+<p>The <code class="docutils literal notranslate"><span class="pre">Method</span></code> parameter of the <code class="docutils literal notranslate"><span class="pre">Coulomb</span></code> friction model selects an
+alternative resolution of the contact-friction problem by an interior
+point method (issue #599):
+the contact states emerge continuously from the path, no stick/slip
+status is decided combinatorially and no augmentation parameter appears.
+The algorithm is described in the theory manual, see
+<a class="reference internal" href="../theory_manual/contact_friction.html#mfem-mgis-theory-contact-friction"><span class="std std-ref">Unilateral contact and Coulomb friction</span></a>.</p>
+<p>Two resolutions are available:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">InteriorPoint</span></code>: the friction forces are the unknowns of the extended
+coupled system, resolved by a primal-dual barrier method; the normal
+contact keeps its Lagrange multipliers and the two parts of the law are
+resolved alternately, the normal forces being frozen during each friction
+resolution. It is the reference resolution of the friction alone: it needs
+three to five times more Newton iterations than the augmented Lagrangian
+law, and no problem being solved by it alone was found in the validation
+campaigns, which remains the advised route for the production runs;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">InteriorPointContact</span></code>: the full contact-friction problem is resolved
+by the primal-dual method of <span class="bibtex-citation" id="id1">[<a class="reference internal" href="../index.html#id13" title="Vincent Acary, Patrick Armand, and H. M. Nguyen. Solving contact problems with coulomb friction using an interior point algorithm and path following techniques. Computer Methods in Applied Mechanics and Engineering, 461:119227, 2026. Part C. URL: https://hal.science/hal-05551912, doi:10.1016/j.cma.2026.119227.">AAN26</a>]</span>, the
+contact membership itself emerging from the path: no row of the constraint
+is exposed to the enforcement and the Lagrange multipliers of the contact
+do not exist. The two parts of the law are resolved together as a single
+second-order cone problem: it needs two to five times fewer Newton
+iterations than the augmented Lagrangian law. No other constraint may be
+enforced by Lagrange multipliers, and a constraint enforced by elimination
+may not act on a node which may come into contact.</p></li>
+</ul>
+<p>Both require the <code class="docutils literal notranslate"><span class="pre">LagrangeMultipliers</span></code> enforcement strategy (the
+<code class="docutils literal notranslate"><span class="pre">Elimination</span></code> strategy is rejected with an explicit message). The
+augmented Lagrangian law remains the default: the interior point
+resolutions are the alternative at the tight tolerances and at the
+marginal stick/slip front states. In parallel computations the coupled
+system is factorized by MUMPS (the iterative solver stagnates on the
+indefinite system).</p>
+<p><code class="docutils literal notranslate"><span class="pre">InteriorPointContact</span></code> is much faster if <code class="docutils literal notranslate"><span class="pre">MFEM</span></code> is built with <code class="docutils literal notranslate"><span class="pre">MUMPS</span></code>, in
+sequential computations as well: the structure is then condensed on the contact
+nodes, and its tangent is only factorized once per Newton iteration. Without
+<code class="docutils literal notranslate"><span class="pre">MUMPS</span></code>, it is factorized ten to twenty times per Newton iteration.</p>
+<p>The augmented Lagrangian law is advised for the thin sheets, where the
+condensation would cost more than the coupled factorizations, for the
+buildings of <code class="docutils literal notranslate"><span class="pre">MFEM</span></code> without <code class="docutils literal notranslate"><span class="pre">MUMPS</span></code> and for the several contact
+constraints, which it is the only supported route; <code class="docutils literal notranslate"><span class="pre">InteriorPointContact</span></code>
+is advised for the solids with a small contact zone, above all in three
+dimensions.</p>
+<p>The same snippet as above, with the friction-only interior point
+resolution:</p>
+<div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">problem</span><span class="p">.</span><span class="n">addBoundaryCondition</span><span class="p">(</span>
+<span class="w">    </span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="s">"RigidBodyUnilateralContact"</span><span class="p">,</span>
+<span class="w">    </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">Parameters</span><span class="p">{</span>
+<span class="w">        </span><span class="p">{</span><span class="s">"Body"</span><span class="p">,</span>
+<span class="w">         </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">Parameters</span><span class="p">{</span>
+<span class="w">             </span><span class="p">{</span><span class="s">"Line"</span><span class="p">,</span>
+<span class="w">              </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">Parameters</span><span class="p">{{</span><span class="s">"Origin"</span><span class="p">,</span><span class="w"> </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">list</span><span class="p">{</span><span class="mf">0.0</span><span class="p">,</span><span class="w"> </span><span class="mf">0.0</span><span class="p">}},</span>
+<span class="w">                                    </span><span class="p">{</span><span class="s">"Normal"</span><span class="p">,</span>
+<span class="w">                                     </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">list</span><span class="p">{</span><span class="mf">0.0</span><span class="p">,</span><span class="w"> </span><span class="mf">1.0</span><span class="p">}}}}}},</span>
+<span class="w">        </span><span class="p">{</span><span class="s">"Boundaries"</span><span class="p">,</span><span class="w"> </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">list</span><span class="p">{</span><span class="mi">1</span><span class="p">}},</span>
+<span class="w">        </span><span class="p">{</span><span class="s">"Strategy"</span><span class="p">,</span><span class="w"> </span><span class="s">"LagrangeMultipliers"</span><span class="p">},</span>
+<span class="w">        </span><span class="p">{</span><span class="s">"FrictionModel"</span><span class="p">,</span>
+<span class="w">         </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">dict</span><span class="p">{</span>
+<span class="w">             </span><span class="p">{</span><span class="s">"Coulomb"</span><span class="p">,</span>
+<span class="w">              </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">dict</span><span class="p">{{</span><span class="s">"Method"</span><span class="p">,</span><span class="w"> </span><span class="s">"InteriorPoint"</span><span class="p">},</span>
+<span class="w">                              </span><span class="p">{</span><span class="s">"FrictionCoefficient"</span><span class="p">,</span><span class="w"> </span><span class="mf">0.3</span><span class="p">}}}}}})</span><span class="w"> </span><span class="o">|</span>
+<span class="w">    </span><span class="n">or_die</span><span class="p">;</span>
+</pre></div>
+</div>
+<p>and the full contact-friction resolution:</p>
+<div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="n">contact</span><span class="o">-&gt;</span><span class="n">setFrictionModel</span><span class="p">(</span>
+<span class="w">    </span><span class="n">ctx</span><span class="p">,</span>
+<span class="w">    </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">dict</span><span class="p">{</span>
+<span class="w">        </span><span class="p">{</span><span class="s">"Coulomb"</span><span class="p">,</span>
+<span class="w">         </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">dict</span><span class="p">{{</span><span class="s">"Method"</span><span class="p">,</span><span class="w"> </span><span class="s">"InteriorPointContact"</span><span class="p">},</span>
+<span class="w">                         </span><span class="p">{</span><span class="s">"FrictionCoefficient"</span><span class="p">,</span><span class="w"> </span><span class="mf">0.3</span><span class="p">}}}})</span><span class="w"> </span><span class="o">|</span>
+<span class="w">    </span><span class="n">or_die</span><span class="p">;</span>
+</pre></div>
+</div>
+<p>With the <code class="docutils literal notranslate"><span class="pre">InteriorPoint</span></code> method, the schedule of the barrier homotopy is
+tuned by the optional <code class="docutils literal notranslate"><span class="pre">InteriorPointTheta</span></code>,
+<code class="docutils literal notranslate"><span class="pre">InteriorPointKappa</span></code>, <code class="docutils literal notranslate"><span class="pre">InteriorPointFloor</span></code>, <code class="docutils literal notranslate"><span class="pre">InteriorPointMargin</span></code>
+and <code class="docutils literal notranslate"><span class="pre">InteriorPointBarrierStiffness</span></code> keys of the model dictionary (see
+the theory manual). The interior point tests are described in the
+tests documentation, <a class="reference internal" href="../commented_examples/basic_tests/index.html#mfem-mgis-basic-tests"><span class="std std-ref">Basic test</span></a>.</p>
 </section>
 </section>
 <section id="lagrange-multipliers">

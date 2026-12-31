@@ -47,6 +47,10 @@ Workflows
    * - ``cmake.yml``
      - pushes and pull requests on ``master``, every night, manual
      - CMake builds, tests, examples, OperaHPC and coverage report
+   * - ``full-tests.yml``
+     - weekly and manual
+     - full test suite: every test except the known failures, the heavy
+       contact benchmarks included
    * - ``spack.yml``
      - pushes and pull requests on ``master``, every night, releases, manual
      - Spack builds and tests of the checked out sources
@@ -78,12 +82,10 @@ MUMPS with several MPI processes, and MUMPS spawns internal threads when
 ``OMP_NUM_THREADS`` is greater than one, which oversubscribes the two cores
 (see the warning of ``LinearSolverFactory``).
 
-The test suite is split in two tiers: ``make check`` runs the standard tier,
-the fast everyday regression tests, and excludes the tests labeled
-``stress``; ``make check-all`` runs every test. The stress tier gathers the
-slow contact benchmarks, i.e. the four reproductions of the Cast3M test case
-``Coulomb3D``, which take most of the test time, and is run by the workflow on
-the ``Release`` build type only.
+The workflow runs ``make check-standard``: the light and standard categories
+of the test suite (see `Test categories and check targets`_), the heavy
+contact benchmarks excluded. They are run on demand by ``full-tests.yml``,
+which is triggered weekly and manually.
 
 The ``Coverage`` job uploads its report as the ``code-coverage-report``
 artifact.
@@ -111,6 +113,66 @@ mfem-mgis to the checked out sources. It installs the dependencies and, on
 ``master``, pushes them to the cache. ``spack install --test=root`` then builds
 and tests mfem-mgis. Only the hash of mfem-mgis differs from a regular
 installation, so the dependencies still come from the cache.
+
+Test categories and check targets
+=================================
+
+The tests are classified in three categories by their measured duration on
+the reference machine, a Linux x86_64 workstation running the suite in
+``Release`` mode with four parallel jobs (December 30, 2026):
+
+.. list-table::
+   :header-rows: 1
+   :widths: 20 25 55
+
+   * - Category
+     - Duration
+     - Content
+   * - ``light``
+     - below 30 s
+     - the unit tests and the small problems, the vast majority. If MFEM is
+       built with MUMPS, the ``IPMContact`` variants of the Cast3M ``Coulomb3D``
+       and SSNP157 benchmarks, except the fine mesh of the latter
+   * - ``standard``
+     - up to 60 s
+     - the medium problems: ``RigidBodyCoulombFrictionTestP`` (33.6 s),
+       ``SSNP155SheetFormingTest`` (55.6 s) and
+       ``SSNP157RollerOnRubberTestIPM`` (56.1 s)
+   * - ``heavy``
+     - above 60 s
+     - the other contact benchmarks: the Cast3M ``Coulomb3D`` reproductions,
+       the SSNP157 and SSNP155 variants and
+       ``RigidBodyUnilateralContactHertzTest3DLM`` (111.8 s), most of the test
+       time
+
+The categories are carried by the test labels: a heavy test is labeled
+``heavy`` and keeps the ``stress`` label of the former tier; a test of 30
+to 60 s is labeled ``standard``. A test which carries none of these labels is
+light: a new test which is not classified is thus run by every target until it
+is measured.
+
+The check targets run the categories:
+
+- ``make check-light``: the light tests;
+- ``make check`` and ``make check-standard``, which are equivalent: the light
+  and standard tests. ``cmake.yml`` runs ``check-standard``, and Spack, hence
+  ``spack.yml``, runs ``check``;
+- ``make check-all``: every working test, the heavy benchmarks included.
+
+Known failures
+--------------
+
+A test which fails for a reason known to the library is labeled ``broken``
+and excluded from every check target. It is listed in the pull request which
+introduces it. At the time of writing, there is none.
+
+Re-measuring the categories
+---------------------------
+
+The durations depend on the machine. To re-classify the tests: run the suite
+once and record the duration of each test, then move the labels of the tests
+which cross a threshold. The labels are set in ``tests/CMakeLists.txt``,
+next to the registration of each test.
 
 Spack binary caches
 ===================

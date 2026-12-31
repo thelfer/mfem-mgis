@@ -180,6 +180,10 @@ yields the predicted Lagrange multipliers, which warm start the next
 resolution. For a linear problem, the constrained prediction is the
 exact solution of the constrained linear problem. See
 <a class="reference internal" href="multi_point_constraints.html#mfem-mgis-multi-point-constraints"><span class="std std-ref">Multi-point constraints</span></a>.</p>
+<p>The prediction strategies which solve a linear system are ignored, and the
+default one is used, if a contact is resolved by the
+<code class="docutils literal notranslate"><span class="pre">InteriorPointContact</span></code> method: this contact would be absent from the
+system.</p>
 <section id="available-strategies">
 <h3>Available strategies<a class="headerlink" href="#available-strategies" title="Link to this heading"></a></h3>
 <section id="default-prediction-predictionstrategy-default-prediction">

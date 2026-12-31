@@ -589,6 +589,271 @@ A Newton correction which increases the residual is accepted as computed. The
 monotone line search which prevents this is tracked as `issue #596
 <https://github.com/thelfer/mfem-mgis/issues/596>`__.
 
+Interior point resolution of the Coulomb friction law
+=====================================================
+
+The augmented Lagrangian law above is the default and the acceptance route
+of the reproduction. An alternative resolution of the same Coulomb law is
+selected by the `Method` parameter of the `Coulomb` friction model,
+`InteriorPoint` (issue #599): the friction forces are resolved by a
+primal-dual barrier method, the normal forces being frozen during each
+resolution: the two parts of the law are resolved alternately, the normal
+part by the Lagrange multipliers and the tangential part by the barrier,
+which is why this resolution needs three to five times more Newton
+iterations than the augmented Lagrangian law. It is the reference
+resolution of the friction alone: the method of :cite:`acary_solving_contact_2026`,
+which resolves the contact and the friction together as a single
+second-order cone problem and whose reference implementation is the one of
+the Siconos friction-contact solvers :cite:`siconos_anm_reference`, is
+selected by the `InteriorPointContact` value described below. The formulation of this library, the algorithm and
+the implementation are documented in the developer guide,
+:ref:`mfem_mgis_developer_interior_point_contact`; the method driver and
+the friction-only resolution are validated by their unit tests,
+``InteriorPointContactTest`` and ``InteriorPointFrictionTest``.
+
+With the contact statuses frozen (the normal rows exact, the normal forces
+read from the multipliers), the resolution at the Newton level is the
+complementarity problem in the rescaled variables of the paper (the
+:math:`P_mu` change of variables, the self-dual Lorentz cones): the
+reaction :math:`r_i = (P_i, T_i / mu)` of each active node in the Coulomb
+cone :math:`|T_i| <= mu P_i`, the modified kinematic vector
+:math:`w_i = (g_i + mu |sigma_i|, mu sigma_i)` in the dual cone, and the
+Jordan complementarity :math:`w_i ∘ r_i = 0`, coupled to the equilibrium
+:math:`A du + sum_i T_i = r_0` and to the kinematics
+:math:`sigma_i = sigma_i^k + S_i du` (the slip since the beginning of the
+time step, with its de Saxcé term). The three contact states emerge
+continuously from the path (:math:`r_i = 0`: take-off;
+:math:`w_i = 0`: sticking; :math:`r_i` on the cone boundary with
+:math:`sigma_i` opposite: sliding): no stick/slip status is ever decided
+combinatorially, and no augmentation parameter appears.
+
+Because the normal rows are exact, the tangential object lives on the
+ball section :math:`|T_i| <= c_i = mu P_i` of the cone, and the resolution
+is a log-barrier homotopy: at each
+step of the schedule :math:`mu_b <- kappa mu_b`, started at
+:math:`mu_b^0` anchored on the scales of the problem and stopped at the
+path limit, the coupled system
+
+:math:`A du + sum_i T_i = r_0`, :math:`sigma_i + mu_b g(T_i) = 0`,
+:math:`g(T) = 2 T / (c^2 - |T|^2)`
+
+is solved by Newton on the extended system, in which the friction forces
+are unknowns following the multiplier rows. The slip rows, the loads and a
+symmetric positive definite friction block extend the coupled KKT system of
+the Lagrange multipliers route.
+
+The friction block is the one of the primal-dual linearization. With the
+multiplier :math:`z_i` of the ball of a node, the equations are
+:math:`sigma_i + z_i T_i = 0` and :math:`z_i (c_i^2 - |T_i|^2) = 2 mu_b`. The
+elimination of the correction of :math:`z_i` gives the block
+:math:`z_i (I + 2 T_i T_i^T / (c_i^2 - |T_i|^2))`. The derivative of
+:math:`mu_b g` would restrict the convergence to a neighbourhood of the
+solution whose size is proportional to :math:`mu_b`.
+
+The corrections of the friction forces are applied in full. A force which
+leaves its ball is then brought back along its direction: if the length of the
+step was limited instead, a force close to the boundary could not turn.
+
+The barrier parameter is the product of a force and a length. Its first and
+last values are therefore proportional to :math:`max(c)^2 / k`, where
+:math:`k` is the largest stiffness of the nodes in contact: the convergence
+and the precision do not depend on the system of units.
+
+The barrier schedule drives the active-set iterations. During the first
+internal solve, the nodes in contact stick: the friction may be the only
+restraint of the structure, as in the rolling stage of the SSNP157 benchmark.
+This solve provides the normal forces. The first barrier parameter makes the
+friction ten times stiffer than the nodes, for the same reason. The cone radii are
+refreshed from the normal forces at each active-set iteration. The barrier
+parameter is reduced once the friction equations are satisfied with a relative
+error of 1e-2. The iterations end when these equations are satisfied for the
+last barrier parameter, within the tolerance of the solver on the forces.
+
+The resolution requires the ``LagrangeMultipliers`` strategy (the
+elimination strategy is rejected with an explicit message: the extended
+system is indefinite, the barrier Hessian block) and is available in the
+sequential and in the parallel computations: the friction unknowns follow
+the multiplier rows of each process in the interleaved ordering of the
+parallel coupled system. Each process reduces its own barrier parameter, and
+the iterations end when the friction equations are satisfied on all the
+processes.
+In parallel computations the coupled system is factorized by MUMPS: the
+iterative solver stagnates on the indefinite system
+(`issue #610 <https://github.com/thelfer/mfem-mgis/issues/610>`__). The augmented Lagrangian
+law remains the default: the two resolutions are complementary, the
+interior point path being the alternative at the tight tolerances and at
+the marginal stick/slip front states, where the fixed point of the
+augmented Lagrangian iteration is tolerance-limited (the history of the
+pitfalls above).
+
+Validation: ``RigidBodyCoulombFrictionTest`` runs the deep shear case
+(:math:`mu = 0.3`) and the slip-then-stick case (:math:`mu = 0.05`) in
+this resolution, against the same non-linear Gauss-Seidel reference forces
+as the augmented Lagrangian route; ``Cast3MCoulomb3DTestIPM`` reproduces
+the Cast3M ``Coulomb3D`` benchmark (17x17x17 grid, pressed then sheared)
+in this resolution, the reactions being checked against the Cast3M
+reference values. The schedule parameters are tuned by the optional
+`InteriorPointTheta`, `InteriorPointKappa`,
+`InteriorPointFloor`, `InteriorPointMargin` and
+`InteriorPointBarrierStiffness` keys of the model dictionary.
+
+Full contact-friction resolution (scope 2)
+------------------------------------------
+
+The `InteriorPointContact` value of the `Method` parameter resolves the full
+contact-friction problem by the same interior point machinery, the contact
+membership itself emerging from the path: the normal Signorini
+complementarity is a variable of the system, and no row of the constraint is
+exposed to the enforcement. At each Newton iterate of the constrained Newton
+solver, the linearized contact-friction problem is the following reduced
+second-order cone complementarity problem:
+
+:math:`W rt + q + E s = wt`, :math:`s = ell(wt)`, :math:`wt circ rt = tau e`,
+
+with :math:`W = B_t A^{-1} B_t^T` the Schur complement of the contact rows
+(the rescaled row matrix :math:`B_t`: the normal rows carry the unit contact
+normal reversed, the tangent rows scaled by :math:`mu`) and the gap-driven
+kinematic term :math:`w_t` the construction of RR-7727 (Acary & Cadoux, the
+modified incremental gap): the normal block the gap at the current estimate,
+the tangential block :math:`mu` times the slip at the current estimate, the
+previous gap projected on the tangent plane being the stick reference of the
+slip. The Mehrotra predictor-corrector of the paper runs to an inner
+tolerance at the iterate, the Newton correction being the displacement
+correction of the SOCCP and the contact action entering the residual as the
+resolved loads; the outer Newton loop re-linearizes the materials and the
+geometry and re-runs the path following. The contact states emerge
+continuously from the path, as in the friction-only resolution above.
+
+The resolution is available in the sequential and in the parallel
+computations, on the ``LagrangeMultipliers`` route (the elimination
+strategy is rejected). The linear systems are the extended sparse coupled
+systems of the paper :cite:`acary_solving_contact_2026`: the structural tangent
+and the contact rows keep their sparsity, and the coupled system is
+factorized once per Mehrotra iteration, shared by the affine and the
+corrector steps; in parallel computations the state and the contact rows
+are processor-local, assembled in the interleaved ordering (the degrees
+of freedom, the multiplier rows and the friction unknowns contiguous per
+process, no tie matrix), and the coupled system is factorized by MUMPS
+(the iterative solver stagnates on the indefinite system).
+
+When ``MFEM`` is built with ``MUMPS``, the structure is condensed on the
+degrees of freedom of the contact nodes once per Newton iteration, by the
+Schur complement computed by ``MUMPS``: the structural tangent is then
+factorized once per Newton iteration and not at each Mehrotra iteration,
+each predictor-corrector step being a small dense factorization of the
+condensed system augmented by the barrier block. The condensed iterations
+are the iterations of the full route: the robustness does not change. The
+full factorization route is kept when ``MFEM`` has no ``MUMPS``, when the
+dense systems would cost more than the coupled factorizations (thin
+sheets), and as a fallback when the condensed iterations fail. The dense
+part of the condensation runs on one process and grows with the cube of
+the contact zone: it was not measured beyond about 3000 contact degrees of
+freedom, or on more than 3 processes.
+
+The contact constraint must be the only constraint enforced by Lagrange
+multipliers, and the constraints enforced by elimination must not act on a
+node which may come into contact: these cases are rejected with an
+explicit message. The degrees of freedom whose displacement is imposed do
+not appear in the contact rows, and a node whose normal displacement is
+wholly imposed is withheld: its contact force is the boundary reaction.
+
+The convergence criteria of the Newton iterations only check the balance
+of the forces, which does not imply the laws of contact if the rigid body
+moves or if its surface is curved. The Newton iterations are thus
+resumed as long as a node penetrates the body, or as long as the gap and
+the slip of a loaded node differ from the ones of the last linearized
+problem. The tolerance is :math:`10^{-8}` times the largest contact force
+divided by the stiffness of the contact nodes: the displacements may be much
+larger than the deformations, if the body slides over a long distance. It is
+not smaller than :math:`10^{-12}` times the largest displacement, which
+bounds the precision if the deformations are smaller than :math:`10^{-4}`
+times the displacements.
+
+The prediction of the displacements is not available with this method, and is
+skipped: the contact, which exposes no row, would be ignored.
+
+The starting point of the paper and the tolerance are absolute, and the
+stopping test compares forces, lengths and products of both. The
+linearized problem is therefore solved in a dimensionless form
+(:cxx:`InteriorPointContactScaling`):
+
+- the characteristic stiffness :math:`k` is the largest diagonal term of the
+  structural tangent on the degrees of freedom of the contact nodes. The
+  equations of the degrees of freedom which are stiffer are divided by their
+  own stiffness;
+- the characteristic length is the largest of the penetrations, of the
+  slips, of the tenth of the gaps and of the residual divided by the
+  stiffness.
+
+The products of the reactions and of the gaps or slips are compared to the
+square of the displacements which balance the residual, and not to the square of
+the characteristic length: the contact forces may be small with respect to the
+product of the stiffness and of the gaps. If these displacements are smaller
+than the characteristic length by a factor of more than :math:`10^4`, their
+square would be below the round-off errors: it is replaced by their product with
+:math:`10^{-4}` times the characteristic length.
+
+This choice also matters for the robustness. The structural tangent is
+computed without the contact: it may be singular, if the structure is only
+held by the contact, or not positive definite, if the structure is
+compressed. The iterations then reach the solution if the barrier is at
+least as stiff as the structure at the starting point, which is the case of
+the dimensionless one. No starting point suits every problem of this kind:
+if the iterations fail, they start again from five other points, which are
+multiples of the first one (from 0.1 to 100), with the same friction forces or
+with the opposite ones. The paper proposes in this case a continuation of the
+central path by the asymptotic numerical method, which is not implemented.
+
+After each step, the auxiliary variables :math:`s` are set to the norms of
+the tangential parts of :math:`wt`, which their linearization
+underestimates, and the normal parts of :math:`wt` are increased as much.
+This leaves the kinematic equations satisfied, and avoids that a slip which
+rotates or changes sign blocks the following steps at the boundary of the
+cone.
+
+Between two iterations, only the blocks of the contact nodes change in the
+linear system. Let :math:`c` be the degrees of freedom of these nodes and
+:math:`i` the other ones. The latter are eliminated once per Newton iteration, by
+the factorization of :math:`A_{ii}`:
+
+.. math::
+
+   S = A_{cc} - A_{ci}\,A_{ii}^{-1}\,A_{ic}
+
+:math:`A_{ii}` is the tangent of the structure whose contact nodes are clamped:
+it is regular even if the structure is only held by the contact, contrary to the
+complement :math:`B\,A^{-1}\,B^{T}` of the reduced formulation of the paper. The
+reactions and the kinematic vectors are then eliminated node by node, and each
+iteration solves a dense system whose matrix is
+
+.. math::
+
+   S + B^{T}\,\text{Arw}(wt)^{-1}\,\text{Arw}(rt)\,T^{-1}\,B
+
+where :math:`\text{Arw}(x)` is the matrix of the Jordan product by :math:`x` and
+:math:`T` the matrix which gives the variation of :math:`wt - E\,s`. The
+iterations are the ones of the coupled system. This system is still
+used if ``MFEM`` is built without ``MUMPS``, if the dense systems would be more
+expensive, e.g. for a thin sheet, or if the iterations fail.
+
+Validation: ``RigidBodyUnilateralContactInteriorPointContactTest`` (a block
+pressed and sheared on a rigid plane) against the augmented Lagrangian
+reference of the same problem, and ``InteriorPointContactResolutionTest``
+and ``InteriorPointContactTest`` (the mapping back and the driver, on the
+manufactured states). At the finite-element scale:
+``Cast3MCoulomb3DTestIPMContact`` and its two-process variant
+``Cast3MCoulomb3DTestIPMContactP`` (the Cast3M ``Coulomb3D`` benchmark in
+this resolution, the reactions checked against the Cast3M reference
+values), and the SSNP157 roller-on-belt benchmark on two meshes
+(``SSNP157RollerOnRubberTestIPMContact``, its two-process variant
+``SSNP157RollerOnRubberTestIPMContactP`` and
+``SSNP157RollerOnRubberTestFineIPMContact``). The rubber belt is compressed,
+then only held by the contact and by the friction during the rolling stage.
+``InteriorPointContactComparisonTest`` compares this resolution to the
+augmented Lagrangian law for several units, bodies and boundary conditions.
+
+The augmented Lagrangian law remains the default for the production runs.
+
 See also
 ========
 

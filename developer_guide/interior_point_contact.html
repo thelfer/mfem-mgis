@@ -1,0 +1,328 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Interior point resolution of contact and friction &mdash; The MFEM MGIS project  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/custom.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/sphinx-design.min.css?v=6a604523" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script data-sd-tabs-storage-prefix="sphinx-design-tab-id-" src="../_static/design-tabs.js?v=fcb327ea"></script>
+      <script>window.MathJax = {"tex": {"macros": {"paren": ["{\\left(#1\\right)}", 1], "transpose": ["{\\left.#1\\right.^{T}}", 1], "bts": ["{\\left.#1\\right|_{\\mathrm{bts}}}", 1], "ets": ["{\\left.#1\\right|_{\\mathrm{ets}}}", 1]}}}</script>
+      <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Parameter Handling" href="parameter.html" />
+    <link rel="prev" title="Guidelines" href="guidelines.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            The MFEM MGIS project
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../installation_guide/installation_guide.html">Installation guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/user_guide.html">User guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../theory_manual/theory_manual.html">Theory manual</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../commented_examples/index.html">Commented Examples</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="developer_guide.html">Developer guide</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="benchmark.html">Benchmarks</a></li>
+<li class="toctree-l2"><a class="reference internal" href="continuous_integration.html">Continuous integration</a></li>
+<li class="toctree-l2"><a class="reference internal" href="contributing_guide.html">Contributing guide</a></li>
+<li class="toctree-l2"><a class="reference internal" href="contributors.html">Contributors</a></li>
+<li class="toctree-l2"><a class="reference internal" href="guidelines.html">Guidelines</a></li>
+<li class="toctree-l2 current"><a class="current reference internal" href="#">Interior point resolution of contact and friction</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#files-and-classes">Files and classes</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#the-newton-flow">The Newton flow</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#parallel-computations">Parallel computations</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#restrictions-and-known-limitations">Restrictions and known limitations</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#tests">Tests</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="parameter.html">Parameter Handling</a></li>
+<li class="toctree-l2"><a class="reference internal" href="python_bindings.html">Python Bindings</a></li>
+<li class="toctree-l2"><a class="reference internal" href="reviewing.html">Reviewing</a></li>
+<li class="toctree-l2"><a class="reference internal" href="main_classes/main_classes.html">Main classes</a></li>
+</ul>
+</li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">The MFEM MGIS project</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="developer_guide.html">Developer guide</a></li>
+      <li class="breadcrumb-item active">Interior point resolution of contact and friction</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/developer_guide/interior_point_contact.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="interior-point-resolution-of-contact-and-friction">
+<span id="mfem-mgis-developer-interior-point-contact"></span><h1>Interior point resolution of contact and friction<a class="headerlink" href="#interior-point-resolution-of-contact-and-friction" title="Link to this heading"></a></h1>
+<p>This page documents the implementation of the interior point resolution
+of the contact-friction problem (issue #599), the alternative to the
+augmented Lagrangian law. The algorithm is described in the theory manual,
+<a class="reference internal" href="../theory_manual/contact_friction.html#mfem-mgis-theory-contact-friction"><span class="std std-ref">Unilateral contact and Coulomb friction</span></a>.</p>
+<p>Two resolutions share the same machinery:</p>
+<ul class="simple">
+<li><p><em>scope 1</em> (<code class="docutils literal notranslate"><span class="pre">Method:</span> <span class="pre">InteriorPoint</span></code>): the friction forces are the
+unknowns of the extended coupled system, resolved by the log-barrier
+homotopy of the ball section of the cone; the normal contact keeps its
+Lagrange multipliers;</p></li>
+<li><p><em>scope 2</em> (<code class="docutils literal notranslate"><span class="pre">Method:</span> <span class="pre">InteriorPointContact</span></code>): the full contact-friction
+problem is resolved by the reduced SOCCP path following, the contact
+membership emerging from the path; no row of the constraint is exposed
+to the enforcement.</p></li>
+</ul>
+<section id="files-and-classes">
+<h2>Files and classes<a class="headerlink" href="#files-and-classes" title="Link to this heading"></a></h2>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 38.0%" />
+<col style="width: 62.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>File</p></th>
+<th class="head"><p>Content</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">src/InteriorPointContact.cxx</span></code>,
+<code class="docutils literal notranslate"><span class="pre">include/MFEMMGIS/Constraints/InteriorPointContact.hxx</span></code></p></td>
+<td><p>the Mehrotra predictor-corrector driver
+(<code class="code highlight c++ docutils literal highlight-c++"><span class="n">InteriorPointContact</span><span class="o">::</span><span class="n">solve</span></code>: one factorization of the
+coupled system per iteration, shared by the affine and the
+corrector steps – the shared-Jacobian invariant), the cone helpers
+(<code class="code highlight c++ docutils literal highlight-c++"><span class="n">jprod</span></code>,
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">tangentialNorm</span></code>, the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">fillArw</span></code> worker) and the two model
+implementations (see below).</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">include/MFEMMGIS/Constraints/InteriorPointContactModel.hxx</span></code></p></td>
+<td><p>the linear-model seam (<code class="code highlight c++ docutils literal highlight-c++"><span class="n">InteriorPointContactModel</span></code>): the pure
+virtual interface the driver talks to (state size, starting state,
+residual, corrector term, linear step, iteration reset, barrier,
+stopping blocks, cone determinants, cone blocks, extraction). The
+driver knows the problem only through this seam: this is what makes
+the algorithmic core reusable (e.g. for a frictionless formulation).</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">src/InteriorPointContact.cxx</span></code> (models)</p></td>
+<td><p><code class="code highlight c++ docutils literal highlight-c++"><span class="n">InteriorPointContactReducedModel</span></code> (the condensed SOCCP: the
+dense Schur complement of the contact rows, used to validate the
+driver on small problems) and
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">InteriorPointContactExtendedModel</span></code> (the sparse coupled system
+of the paper, equation (34): the structural tangent and the contact
+rows keep their sparsity), used by the contact constraints.
+The extended model carries the sequential and the parallel
+assemblies (<code class="code highlight c++ docutils literal highlight-c++"><span class="n">assembleCoupledSystem</span></code>,
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">assembleExtendedBlocksParallel</span></code>).</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">src/InteriorPointContactResolution.cxx</span></code>,
+<code class="docutils literal notranslate"><span class="pre">include/MFEMMGIS/Constraints/InteriorPointContactResolution.hxx</span></code></p></td>
+<td><p>the resolution driver (<code class="code highlight c++ docutils literal highlight-c++"><span class="n">InteriorPointContactResolution</span><span class="o">::</span><span class="n">solve</span></code>:
+the row assembly, the dimensionless form of the problem
+(<code class="code highlight c++ docutils literal highlight-c++"><span class="n">InteriorPointContactScaling</span></code>), the starting points
+(<code class="code highlight c++ docutils literal highlight-c++"><span class="n">solveFromSeveralStartingPoints</span></code>), the mapping back of the
+SOCCP forces to the contact loads).</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">src/InteriorPointContactCondensedModel.cxx</span></code>,
+<code class="docutils literal notranslate"><span class="pre">include/MFEMMGIS/Constraints/InteriorPointContactCondensedModel.hxx</span></code></p></td>
+<td><p>the condensation of the structure on the contact nodes by MUMPS
+(<code class="code highlight c++ docutils literal highlight-c++"><span class="n">InteriorPointContactCondensation</span></code>), performed once per Newton
+iteration, and the model of the condensed problem
+(<code class="code highlight c++ docutils literal highlight-c++"><span class="n">InteriorPointContactCondensedModel</span></code>), whose linear step is a dense
+factorization. Both are used by
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">InteriorPointContactResolution</span><span class="o">::</span><span class="n">solveCondensedProblem</span></code>, in
+sequential and in parallel computations: the condensed problem is
+gathered and solved on the first process.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">src/InteriorPointContactParallelModel.cxx</span></code>,
+<code class="docutils literal notranslate"><span class="pre">include/MFEMMGIS/Constraints/InteriorPointContactParallelModel.hxx</span></code></p></td>
+<td><p>the parallel extended model (scope 2): the state and the contact
+rows processor-local, the coupled system assembled in the
+interleaved ordering (the degrees of freedom, the multiplier rows
+and the friction unknowns contiguous per process, no tie matrix),
+the friction blocks processor-local (the barrier Hessian block
+diagonal per row), the barrier schedule and the stopping test
+driven in lockstep, the coupled system factorized by MUMPS.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">src/InteriorPointFriction.cxx</span></code>,
+<code class="docutils literal notranslate"><span class="pre">include/MFEMMGIS/Constraints/InteriorPointFriction.hxx</span></code></p></td>
+<td><p>the scope-1 friction barrier law: the primal-dual linearization, the
+error on the friction equations, the log-barrier homotopy of the
+ball section of the cone, the schedule parameters
+(<code class="docutils literal notranslate"><span class="pre">InteriorPointTheta</span></code> and companions), the fraction-to-the-
+boundary corrections.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">src/RigidBodyUnilateralContact.cxx</span></code></p></td>
+<td><p>the constraint side: the candidate collection and the resolution
+dispatch (<code class="code highlight c++ docutils literal highlight-c++"><span class="n">resolveInteriorPointContact</span></code>: the imposed
+displacements, the clearance cutoff, the sequential/parallel
+dispatch), the check of the laws of contact at the end of the Newton
+iterations (<code class="code highlight c++ docutils literal highlight-c++"><span class="n">areInteriorPointContactLawsSatisfied</span></code>), the
+interior point rows
+(<code class="code highlight c++ docutils literal highlight-c++"><span class="n">buildInteriorPointContactRows</span></code>: the normal rows carry the
+unit contact normal reversed, the tangent rows scaled by
+<span class="math notranslate nohighlight">\(mu\)</span>, the gap-driven kinematic term of RR-7727), the scope-2
+reaction recovery (<code class="code highlight c++ docutils literal highlight-c++"><span class="n">computeContactReaction</span></code>: no row is
+exposed, the reaction is assembled from the resolved forces), the
+schedule parameter parsing.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">src/ConstrainedNewtonSolver.cxx</span></code></p></td>
+<td><p>the Newton dispatch: <code class="code highlight c++ docutils literal highlight-c++"><span class="n">computeNewtonCorrection</span></code> detects the
+interior point constraint and delegates to
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">computeInteriorPointCorrection</span></code> (the inner tolerance, the
+resolution, the correction and the lift);
+the strategy check (<code class="docutils literal notranslate"><span class="pre">LagrangeMultipliers</span></code> required) lives in
+<code class="code highlight c++ docutils literal highlight-c++"><span class="n">buildConstraintData</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">src/ConstraintEnforcement.cxx</span></code></p></td>
+<td><p>the coupled assemblies: <code class="code highlight c++ docutils literal highlight-c++"><span class="n">assembleCoupledSystemParallel</span></code>
+(<code class="docutils literal notranslate"><span class="pre">with_friction</span></code>: the friction unknowns follow the multiplier
+rows of each process) and <code class="code highlight c++ docutils literal highlight-c++"><span class="n">assembleCoupledSystemWithFriction</span></code>
+(the sequential scope-1 system).</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="the-newton-flow">
+<h2>The Newton flow<a class="headerlink" href="#the-newton-flow" title="Link to this heading"></a></h2>
+<p>Scope 1: the friction law enters the coupled KKT system as unknowns
+following the multiplier rows; the barrier schedule drives the active-set
+iterations (the nodes stick during the first internal solve, then the path
+descends to the limit). The resolution is a driver sequence inside the Newton
+iteration, the friction corrections applied in full and brought back into
+the balls. The barrier parameter is only reduced once the friction equations
+are satisfied.</p>
+<p>Scope 2: at each Newton iterate, the linearized contact-friction problem
+is the reduced SOCCP; the Mehrotra driver runs to the inner tolerance,
+the Newton correction being the displacement correction of the SOCCP and
+the contact action entering the residual as the resolved loads; the outer
+Newton loop re-linearizes the materials and the geometry and re-runs the
+resolution. The Newton iterations are resumed until the laws of contact
+are satisfied, as the convergence criteria only check the balance of the
+forces.</p>
+</section>
+<section id="parallel-computations">
+<h2>Parallel computations<a class="headerlink" href="#parallel-computations" title="Link to this heading"></a></h2>
+<p>Both scopes run on several processes. The coupling points are: the
+interleaved ordering of the coupled system (the column map of the remote
+structural columns, remapped through the friction-less offsets so that
+the mapping is bit-identical when no process carries a friction
+unknown); the reductions of the barrier and of the stopping test; the
+lockstep friction schedule (the pending flag synchronized). The parallel
+coupled system requires a direct solver (MUMPS): the iterative solver stagnates on the
+indefinite system (<a class="reference external" href="https://github.com/thelfer/mfem-mgis/issues/610">issue #610</a>).</p>
+</section>
+<section id="restrictions-and-known-limitations">
+<h2>Restrictions and known limitations<a class="headerlink" href="#restrictions-and-known-limitations" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p>the <code class="docutils literal notranslate"><span class="pre">LagrangeMultipliers</span></code> strategy is required (the elimination
+strategy is rejected with an explicit message);</p></li>
+<li><p>the dense part of the condensation runs on one process and grows with the
+cube of the contact zone: it was not measured beyond about 3000 contact
+degrees of freedom, or on more than 3 processes;</p></li>
+<li><p>the scope-2 resolution withholds the nodes whose normal displacement is
+imposed (their contact force is the boundary reaction);</p></li>
+<li><p>the scope-2 resolution requires the contact constraint to be the only one
+enforced by Lagrange multipliers, and rejects the elimination of a degree
+of freedom of a node which may come into contact;</p></li>
+<li><p>the sequential scope-2 resolution requires <code class="docutils literal notranslate"><span class="pre">MFEM</span></code> to be built with
+<code class="docutils literal notranslate"><span class="pre">SuiteSparse</span></code>.</p></li>
+</ul>
+</section>
+<section id="tests">
+<h2>Tests<a class="headerlink" href="#tests" title="Link to this heading"></a></h2>
+<p>The unit tests (<a class="reference internal" href="../commented_examples/basic_tests/index.html#mfem-mgis-basic-tests"><span class="std std-ref">Basic test</span></a>):
+<code class="docutils literal notranslate"><span class="pre">InteriorPointFrictionTest</span></code> (the scope-1 law),
+<code class="docutils literal notranslate"><span class="pre">InteriorPointContactTest</span></code> and <code class="docutils literal notranslate"><span class="pre">InteriorPointContactRowsTest</span></code> (the
+cone helpers and the rows), <code class="docutils literal notranslate"><span class="pre">InteriorPointContactExtendedTest</span></code> (the
+extended system), <code class="docutils literal notranslate"><span class="pre">InteriorPointContactResolutionTest</span></code> (the driver, the
+mapping back, the starting points),
+<code class="docutils literal notranslate"><span class="pre">InteriorPointContactParallelTestP</span></code> (the two-process agreement, the condensed
+problem against the coupled system),
+<code class="docutils literal notranslate"><span class="pre">RigidBodyUnilateralContactInteriorPointContactTest</span></code> (the constraint
+dispatch), <code class="docutils literal notranslate"><span class="pre">InteriorPointContactComparisonTest</span></code> (the comparison to the
+augmented Lagrangian law), <code class="docutils literal notranslate"><span class="pre">ContactFrictionExtraRowsTest</span></code> (the
+remote-column numbering regression). The benchmark variants, whose categories
+are given in <a class="reference internal" href="continuous_integration.html"><span class="doc">Continuous integration</span></a>: <code class="docutils literal notranslate"><span class="pre">Cast3MCoulomb3DTestIPM</span></code>,
+<code class="docutils literal notranslate"><span class="pre">Cast3MCoulomb3DTestIPMP</span></code>, <code class="docutils literal notranslate"><span class="pre">Cast3MCoulomb3DTestIPMContact</span></code>,
+<code class="docutils literal notranslate"><span class="pre">Cast3MCoulomb3DTestIPMContactP</span></code> and the SSNP157 interior point
+variants (selected by the <code class="docutils literal notranslate"><span class="pre">MFEM_MGIS_IPM_FRICTION</span></code> /
+<code class="docutils literal notranslate"><span class="pre">MFEM_MGIS_IPM_CONTACT</span></code> environment variables in the test registration).</p>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="guidelines.html" class="btn btn-neutral float-left" title="Guidelines" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="parameter.html" class="btn btn-neutral float-right" title="Parameter Handling" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2020-present, CEA.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

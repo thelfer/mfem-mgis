@@ -53,6 +53,13 @@ Run the simulation
 The run takes about 12 minutes on a core. The registered variants are
 ``Cast3MCoulomb3DTestP`` (two ranks, unsymmetric MUMPS, ``--linearsolver
 6``) and ``Cast3MCoulomb3DTestEliminationP`` (two ranks, HyprePCG
-preconditioned by BoomerAMG, ``--linearsolver 7``, about 30 minutes):
-both are in the stress tier, excluded from ``make check`` and run by
-``make check-all``, see `issue #589 <https://github.com/thelfer/mfem-mgis/issues/589>`__.
+preconditioned by BoomerAMG, ``--linearsolver 7``, about 30 minutes). The
+interior point resolutions of the same benchmark (issue #599) are
+``Cast3MCoulomb3DTestIPM`` and ``Cast3MCoulomb3DTestIPMP`` (the
+friction-only resolution, selected by the ``MFEM_MGIS_IPM_FRICTION``
+environment variable) and ``Cast3MCoulomb3DTestIPMContact`` and
+``Cast3MCoulomb3DTestIPMContactP`` (the full contact-friction resolution,
+``MFEM_MGIS_IPM_CONTACT``): the same reference reactions are checked, the
+parallel variants factorizing the coupled system by MUMPS. The categories of
+these tests are given in the developer guide, see also `issue #589
+<https://github.com/thelfer/mfem-mgis/issues/589>`__.
