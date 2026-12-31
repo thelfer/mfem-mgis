@@ -48,7 +48,7 @@ Workflows
      - pushes and pull requests on ``master``, every night, manual
      - CMake builds, tests, examples, OperaHPC and coverage report
    * - ``full-tests.yml``
-     - manual only
+     - weekly and manual
      - full test suite: every test except the known failures, the heavy
        contact benchmarks included
    * - ``spack.yml``
@@ -85,7 +85,7 @@ MUMPS with several MPI processes, and MUMPS spawns internal threads when
 The workflow runs ``make check-standard``: the light and standard categories
 of the test suite (see `Test categories and check targets`_), the heavy
 contact benchmarks excluded. They are run on demand by ``full-tests.yml``,
-which is triggered manually only.
+which is triggered weekly and manually.
 
 The ``Coverage`` job uploads its report as the ``code-coverage-report``
 artifact.

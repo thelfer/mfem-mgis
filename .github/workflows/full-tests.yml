@@ -2,10 +2,14 @@
 name: Full test suite
 
 # Runs the complete test suite: the heavy tests are included. It is
-# triggered manually only. The default runs (cmake.yml) run the light and
-# standard categories, which take a fraction of the time of the full suite
+# triggered manually and weekly. The default runs (cmake.yml) run the light
+# and standard categories, which take a fraction of the time of the full suite
 on:
   workflow_dispatch:
+  schedule:
+    # weekly, Sunday 03:00 UTC: the heavy tests are run by no other workflow,
+    # a scheduled run keeps them alive between the pull requests
+    - cron: "0 3 * * 0"
 
 permissions:
   contents: read

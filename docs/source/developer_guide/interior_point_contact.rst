@@ -151,6 +151,9 @@ Restrictions and known limitations
 
 - the ``LagrangeMultipliers`` strategy is required (the elimination
   strategy is rejected with an explicit message);
+- the dense part of the condensation runs on one process and grows with the
+  cube of the contact zone: it was not measured beyond about 3000 contact
+  degrees of freedom, or on more than 3 processes;
 - the scope-2 resolution withholds the nodes whose normal displacement is
   imposed (their contact force is the boundary reaction);
 - the scope-2 resolution requires the contact constraint to be the only one

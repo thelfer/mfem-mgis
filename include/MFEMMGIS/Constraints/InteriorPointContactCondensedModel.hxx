@@ -33,6 +33,11 @@ namespace mfem_mgis {
    * The matrix which is factorized is the tangent of the structure whose
    * contact nodes are clamped. It is regular even if the structure is only held
    * by the contact.
+   *
+   * The dense part of the condensation runs on the first process of the
+   * communicator and grows with the cube of the number of contact degrees of
+   * freedom: it was not measured beyond about 3000 contact degrees of
+   * freedom, or on more than 3 processes.
    */
   struct MFEM_MGIS_EXPORT InteriorPointContactCondensation {
     /*!
