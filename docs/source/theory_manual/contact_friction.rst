@@ -597,12 +597,15 @@ of the reproduction. An alternative resolution of the same Coulomb law is
 selected by the `Method` parameter of the `Coulomb` friction model,
 `InteriorPoint` (issue #599): the friction forces are resolved by a
 primal-dual barrier method, the normal forces being frozen during each
-resolution.
-The method of :cite:`acary_solving_contact_2026`, which resolves the
-contact and the friction together and whose reference implementation is
-the one of the Siconos friction-contact solvers
-:cite:`siconos_anm_reference`, is selected by the `InteriorPointContact`
-value described below. The formulation of this library, the algorithm and
+resolution: the two parts of the law are resolved alternately, the normal
+part by the Lagrange multipliers and the tangential part by the barrier,
+which is why this resolution needs three to five times more Newton
+iterations than the augmented Lagrangian law. It is the reference
+resolution of the friction alone: the method of :cite:`acary_solving_contact_2026`,
+which resolves the contact and the friction together as a single
+second-order cone problem and whose reference implementation is the one of
+the Siconos friction-contact solvers :cite:`siconos_anm_reference`, is
+selected by the `InteriorPointContact` value described below. The formulation of this library, the algorithm and
 the implementation are documented in the developer guide,
 :ref:`mfem_mgis_developer_interior_point_contact`; the method driver and
 the friction-only resolution are validated by their unit tests,
@@ -732,6 +735,20 @@ are processor-local, assembled in the interleaved ordering (the degrees
 of freedom, the multiplier rows and the friction unknowns contiguous per
 process, no tie matrix), and the coupled system is factorized by MUMPS
 (the iterative solver stagnates on the indefinite system).
+
+When ``MFEM`` is built with ``MUMPS``, the structure is condensed on the
+degrees of freedom of the contact nodes once per Newton iteration, by the
+Schur complement computed by ``MUMPS``: the structural tangent is then
+factorized once per Newton iteration and not at each Mehrotra iteration,
+each predictor-corrector step being a small dense factorization of the
+condensed system augmented by the barrier block. The condensed iterations
+are the iterations of the full route: the robustness does not change. The
+full factorization route is kept when ``MFEM`` has no ``MUMPS``, when the
+dense systems would cost more than the coupled factorizations (thin
+sheets), and as a fallback when the condensed iterations fail. The dense
+part of the condensation runs on one process and grows with the cube of
+the contact zone: it was not measured beyond about 3000 contact degrees of
+freedom, or on more than 3 processes.
 
 The contact constraint must be the only constraint enforced by Lagrange
 multipliers, and the constraints enforced by elimination must not act on a

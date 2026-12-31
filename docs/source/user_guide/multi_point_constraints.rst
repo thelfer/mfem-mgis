@@ -1158,15 +1158,21 @@ Two resolutions are available:
 
 - ``InteriorPoint``: the friction forces are the unknowns of the extended
   coupled system, resolved by a primal-dual barrier method; the normal
-  contact keeps its Lagrange multipliers. This resolution needs many more
-  Newton iterations than the augmented Lagrangian law;
+  contact keeps its Lagrange multipliers and the two parts of the law are
+  resolved alternately, the normal forces being frozen during each friction
+  resolution. It is the reference resolution of the friction alone: it needs
+  three to five times more Newton iterations than the augmented Lagrangian
+  law, and no problem being solved by it alone was found in the validation
+  campaigns, which remains the advised route for the production runs;
 - ``InteriorPointContact``: the full contact-friction problem is resolved
   by the primal-dual method of :cite:`acary_solving_contact_2026`, the
   contact membership itself emerging from the path: no row of the constraint
   is exposed to the enforcement and the Lagrange multipliers of the contact
-  do not exist. No other constraint may be enforced by Lagrange multipliers,
-  and a constraint enforced by elimination may not act on a node which may
-  come into contact.
+  do not exist. The two parts of the law are resolved together as a single
+  second-order cone problem: it needs two to five times fewer Newton
+  iterations than the augmented Lagrangian law. No other constraint may be
+  enforced by Lagrange multipliers, and a constraint enforced by elimination
+  may not act on a node which may come into contact.
 
 Both require the ``LagrangeMultipliers`` enforcement strategy (the
 ``Elimination`` strategy is rejected with an explicit message). The
@@ -1180,6 +1186,13 @@ indefinite system).
 sequential computations as well: the structure is then condensed on the contact
 nodes, and its tangent is only factorized once per Newton iteration. Without
 ``MUMPS``, it is factorized ten to twenty times per Newton iteration.
+
+The augmented Lagrangian law is advised for the thin sheets, where the
+condensation would cost more than the coupled factorizations, for the
+buildings of ``MFEM`` without ``MUMPS`` and for the several contact
+constraints, which it is the only supported route; ``InteriorPointContact``
+is advised for the solids with a small contact zone, above all in three
+dimensions.
 
 The same snippet as above, with the friction-only interior point
 resolution:
