@@ -299,10 +299,16 @@ namespace mfem_mgis {
     /*!
      * \brief initialize the simulation from parameters
      *
+     * This method is called exclusively by the constructors: as for them,
+     * errors are reported by throwing exceptions.
+     *
+     * \param[in] may_throw: dummy attribute to indicate that this function
+     * may throw
      * \param[in, out] ctx: execution context
      * \param[in] parameters: parameters used to initialize the simulation
      */
-    void treatParameters(Context &ctx, const Parameters &parameters);
+    void treatParameters(attributes::MayThrow, Context &ctx,
+                         const Parameters &parameters);
     /*!
      * \brief structure describing the state of a simulation run
      */

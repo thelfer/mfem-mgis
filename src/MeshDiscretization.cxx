@@ -71,6 +71,12 @@ namespace mfem_mgis {
 
   /*!
    * \brief load a mesh (sequential)
+   *
+   * This function is called exclusively from constructor paths: as for
+   * them, errors are reported by throwing exceptions.
+   *
+   * \param[in] may_throw: dummy attribute to indicate that this function
+   * may throw
    * \param[in, out] ctx: execution context
    * \param[in] mesh_name: mesh file name
    * \param[in] generate_edges: if non zero, edges are generated
@@ -81,6 +87,7 @@ namespace mfem_mgis {
    * input formats.
    */
   static std::shared_ptr<Mesh<false>> loadMeshSequential(
+      attributes::MayThrow,
       mgis::Context& ctx,
       const std::string& mesh_name,
       int generate_edges = 0,
@@ -114,7 +121,8 @@ namespace mfem_mgis {
   }  // end of loadMeshSequential
 
   static std::shared_ptr<Mesh<true>> loadMeshParallel(
-      mgis::Context& ctx, const std::string& mesh_name) {
+      attributes::MayThrow, mgis::Context& ctx,
+      const std::string& mesh_name) {
     CatchTimeSection(ctx, "Mesh::LoadMeshInParallel");
 #ifdef MFEM_USE_MED
     const auto extension = getFileExt(mesh_name);
@@ -423,7 +431,7 @@ namespace mfem_mgis {
     }
     const auto& mesh_file =
         get<std::string>(throwing, params, MeshDiscretization::MeshFileName);
-    return loadMeshSequential(ctx, mesh_file, 0, 1, true);
+    return loadMeshSequential(may_throw, ctx, mesh_file, 0, 1, true);
   }  // end of makeSequentialMesh
 
   [[nodiscard]] static size_type count(
@@ -934,7 +942,7 @@ namespace mfem_mgis {
         if ((!use_generator) && (mesh_mode == "Restart")) {
           const auto& mesh_file = get<std::string>(
               throwing, params, MeshDiscretization::MeshFileName);
-          this->parallel_mesh = loadMeshParallel(ctx, mesh_file);
+          this->parallel_mesh = loadMeshParallel(may_throw, ctx, mesh_file);
         } else if ((!use_generator) && (mesh_mode != "FromScratch")) {
           raise("Wrong MeshReadMode value");
         } else {

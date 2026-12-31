@@ -212,7 +212,7 @@ namespace mfem_mgis {
       : nonlinearEvolutionProblem(&p),
         timesDescription(::mfem_mgis::getTimes(throwing, parameters)),
         keepOutputs(get_if(throwing, parameters, "KeepOutputs", false)) {
-    this->treatParameters(ctx, parameters);
+    this->treatParameters(may_throw, ctx, parameters);
     this->completeInitialization();
   }  // end of Simulation
 
@@ -240,7 +240,7 @@ namespace mfem_mgis {
       : physicalSystem(&ps),
         timesDescription(::mfem_mgis::getTimes(throwing, parameters)),
         keepOutputs(get_if(throwing, parameters, "KeepOutputs", false)) {
-    this->treatParameters(ctx, parameters);
+    this->treatParameters(may_throw, ctx, parameters);
     this->completeInitialization();
   }  // end of Simulation
 
@@ -258,7 +258,8 @@ namespace mfem_mgis {
     this->completeInitialization();
   }  // end of Simulation
 
-  void Simulation::treatParameters(Context &ctx, const Parameters &parameters) {
+  void Simulation::treatParameters(attributes::MayThrow, Context &ctx,
+                                   const Parameters &parameters) {
     checkParameters(throwing, parameters,
                     Simulation::getParametersDescription());
     this->allowSubstepping =
