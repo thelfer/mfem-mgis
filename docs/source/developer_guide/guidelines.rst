@@ -70,12 +70,12 @@ General Rules
 8. **File-Local Entities**: Entities that are only used within a translation unit
    shall be marked ``static`` rather than placed in an anonymous namespace.
 
-9. **No Abbreviations in Names**: parameter names and method names shall
-   not use abbreviations: write ``Maximum`` rather than ``Max``,
-   ``Specifications`` rather than ``Spec``, ``Tolerance`` rather than
+9. **No Abbreviations in Names**: abbreviations in the names of parameters,
+   methods and data members are not tolerated: write ``Maximum`` rather than
+   ``Max``, ``Specifications`` rather than ``Spec``, ``Tolerance`` rather than
    ``Tol``, and so on. Full words keep the API self-documenting and avoid
    ambiguous shortenings. Names imposed by external APIs (e.g. MFEM's
-   ``SetMaxIter``) are the only exceptions.
+   ``SetMaxIter``) are the only exception.
 
 10. **Comparisons to Zero**: Floating-point values shall not be compared to zero directly
     with ``==`` or ``!=``: such comparisons are unsafe and raise the ``-Wfloat-equal``
@@ -87,6 +87,16 @@ General Rules
         if (tfel::math::ieee754::fpclassify(x) == FP_ZERO) {
           // x is zero
         }
+
+11. **Prefixing Member Accesses**: within a member function, the data members
+    and the member functions of the class shall be prefixed by ``this->``:
+
+    .. code-block:: c++
+
+        real getTolerance() const noexcept { return this->tolerance; }
+
+    The members are designated by their name alone in the member initializer
+    lists; the static members are designated by the class name.
 
 Error Handling
 --------------
