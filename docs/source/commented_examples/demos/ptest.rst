@@ -64,15 +64,15 @@ All the models share the same pipe: a hollow cylinder of inner radius
 4.7\,10^{-3}\,\mbox{m}` and length :math:`L = 10^{-2}\,\mbox{m}`. The base
 model is a pipe made of an isotropic linear elastic material (``YoungModulus =
 150 GPa``, ``PoissonRatio = 0.3``, ``Temperature = 293.15 K``), loaded by a
-constant inner pressure :math:`\Pi = 1.5\,\mbox{MPa}` and by an outer pressure
-:math:`\Pi_e` growing linearly from :math:`1.5\,\mbox{MPa}` to
+constant inner pressure :math:`p_i = 1.5\,\mbox{MPa}` and by an outer pressure
+:math:`p_e` growing linearly from :math:`1.5\,\mbox{MPa}` to
 :math:`10\,\mbox{MPa}`. The families differ by the material, by the loads and
 by the axial loading:
 
 - *elasticity*: the resultant axial force vanishes (free ends);
 - *end cap effect*: the pipe is closed by the end caps, on which the
   pressures apply, so that the resultant axial force is
-  :math:`\Pi\pi R_i^2 - \Pi_e\pi R_e^2`;
+  :math:`p_i\pi R_i^2 - p_e\pi R_e^2`;
 - *tight pipe*: the pipe is closed and filled with an ideal gas which is
   heated up, the inner pressure being carried by the ideal gas law;
 - *orthotropic elasticity*: the material is orthotropic and the loads are
@@ -131,9 +131,9 @@ End cap effect
 ~~~~~~~~~~~~~~
 
 The same pipe and the same pressures, but the pipe is closed by the end
-caps: the resultant axial force is :math:`\Pi\pi R_i^2 - \Pi_e\pi R_e^2`.
+caps: the resultant axial force is :math:`p_i\pi R_i^2 - p_e\pi R_e^2`.
 For an isotropic material the axial stress is uniform,
-:math:`\sigma_{zz} = (\Pi R_i^2 - \Pi_e R_e^2)/(R_e^2 - R_i^2)`, which is
+:math:`\sigma_{zz} = (p_i R_i^2 - p_e R_e^2)/(R_e^2 - R_i^2)`, which is
 exact: the end cap effect is modelled by a uniform pressure
 :math:`Q = -\sigma_{zz}` over the top boundary, whose resultant reproduces
 the force exercised by the pressures over the end caps. The pressure is
@@ -145,10 +145,10 @@ Tight pipe
 ~~~~~~~~~~
 
 The pipe is closed and filled with an ideal gas at the filling pressure
-:math:`P_0 = 10^5\,\mbox{Pa}` and the filling temperature
+:math:`p_0 = 10^5\,\mbox{Pa}` and the filling temperature
 :math:`T_0 = 293.15\,\mbox{K}`. The temperature grows linearly up to
 :math:`693.15\,\mbox{K}`: at constant volume, the ideal gas law reduces the
-inner pressure to :math:`\Pi(t) = P_0 T(t)/T_0`, a plain loading evolution
+inner pressure to :math:`p_i(t) = p_0 T(t)/T_0`, a plain loading evolution
 (there is no outer pressure). Two behaviours are run: the small strain runs
 use the castem ``Elasticity`` behaviour and the finite strain runs use the
 castem ``LogarithmicStrainElasticity`` behaviour, the multidimensional
