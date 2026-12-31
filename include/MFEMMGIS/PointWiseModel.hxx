@@ -8,8 +8,8 @@
  * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
-#ifndef LIB_MFEMMGIS_POINTWISEMODEL_HXX
-#define LIB_MFEMMGIS_POINTWISEMODEL_HXX
+#ifndef LIB_MFEM_MGIS_POINTWISEMODEL_HXX
+#define LIB_MFEM_MGIS_POINTWISEMODEL_HXX
 
 #include "MFEMMGIS/Config.hxx"
 #include "MFEMMGIS/Material.hxx"
@@ -68,4 +68,4 @@ namespace mfem_mgis {
 
 }  // end of namespace mfem_mgis
 
-#endif /* LIB_MFEMMGIS_POINTWISEMODEL_HXX */
+#endif /* LIB_MFEM_MGIS_POINTWISEMODEL_HXX */

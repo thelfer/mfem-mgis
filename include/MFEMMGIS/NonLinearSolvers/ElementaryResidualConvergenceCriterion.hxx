@@ -8,8 +8,8 @@
  * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
-#ifndef LIB_MFEMMGIS_NONLINEARSOLVERS_ELEMENTARYRESIDUALCONVERGENCECRITERION_HXX
-#define LIB_MFEMMGIS_NONLINEARSOLVERS_ELEMENTARYRESIDUALCONVERGENCECRITERION_HXX
+#ifndef LIB_MFEM_MGIS_NONLINEARSOLVERS_ELEMENTARYRESIDUALCONVERGENCECRITERION_HXX
+#define LIB_MFEM_MGIS_NONLINEARSOLVERS_ELEMENTARYRESIDUALCONVERGENCECRITERION_HXX
 
 #include <optional>
 #include <vector>
@@ -85,7 +85,7 @@ namespace mfem_mgis {
     ElementaryResidualConvergenceCriterion(
         NonLinearEvolutionProblemImplementation<true>& p,
         const Parameters& params);
-#endif /* MFEM_USE_MPI */
+#endif /* LIB_MFEM_MGIS_NONLINEARSOLVERS_ELEMENTARYRESIDUALCONVERGENCECRITERION_HXX */
     /*!
      * \brief constructor
      * \param[in] p: non linear evolution problem

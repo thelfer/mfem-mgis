@@ -10,8 +10,8 @@
  * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
-#ifndef LIB_MFEMMGIS_PYTHON_BINDINGS_INTERNAL_HXX
-#define LIB_MFEMMGIS_PYTHON_BINDINGS_INTERNAL_HXX
+#ifndef LIB_MFEM_MGIS_PYTHON_BINDINGS_INTERNAL_HXX
+#define LIB_MFEM_MGIS_PYTHON_BINDINGS_INTERNAL_HXX
 
 #include <memory>
 #include <optional>
@@ -302,4 +302,4 @@ namespace mfem_mgis::python::internal {
 
 }  // end of namespace mfem_mgis::python::internal
 
-#endif /* LIB_MFEMMGIS_PYTHON_BINDINGS_INTERNAL_HXX */
+#endif /* LIB_MFEM_MGIS_PYTHON_BINDINGS_INTERNAL_HXX */

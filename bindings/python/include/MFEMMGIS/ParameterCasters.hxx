@@ -17,8 +17,8 @@
  * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
-#ifndef LIB_MFEMMGIS_PYTHON_PARAMETERCASTERS_HXX
-#define LIB_MFEMMGIS_PYTHON_PARAMETERCASTERS_HXX
+#ifndef LIB_MFEM_MGIS_PYTHON_PARAMETERCASTERS_HXX
+#define LIB_MFEM_MGIS_PYTHON_PARAMETERCASTERS_HXX
 
 #include <optional>
 
@@ -125,4 +125,4 @@ struct type_caster<mfem_mgis::Parameters> {
 
 }  // end of namespace pybind11::detail
 
-#endif /* LIB_MFEMMGIS_PYTHON_PARAMETERCASTERS_HXX */
+#endif /* LIB_MFEM_MGIS_PYTHON_PARAMETERCASTERS_HXX */

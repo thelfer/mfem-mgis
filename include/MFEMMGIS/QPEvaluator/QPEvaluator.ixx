@@ -9,8 +9,8 @@
  * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
-#ifndef LIB_MFEM_MGIS_QPEVALUATOR_IXX
-#define LIB_MFEM_MGIS_QPEVALUATOR_IXX
+#ifndef LIB_MFEM_MGIS_QPEVALUATOR_QPEVALUATOR_IXX
+#define LIB_MFEM_MGIS_QPEVALUATOR_QPEVALUATOR_IXX
 
 #include <iterator>
 #include <algorithm>
@@ -264,4 +264,4 @@ namespace mfem_mgis {
 
 }  // end of namespace mfem_mgis
 
-#endif /* LIB_MFEM_MGIS_QPEVALUATOR_IXX */
+#endif /* LIB_MFEM_MGIS_QPEVALUATOR_QPEVALUATOR_IXX */

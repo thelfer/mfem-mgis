@@ -7,8 +7,8 @@
  * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
-#ifndef LIB_MFEM_MGIS_COMPUTE_NEXT_STATE_OUTPUT_HXX
-#define LIB_MFEM_MGIS_COMPUTE_NEXT_STATE_OUTPUT_HXX
+#ifndef LIB_MFEM_MGIS_COMPUTENEXTSTATEOUTPUT_HXX
+#define LIB_MFEM_MGIS_COMPUTENEXTSTATEOUTPUT_HXX
 
 #include "MFEMMGIS/Config.hxx"
 #include "MFEMMGIS/Parameters.hxx"
@@ -43,4 +43,4 @@ namespace mfem_mgis {
 
 }  // end of namespace mfem_mgis
 
-#endif /* LIB_MFEM_MGIS_COMPUTE_NEXT_STATE_OUTPUT_HXX */
+#endif /* LIB_MFEM_MGIS_COMPUTENEXTSTATEOUTPUT_HXX */

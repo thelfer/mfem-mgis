@@ -7,8 +7,8 @@
  * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
-#ifndef LIB_MFEM_MGIS_ABSTRACT_COUPLING_SCHEME_HXX
-#define LIB_MFEM_MGIS_ABSTRACT_COUPLING_SCHEME_HXX
+#ifndef LIB_MFEM_MGIS_ABSTRACTCOUPLINGSCHEME_HXX
+#define LIB_MFEM_MGIS_ABSTRACTCOUPLINGSCHEME_HXX
 
 #include <vector>
 #include <memory>
@@ -126,4 +126,4 @@ namespace mfem_mgis {
 
 }  // end of namespace mfem_mgis
 
-#endif /* LIB_MFEM_MGIS_ABSTRACT_COUPLING_SCHEME_HXX */
+#endif /* LIB_MFEM_MGIS_ABSTRACTCOUPLINGSCHEME_HXX */

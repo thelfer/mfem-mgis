@@ -8,8 +8,8 @@
  * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
-#ifndef LIB_COMPUTERESULTANTFORCEONBOUNDARY_HXX
-#define LIB_COMPUTERESULTANTFORCEONBOUNDARY_HXX
+#ifndef LIB_MFEM_MGIS_COMPUTERESULTANTFORCEONBOUNDARY_HXX
+#define LIB_MFEM_MGIS_COMPUTERESULTANTFORCEONBOUNDARY_HXX
 
 #include "MFEMMGIS/AbstractNonLinearEvolutionProblem.hxx"
 #include "MFEMMGIS/PostProcessing/NonLinearEvolutionProblemPostProcessingBase.hxx"
@@ -99,7 +99,7 @@ namespace mfem_mgis {
     ~ComputeResultantForceOnBoundary() override;
   };  // end of struct ComputeResultantForceOnBoundary
 
-#endif /* MFEM_USE_MPI */
+#endif /* LIB_MFEM_MGIS_COMPUTERESULTANTFORCEONBOUNDARY_HXX */
 
   /*!
    * \brief specialisation of the `ComputeResultantForceOnBoundary`

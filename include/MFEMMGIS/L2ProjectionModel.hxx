@@ -8,8 +8,8 @@
  * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
-#ifndef LIB_MFEMMGIS_L2PROJECTIONMODEL_HXX
-#define LIB_MFEMMGIS_L2PROJECTIONMODEL_HXX
+#ifndef LIB_MFEM_MGIS_L2PROJECTIONMODEL_HXX
+#define LIB_MFEM_MGIS_L2PROJECTIONMODEL_HXX
 
 #include <map>
 #include <memory>
@@ -159,4 +159,4 @@ namespace mfem_mgis {
 
 }  // end of namespace mfem_mgis
 
-#endif /* LIB_MFEMMGIS_L2PROJECTIONMODEL_HXX */
+#endif /* LIB_MFEM_MGIS_L2PROJECTIONMODEL_HXX */

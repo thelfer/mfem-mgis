@@ -8,8 +8,8 @@
  * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
-#ifndef LIB_MFEMMGIS_POSTPROCESSING_CURVESWRITER_HXX
-#define LIB_MFEMMGIS_POSTPROCESSING_CURVESWRITER_HXX
+#ifndef LIB_MFEM_MGIS_POSTPROCESSING_CURVESWRITER_HXX
+#define LIB_MFEM_MGIS_POSTPROCESSING_CURVESWRITER_HXX
 
 #include <fstream>
 #include "MFEMMGIS/Config.hxx"
@@ -93,4 +93,4 @@ namespace mfem_mgis {
 
 }  // namespace mfem_mgis
 
-#endif /* LIB_MFEMMGIS_POSTPROCESSING_CURVESWRITER_HXX */
+#endif /* LIB_MFEM_MGIS_POSTPROCESSING_CURVESWRITER_HXX */

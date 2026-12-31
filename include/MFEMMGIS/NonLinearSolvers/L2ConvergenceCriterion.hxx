@@ -8,8 +8,8 @@
  * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
-#ifndef LIB_MFEMMGIS_NONLINEARSOLVERS_L2CONVERGENCECRITERION_HXX
-#define LIB_MFEMMGIS_NONLINEARSOLVERS_L2CONVERGENCECRITERION_HXX
+#ifndef LIB_MFEM_MGIS_NONLINEARSOLVERS_L2CONVERGENCECRITERION_HXX
+#define LIB_MFEM_MGIS_NONLINEARSOLVERS_L2CONVERGENCECRITERION_HXX
 
 #include <optional>
 #include "MFEMMGIS/Config.hxx"
@@ -62,7 +62,7 @@ namespace mfem_mgis {
      */
     L2ConvergenceCriterion(NonLinearEvolutionProblemImplementation<true>& p,
                            const Parameters& params);
-#endif /* MFEM_USE_MPI */
+#endif /* LIB_MFEM_MGIS_NONLINEARSOLVERS_L2CONVERGENCECRITERION_HXX */
     /*!
      * \brief constructor
      * \param[in] p: non linear evolution problem

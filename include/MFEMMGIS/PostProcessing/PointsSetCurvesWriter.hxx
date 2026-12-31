@@ -8,8 +8,8 @@
  * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
-#ifndef LIB_MFEMMGIS_POSTPROCESSING_POINTSSETCURVESWRITER_HXX
-#define LIB_MFEMMGIS_POSTPROCESSING_POINTSSETCURVESWRITER_HXX
+#ifndef LIB_MFEM_MGIS_POSTPROCESSING_POINTSSETCURVESWRITER_HXX
+#define LIB_MFEM_MGIS_POSTPROCESSING_POINTSSETCURVESWRITER_HXX
 
 #include <fstream>
 #include "MFEMMGIS/Config.hxx"
@@ -57,7 +57,7 @@ namespace mfem_mgis {
     [[nodiscard]] bool add(Context& ctx,
                            std::string_view n,
                            const GridFunction<true>& f) noexcept;
-#endif /* MFEM_USE_MPI */
+#endif /* LIB_MFEM_MGIS_POSTPROCESSING_POINTSSETCURVESWRITER_HXX */
     /*!
      * \brief add a grid function (sequential version)
      * \param[in, out] ctx: execution context

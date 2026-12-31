@@ -7,8 +7,8 @@
  * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
-#ifndef LIB_MFEM_MGIS_MODEL_BASE_HXX
-#define LIB_MFEM_MGIS_MODEL_BASE_HXX
+#ifndef LIB_MFEM_MGIS_MODELBASE_HXX
+#define LIB_MFEM_MGIS_MODELBASE_HXX
 
 #include <map>
 #include <vector>
@@ -231,4 +231,4 @@ namespace mfem_mgis {
 
 }  // end of namespace mfem_mgis
 
-#endif /* LIB_MFEM_MGIS_MODEL_BASE_HXX */
+#endif /* LIB_MFEM_MGIS_MODELBASE_HXX */

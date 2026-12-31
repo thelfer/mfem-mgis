@@ -8,8 +8,8 @@
  * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
-#ifndef LIB_MFEMMGIS_NONLINEARSOLVERS_ABSTRACTNONLINEARSOLVER_HXX
-#define LIB_MFEMMGIS_NONLINEARSOLVERS_ABSTRACTNONLINEARSOLVER_HXX
+#ifndef LIB_MFEM_MGIS_NONLINEARSOLVERS_ABSTRACTNONLINEARSOLVER_HXX
+#define LIB_MFEM_MGIS_NONLINEARSOLVERS_ABSTRACTNONLINEARSOLVER_HXX
 
 #include <functional>
 #include <memory>
@@ -42,7 +42,7 @@ namespace mfem_mgis {
      * \param[in] p: non linear evolution problem
      */
     AbstractNonLinearSolver(NonLinearEvolutionProblemImplementation<true>& p);
-#endif /* MFEM_USE_MPI */
+#endif /* LIB_MFEM_MGIS_NONLINEARSOLVERS_ABSTRACTNONLINEARSOLVER_HXX */
     //! \brief constructor
     AbstractNonLinearSolver(NonLinearEvolutionProblemImplementation<false>&);
     /*!

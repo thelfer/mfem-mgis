@@ -10,12 +10,12 @@
  * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
-#ifndef LIB_MFEMMGIS_GEOMETRY_HXX
-#define LIB_MFEMMGIS_GEOMETRY_HXX
+#ifndef LIB_MFEM_MGIS_GEOMETRY_HXX
+#define LIB_MFEM_MGIS_GEOMETRY_HXX
 
 #ifndef MGIS_HAVE_TFEL
 #error "TFEL support in MGIS is required"
-#endif /* MGIS_HAVE_TFEL */
+#endif /* LIB_MFEM_MGIS_GEOMETRY_HXX */
 
 #include <map>
 #include <string>

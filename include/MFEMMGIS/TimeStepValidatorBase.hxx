@@ -7,8 +7,8 @@
  * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
-#ifndef LIB_MFEMMGIS_TIMESTEPVALIDATORBASE_HXX
-#define LIB_MFEMMGIS_TIMESTEPVALIDATORBASE_HXX
+#ifndef LIB_MFEM_MGIS_TIMESTEPVALIDATORBASE_HXX
+#define LIB_MFEM_MGIS_TIMESTEPVALIDATORBASE_HXX
 
 #include <vector>
 #include "MFEMMGIS/Config.hxx"
@@ -48,4 +48,4 @@ namespace mfem_mgis {
 
 }  // end of namespace mfem_mgis
 
-#endif /* LIB_MFEMMGIS_TIMESTEPVALIDATORBASE_HXX */
+#endif /* LIB_MFEM_MGIS_TIMESTEPVALIDATORBASE_HXX */

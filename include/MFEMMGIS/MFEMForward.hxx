@@ -8,8 +8,8 @@
  * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
-#ifndef LIB_MFEM_MGIS_MFEM_FORWARD_HXX
-#define LIB_MFEM_MGIS_MFEM_FORWARD_HXX
+#ifndef LIB_MFEM_MGIS_MFEMFORWARD_HXX
+#define LIB_MFEM_MGIS_MFEMFORWARD_HXX
 
 #include <type_traits>
 #include "mfem/config/config.hpp"
@@ -54,7 +54,7 @@ namespace mfem {
   //
 #ifdef MFEM_USE_PETSC
   class PetscNonlinearSolver;
-#endif /* MFEM_USE_PETSC */
+#endif /* LIB_MFEM_MGIS_MFEMFORWARD_HXX */
 
 }  // end of namespace mfem
 

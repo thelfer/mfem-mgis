@@ -9,8 +9,8 @@
  * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
-#ifndef LIB_MFEMMGIS_EXPORTEDFIELDS_HXX
-#define LIB_MFEMMGIS_EXPORTEDFIELDS_HXX
+#ifndef LIB_MFEM_MGIS_EXPORTEDFIELDS_HXX
+#define LIB_MFEM_MGIS_EXPORTEDFIELDS_HXX
 
 #include <optional>
 #include <set>
@@ -72,4 +72,4 @@ namespace mfem_mgis {
 
 }  // end of namespace mfem_mgis
 
-#endif /* LIB_MFEMMGIS_EXPORTEDFIELDS_HXX */
+#endif /* LIB_MFEM_MGIS_EXPORTEDFIELDS_HXX */

@@ -7,8 +7,8 @@
  * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
-#ifndef LIB_MFEM_MGIS_EXIT_STATUS_HXX
-#define LIB_MFEM_MGIS_EXIT_STATUS_HXX
+#ifndef LIB_MFEM_MGIS_EXITSTATUS_HXX
+#define LIB_MFEM_MGIS_EXITSTATUS_HXX
 
 #include "MFEMMGIS/Config.hxx"
 
@@ -132,7 +132,7 @@ namespace mfem_mgis {
      * \param[in] c: MPI communicator
      */
     void synchronize(const MPI_Comm c) noexcept;
-#endif /* MFEM_USE_MPI */
+#endif /* LIB_MFEM_MGIS_EXITSTATUS_HXX */
     //! \brief destructor
     inline ~ExitStatus() noexcept = default;
 

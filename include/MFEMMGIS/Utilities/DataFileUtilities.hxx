@@ -8,8 +8,8 @@
  * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
-#ifndef LIB_MFEMMGIS_UTILITIES_DATAFILEUTILITIES_HXX
-#define LIB_MFEMMGIS_UTILITIES_DATAFILEUTILITIES_HXX 1
+#ifndef LIB_MFEM_MGIS_UTILITIES_DATAFILEUTILITIES_HXX
+#define LIB_MFEM_MGIS_UTILITIES_DATAFILEUTILITIES_HXX 1
 
 #include <iosfwd>
 #include <string>
@@ -70,4 +70,4 @@ namespace mfem_mgis {
 
 }  // end of namespace mfem_mgis
 
-#endif /* LIB_MFEMMGIS_UTILITIES_DATAFILEUTILITIES_HXX */
+#endif /* LIB_MFEM_MGIS_UTILITIES_DATAFILEUTILITIES_HXX */

@@ -9,8 +9,8 @@
  * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
-#ifndef LIB_MFEMMGIS_ALGORITHMS_IXX
-#define LIB_MFEMMGIS_ALGORITHMS_IXX
+#ifndef LIB_MFEM_MGIS_ALGORITHMS_IXX
+#define LIB_MFEM_MGIS_ALGORITHMS_IXX
 
 namespace mfem_mgis {
 
@@ -87,4 +87,4 @@ namespace mfem_mgis {
 
 }  // namespace mfem_mgis
 
-#endif /* LIB_MFEMMGIS_ALGORITHMS_IXX */
+#endif /* LIB_MFEM_MGIS_ALGORITHMS_IXX */

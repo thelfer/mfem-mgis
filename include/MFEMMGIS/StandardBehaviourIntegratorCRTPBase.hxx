@@ -8,8 +8,8 @@
  * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
-#ifndef LIB_MFEM_MGIS_ISOTROPICSTANDARDBEHAVIOURINTEGRATORCRTPBASE_HXX
-#define LIB_MFEM_MGIS_ISOTROPICSTANDARDBEHAVIOURINTEGRATORCRTPBASE_HXX
+#ifndef LIB_MFEM_MGIS_STANDARDBEHAVIOURINTEGRATORCRTPBASE_HXX
+#define LIB_MFEM_MGIS_STANDARDBEHAVIOURINTEGRATORCRTPBASE_HXX
 
 #include <mfem/linalg/densemat.hpp>
 #include "MFEMMGIS/BehaviourIntegratorBase.hxx"
@@ -111,7 +111,7 @@ namespace mfem_mgis {
     mfem::Vector shape;
     //! \brief matrix used to store the derivatives of the shape functions
     mfem::DenseMatrix dshape;
-#endif
+#endif /* LIB_MFEM_MGIS_STANDARDBEHAVIOURINTEGRATORCRTPBASE_HXX */
 
   };  // end of StandardBehaviourIntegratorCRTPBase
 

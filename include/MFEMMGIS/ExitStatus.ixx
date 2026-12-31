@@ -8,8 +8,8 @@
  * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
-#ifndef LIB_MFEM_MGIS_EXIT_STATUS_IXX
-#define LIB_MFEM_MGIS_EXIT_STATUS_IXX
+#ifndef LIB_MFEM_MGIS_EXITSTATUS_IXX
+#define LIB_MFEM_MGIS_EXITSTATUS_IXX
 
 namespace mfem_mgis {
 
@@ -49,4 +49,4 @@ namespace mfem_mgis {
 
 }  // end of namespace mfem_mgis
 
-#endif /* LIB_MFEM_MGIS_EXIT_STATUS_IXX */
+#endif /* LIB_MFEM_MGIS_EXITSTATUS_IXX */
