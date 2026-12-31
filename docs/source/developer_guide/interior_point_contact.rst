@@ -61,6 +61,16 @@ Files and classes
        (:cxx:`InteriorPointContactScaling`), the starting points
        (:cxx:`solveFromSeveralStartingPoints`), the mapping back of the
        SOCCP forces to the contact loads).
+   * - ``src/InteriorPointContactCondensedModel.cxx``,
+       ``include/MFEMMGIS/Constraints/InteriorPointContactCondensedModel.hxx``
+     - the condensation of the structure on the contact nodes by MUMPS
+       (:cxx:`InteriorPointContactCondensation`), performed once per Newton
+       iteration, and the model of the condensed problem
+       (:cxx:`InteriorPointContactCondensedModel`), whose linear step is a dense
+       factorization. Both are used by
+       :cxx:`InteriorPointContactResolution::solveCondensedProblem`, in
+       sequential and in parallel computations: the condensed problem is
+       gathered and solved on the first process.
    * - ``src/InteriorPointContactParallelModel.cxx``,
        ``include/MFEMMGIS/Constraints/InteriorPointContactParallelModel.hxx``
      - the parallel extended model (scope 2): the state and the contact
@@ -75,7 +85,7 @@ Files and classes
      - the scope-1 friction barrier law: the primal-dual linearization, the
        error on the friction equations, the log-barrier homotopy of the
        ball section of the cone, the schedule parameters
-       (``InteriorPointTolerance`` and companions), the fraction-to-the-
+       (``InteriorPointTheta`` and companions), the fraction-to-the-
        boundary corrections.
    * - ``src/RigidBodyUnilateralContact.cxx``
      - the constraint side: the candidate collection and the resolution
@@ -108,8 +118,8 @@ The Newton flow
 
 Scope 1: the friction law enters the coupled KKT system as unknowns
 following the multiplier rows; the barrier schedule drives the active-set
-iterations (the first internal solve frictionless, then the path descends
-to the limit). The resolution is a driver sequence inside the Newton
+iterations (the nodes stick during the first internal solve, then the path
+descends to the limit). The resolution is a driver sequence inside the Newton
 iteration, the friction corrections applied in full and brought back into
 the balls. The barrier parameter is only reduced once the friction equations
 are satisfied.
@@ -158,12 +168,13 @@ The unit tests (:ref:`mfem_mgis_contact_and_friction_tests`):
 cone helpers and the rows), ``InteriorPointContactExtendedTest`` (the
 extended system), ``InteriorPointContactResolutionTest`` (the driver, the
 mapping back, the starting points),
-``InteriorPointContactParallelTestP`` (the two-process agreement),
+``InteriorPointContactParallelTestP`` (the two-process agreement, the condensed
+problem against the coupled system),
 ``RigidBodyUnilateralContactInteriorPointContactTest`` (the constraint
 dispatch), ``InteriorPointContactComparisonTest`` (the comparison to the
 augmented Lagrangian law), ``ContactFrictionExtraRowsTest`` (the
-remote-column numbering regression). The benchmark variants, which are in the
-``stress`` tier: ``Cast3MCoulomb3DTestIPM``,
+remote-column numbering regression). The benchmark variants, whose categories
+are given in :doc:`continuous_integration`: ``Cast3MCoulomb3DTestIPM``,
 ``Cast3MCoulomb3DTestIPMP``, ``Cast3MCoulomb3DTestIPMContact``,
 ``Cast3MCoulomb3DTestIPMContactP`` and the SSNP157 interior point
 variants (selected by the ``MFEM_MGIS_IPM_FRICTION`` /

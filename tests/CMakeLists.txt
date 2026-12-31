@@ -1903,8 +1903,14 @@ if(MFEM_MGIS_HAVE_TFEL)
   # reduced SOCCP path following resolves the contact membership and the
   # friction state together, the reactions checked against the same Cast3M
   # reference values as the augmented Lagrangian runs. Lagrange multipliers
-  # route, stress tier (the FE-scale path following is the slowest of the
-  # four); the two-process variant is registered below
+  # route, stress tier; the two-process variant is registered below
+  # The condensation of the structure on the contact nodes needs MUMPS: without
+  # it, the tests of this resolution last minutes
+  if(MFEM_USE_MUMPS)
+    set(InteriorPointContactBenchmarksLabels "stress")
+  else()
+    set(InteriorPointContactBenchmarksLabels "stress;heavy")
+  endif()
   add_test(NAME Cast3MCoulomb3DTestIPMContact
            COMMAND ./Cast3MCoulomb3DTest
                    ${Cast3MCoulomb3DTestParameters} "--parallel" "0"
@@ -1913,7 +1919,8 @@ if(MFEM_MGIS_HAVE_TFEL)
   set_property(TEST Cast3MCoulomb3DTestIPMContact PROPERTY DEPENDS
                BehaviourTest)
   set_property(TEST Cast3MCoulomb3DTestIPMContact PROPERTY TIMEOUT 5400)
-  set_property(TEST Cast3MCoulomb3DTestIPMContact PROPERTY LABELS "stress;heavy")
+  set_property(TEST Cast3MCoulomb3DTestIPMContact
+               PROPERTY LABELS ${InteriorPointContactBenchmarksLabels})
   set_property(TEST Cast3MCoulomb3DTestIPMContact
                PROPERTY ENVIRONMENT "MFEM_MGIS_IPM_CONTACT=1")
   # Cast3MCoulomb3DTestIPMContactP: the same benchmark on two processes,
@@ -1934,7 +1941,8 @@ if(MFEM_MGIS_HAVE_TFEL)
     set_property(TEST Cast3MCoulomb3DTestIPMContactP PROPERTY DEPENDS
                  BehaviourTest)
     set_property(TEST Cast3MCoulomb3DTestIPMContactP PROPERTY TIMEOUT 5400)
-    set_property(TEST Cast3MCoulomb3DTestIPMContactP PROPERTY LABELS "stress;heavy")
+    set_property(TEST Cast3MCoulomb3DTestIPMContactP
+                 PROPERTY LABELS ${InteriorPointContactBenchmarksLabels})
     set_property(TEST Cast3MCoulomb3DTestIPMContactP
                  PROPERTY ENVIRONMENT "MFEM_MGIS_IPM_CONTACT=1")
   endif()
@@ -2073,8 +2081,23 @@ if(MFEM_MGIS_HAVE_TFEL)
   endif()
   set_tests_properties(
     ${SSNP157RollerOnRubberTestsIPMContact}
-    PROPERTIES DEPENDS BehaviourTest TIMEOUT 5400 LABELS "stress;heavy"
+    PROPERTIES DEPENDS BehaviourTest TIMEOUT 5400
+               LABELS "${InteriorPointContactBenchmarksLabels}"
                ENVIRONMENT "MFEM_MGIS_IPM_CONTACT=1")
+  set_property(TEST SSNP157RollerOnRubberTestFineIPMContact
+               PROPERTY LABELS "stress;heavy")
+  # SSNP157RollerOnRubberTestIPM: the coarse mesh in the friction-only interior
+  # point resolution. The friction is the only restraint of the belt during the
+  # rolling stage: the resolution must not remove it, even at the beginning of a
+  # time step
+  add_test(NAME SSNP157RollerOnRubberTestIPM
+           COMMAND ./SSNP157RollerOnRubberTest
+                   "--length-elements" "60" "--height-elements" "5"
+                   ${SSNP157RollerOnRubberTestParameters})
+  set_tests_properties(
+    SSNP157RollerOnRubberTestIPM
+    PROPERTIES DEPENDS BehaviourTest TIMEOUT 5400 LABELS "stress;standard"
+               ENVIRONMENT "MFEM_MGIS_IPM_FRICTION=1")
   # SSNP157RollerOnRubberTestFineIPM: the benchmark mesh in the friction-only
   # interior point resolution of the Coulomb friction law (issue #599): the
   # friction forces are the unknowns of the
@@ -2089,12 +2112,8 @@ if(MFEM_MGIS_HAVE_TFEL)
   set_property(TEST SSNP157RollerOnRubberTestFineIPM
                PROPERTY DEPENDS BehaviourTest)
   set_property(TEST SSNP157RollerOnRubberTestFineIPM PROPERTY TIMEOUT 5400)
-  # the rolling stage of the fine mesh fails: the weak tangential mode of the
-  # free belt, step 2 of 240, non finite residual. Known limitation of the
-  # friction-only resolution, listed in PR #611, excluded from the check
-  # targets
   set_property(TEST SSNP157RollerOnRubberTestFineIPM
-               PROPERTY LABELS "stress;heavy;broken")
+               PROPERTY LABELS "stress;heavy")
   set_property(TEST SSNP157RollerOnRubberTestFineIPM
                PROPERTY ENVIRONMENT "MFEM_MGIS_IPM_FRICTION=1")
   # SSNP157RollerOnRubberTestFineIPMP: the same run on two processes, the
@@ -2112,10 +2131,8 @@ if(MFEM_MGIS_HAVE_TFEL)
     set_property(TEST SSNP157RollerOnRubberTestFineIPMP
                  PROPERTY DEPENDS BehaviourTest)
     set_property(TEST SSNP157RollerOnRubberTestFineIPMP PROPERTY TIMEOUT 5400)
-    # fails like the sequential run: listed in PR #611, excluded from the
-    # check targets
     set_property(TEST SSNP157RollerOnRubberTestFineIPMP
-                 PROPERTY LABELS "stress;heavy;broken")
+                 PROPERTY LABELS "stress;heavy")
     set_property(TEST SSNP157RollerOnRubberTestFineIPMP
                  PROPERTY ENVIRONMENT "MFEM_MGIS_IPM_FRICTION=1")
   endif()
@@ -3116,16 +3133,3 @@ install(
   FILES ex3CMakeLists.txt
   DESTINATION ${EX3_DIR}
   RENAME CMakeLists.txt)
-
-# Test categories (docs/source/developer_guide/continuous_integration.rst):
-# a test which carries no category label is light. The label is applied at
-# the configure time to every test added above, so that a new test is run by
-# every check target until it is measured and classified
-get_directory_property(mfem_mgis_directory_tests TESTS)
-foreach(mfem_mgis_directory_test IN LISTS mfem_mgis_directory_tests)
-  get_property(mfem_mgis_directory_test_labels
-               TEST ${mfem_mgis_directory_test} PROPERTY LABELS)
-  if(NOT mfem_mgis_directory_test_labels)
-    set_tests_properties(${mfem_mgis_directory_test} PROPERTIES LABELS light)
-  endif()
-endforeach()

@@ -1116,8 +1116,12 @@ augmented Lagrangian law remains the default: the interior point
 resolutions are the alternative at the tight tolerances and at the
 marginal stick/slip front states. In parallel computations the coupled
 system is factorized by MUMPS (the iterative solver stagnates on the
-indefinite system), and the path-following rescue of a stalled iteration
-runs on the sequential resolution only.
+indefinite system).
+
+``InteriorPointContact`` is much faster if ``MFEM`` is built with ``MUMPS``, in
+sequential computations as well: the structure is then condensed on the contact
+nodes, and its tangent is only factorized once per Newton iteration. Without
+``MUMPS``, it is factorized ten to twenty times per Newton iteration.
 
 The same snippet as above, with the friction-only interior point
 resolution:
@@ -1134,6 +1138,7 @@ resolution:
                                        {"Normal",
                                         mfem_mgis::list{0.0, 1.0}}}}}},
            {"Boundaries", mfem_mgis::list{1}},
+           {"Strategy", "LagrangeMultipliers"},
            {"FrictionModel",
             mfem_mgis::dict{
                 {"Coulomb",
@@ -1154,7 +1159,7 @@ and the full contact-friction resolution:
        or_die;
 
 With the ``InteriorPoint`` method, the schedule of the barrier homotopy is
-tuned by the optional ``InteriorPointTolerance``, ``InteriorPointTheta``,
+tuned by the optional ``InteriorPointTheta``,
 ``InteriorPointKappa``, ``InteriorPointFloor``, ``InteriorPointMargin``
 and ``InteriorPointBarrierStiffness`` keys of the model dictionary (see
 the theory manual). The interior point tests are described in the

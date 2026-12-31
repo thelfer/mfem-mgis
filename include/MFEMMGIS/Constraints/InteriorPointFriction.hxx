@@ -54,7 +54,9 @@ namespace mfem_mgis {
    * the linear solves belong to the enforcement machinery which drives it
    * (the specification, section 9.3). The nodes whose cone radius is not
    * positive carry no friction: their barrier equations and their Hessian
-   * blocks vanish.
+   * blocks vanish. The nodes whose cone radius is infinite, because their
+   * normal force is not known yet, stick: their slip vanishes, whatever their
+   * friction force.
    *
    * \see RigidBodyUnilateralContact, ContactConstraintBase
    */
@@ -75,17 +77,13 @@ namespace mfem_mgis {
       /// gap at the start), and the conditioning anchor
       /// `barrier_stiffness c^2 / (2 k)`, `k` being the stiffness of the
       /// nodes: the barrier Hessian at the center of the balls is then
-      /// `theta barrier_stiffness / k`, which is large with respect to the
-      /// compliance of the structure in any system of units. A weakly
-      /// conditioned start makes the first Newton step overshoot the balls (the
-      /// linearization is nearly tangent to the root), pin the forces at
-      /// the machine-precision margin, and turn the Newton iteration into
-      /// a crawling sequence
+      /// `theta barrier_stiffness / k` in any system of units
       real theta = 1.0;
       /// \brief the barrier stiffness at the start of the schedule: the
       /// barrier Hessian at the center of the balls is
-      /// `theta barrier_stiffness / k`
-      real barrier_stiffness = 1e3;
+      /// `theta barrier_stiffness / k`. The friction may be the only restraint
+      /// of the structure: at the start, it must be stiffer than the nodes
+      real barrier_stiffness = 0.1;
       /// \brief the schedule: `mu_b <- kappa mu_b`
       real kappa = 0.2;
       /// \brief the path limit: `mu_min = floor max(c)^2 / k`. The barrier
@@ -94,8 +92,6 @@ namespace mfem_mgis {
       real floor = 1e-10;
       /// \brief the fraction-to-the-boundary margin on the balls
       real margin = 1e-13;
-      /// \brief the tolerance on the barrier equations of the Newton iteration
-      real tolerance = 1e-13;
     };  // end of struct Parameters
 
     /*!
@@ -127,7 +123,8 @@ namespace mfem_mgis {
      * \brief set the cone radii of the nodes
      * \param[in, out] ctx: execution context
      * \param[in] radii: one radius per node, `c_i = mu P_i`: the nodes
-     * whose radius is not positive carry no friction
+     * whose radius is not positive carry no friction, the nodes whose radius is
+     * infinite stick
      * \return true on success
      * \note the law holds no friction-force state (the forces belong to the
      * caller and are passed to the barrier evaluation as a parameter): this
@@ -138,6 +135,8 @@ namespace mfem_mgis {
      * outside the refreshed ball
      */
     bool setConeRadii(Context& ctx, const mfem::Vector& radii);
+    //! \return the largest finite cone radius, zero if there is none
+    [[nodiscard]] real largestConeRadius() const noexcept;
     /*!
      * \brief start a resolution: reset the barrier parameter
      * \param[in, out] ctx: execution context
@@ -187,11 +186,14 @@ namespace mfem_mgis {
      * \brief error on the friction forces due to the barrier equations
      * \param[in] T: the friction forces, flat, `n_nodes * n_t` entries
      * \param[in] sigma: the slips, same layout as `T`
-     * \return the largest correction of the friction forces required by the
-     * barrier equations, divided by the largest cone radius
-     * \note the correction of a node is the solution of
-     * `(mu_b H(T) + I / k) dT = -(sigma + mu_b g(T))`, `k` being the stiffness
-     * given to `startResolution`
+     * \return the largest distance between the friction forces and the ones
+     * which satisfy the barrier equations, divided by the largest cone radius
+     * \note the friction force `T'` which satisfies the barrier equation of a
+     * node is the solution of `sigma + (T' - T) / k + mu_b g(T') = 0`, `k`
+     * being the stiffness given to `startResolution`. This equation is not
+     * linearised: close to the boundary of the ball, the linearised correction
+     * vanishes whatever the slip, even if it has the direction of the friction
+     * force
      */
     [[nodiscard]] real barrierError(const mfem::Vector& T,
                                     const mfem::Vector& sigma) const noexcept;
@@ -261,10 +263,6 @@ namespace mfem_mgis {
      */
     [[nodiscard]] bool scheduleDone() const noexcept;
     /*!
-     * \brief the tolerance on the barrier equations of the Newton iteration
-     */
-    [[nodiscard]] real tolerance() const noexcept { return this->p.tolerance; }
-    /*!
      * \brief the tangential dimension
      */
     [[nodiscard]] std::size_t tangentialDimension() const noexcept {
@@ -275,12 +273,6 @@ namespace mfem_mgis {
      */
     [[nodiscard]] std::size_t activeNodeCount() const noexcept {
       return this->n_active;
-    }
-    /*!
-     * \brief the cone radii
-     */
-    [[nodiscard]] const mfem::Vector& coneRadii() const noexcept {
-      return this->radii;
     }
     /*!
      * \brief set the barrier parameter (the restoration of a saved state)

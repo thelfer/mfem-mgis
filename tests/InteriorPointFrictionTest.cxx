@@ -10,6 +10,7 @@
 #include <cstdlib>
 #include <iomanip>
 #include <iostream>
+#include <limits>
 #include <sstream>
 #include <vector>
 #include "TFEL/Tests/TestCase.hxx"
@@ -140,7 +141,7 @@ namespace {
           res = std::max(res, std::abs(F2[r]));
         }
         info.trace.emplace_back(ipf.barrierParameter(), res);
-        if (res <= ipf.tolerance()) {
+        if (res <= 1e-13) {
           return;
         }
         // the coupled matrix [[A, E], [S, mu_b H]]
@@ -220,6 +221,14 @@ namespace {
     return info;
   }
 
+  // the homotopy of this file is primal: contrary to the primal-dual one of the
+  // library, it needs a soft barrier at the start
+  InteriorPointFriction::Parameters primalParameters() {
+    auto parameters = InteriorPointFriction::Parameters{};
+    parameters.barrier_stiffness = 1e3;
+    return parameters;
+  }
+
   // the disjunctive law at the output (the acceptance criterion of the
   // specification, section 8)
   bool lawCheck(const mfem::Vector& T,
@@ -276,6 +285,8 @@ struct InteriorPointFrictionTest final : public tfel::tests::TestCase {
     this->testPrimalDualLinearization();
     this->testBallStepBound();
     this->testConeRadiiAndInteriorization();
+    this->testStickingNode();
+    this->testBarrierError();
     this->testHomotopy1DSlip();
     this->testRadiusSweep();
     this->testNewtonQuadratic();
@@ -321,12 +332,12 @@ struct InteriorPointFrictionTest final : public tfel::tests::TestCase {
     radii[2] = 0.5;
     TFEL_TESTS_ASSERT(ipf.setConeRadii(ctx, radii));
     TFEL_TESTS_CHECK_EQUAL(ipf.activeNodeCount(), 2u);
-    // the initial barrier: the conditioning anchor dominates here:
+    // the initial barrier:
     // theta * max(|slip_scale| * c_max, barrier_stiffness * c_max^2 / 2)
-    TFEL_TESTS_ASSERT(ipf.startResolution(ctx, 0.3));
-    TFEL_TESTS_CHECK_EQUAL(ipf.barrierParameter(), 2000.0);
+    TFEL_TESTS_ASSERT(ipf.startResolution(ctx, 0.01));
+    TFEL_TESTS_CHECK(std::abs(ipf.barrierParameter() - 0.2) < 1e-14);
     TFEL_TESTS_ASSERT(ipf.startResolution(ctx, 5.0));
-    TFEL_TESTS_CHECK_EQUAL(ipf.barrierParameter(), 2000.0);
+    TFEL_TESTS_CHECK_EQUAL(ipf.barrierParameter(), 10.0);
     // the geometric schedule, down to the path limit
     std::size_t steps = 0;
     while (ipf.advanceSchedule(ctx)) {
@@ -496,11 +507,80 @@ struct InteriorPointFrictionTest final : public tfel::tests::TestCase {
     TFEL_TESTS_CHECK_EQUAL(ipf.activeNodeCount(), 2u);
   }
 
-  void testHomotopy1DSlip() {
+  // the error on the friction forces is not linearised
+  void testBarrierError() {
     using namespace mfem_mgis;
     auto ctx = Context{};
     auto ipf = InteriorPointFriction{};
     TFEL_TESTS_ASSERT(ipf.configure(ctx, 1));
+    auto radii = mfem::Vector(1);
+    radii[0] = 1;
+    TFEL_TESTS_ASSERT(ipf.setConeRadii(ctx, radii));
+    TFEL_TESTS_ASSERT(ipf.startResolution(ctx, 1, 1));
+    while (ipf.advanceSchedule(ctx)) {
+    }
+    // a force on the boundary of the ball balances a slip which has the
+    // opposite direction, and does not balance a slip which has its direction
+    auto force = mfem::Vector(1);
+    force[0] = 1 - ipf.barrierParameter();
+    auto slip = mfem::Vector(1);
+    slip[0] = -1;
+    TFEL_TESTS_CHECK(ipf.barrierError(force, slip) < 1e-6);
+    slip[0] = 1;
+    TFEL_TESTS_CHECK(ipf.barrierError(force, slip) > 0.9);
+  }  // end of testBarrierError
+
+  // a node whose cone radius is infinite sticks: its equation is a null slip
+  void testStickingNode() {
+    using namespace mfem_mgis;
+    auto ctx = Context{};
+    auto ipf = InteriorPointFriction{};
+    TFEL_TESTS_ASSERT(ipf.configure(ctx, 1));
+    auto radii = mfem::Vector(2);
+    radii[0] = std::numeric_limits<real>::infinity();
+    radii[1] = 2;
+    TFEL_TESTS_ASSERT(ipf.setConeRadii(ctx, radii));
+    TFEL_TESTS_CHECK_EQUAL(ipf.largestConeRadius(), 2.0);
+    TFEL_TESTS_ASSERT(ipf.startResolution(ctx, 0));
+    TFEL_TESTS_CHECK(std::abs(ipf.barrierParameter() - 0.2) < 1e-14);
+    auto forces = mfem::Vector(2);
+    forces[0] = 100;
+    forces[1] = 1;
+    ipf.interiorizeForces(forces);
+    TFEL_TESTS_CHECK_EQUAL(forces[0], 100.0);
+    auto slips = mfem::Vector(2);
+    slips = 0.5;
+    auto residual = mfem::Vector(2);
+    TFEL_TESTS_ASSERT(ipf.barrierResidual(ctx, forces, slips, residual));
+    TFEL_TESTS_CHECK_EQUAL(residual[0], 0.5);
+    for (const auto is_primal_dual : {true, false}) {
+      auto hessian = mfem::SparseMatrix(2, 2);
+      TFEL_TESTS_ASSERT(is_primal_dual
+                            ? ipf.primalDualHessian(ctx, forces, hessian)
+                            : ipf.barrierHessian(ctx, forces, hessian));
+      hessian.Finalize();
+      TFEL_TESTS_CHECK_EQUAL(hessian.RowSize(0), 0);
+      TFEL_TESTS_CHECK_EQUAL(hessian.RowSize(1), 1);
+    }
+    // the friction force of a sticking node is not bounded
+    auto correction = mfem::Vector(2);
+    correction = 50.0;
+    ipf.applyPrimalDualCorrection(forces, correction);
+    TFEL_TESTS_CHECK_EQUAL(forces[0], 150.0);
+    TFEL_TESTS_CHECK(std::abs(forces[1]) < 2);
+    // the error on the barrier equations does not count it
+    TFEL_TESTS_CHECK(std::isfinite(ipf.barrierError(forces, slips)));
+    // there is nothing to resolve if all the nodes stick
+    radii = std::numeric_limits<real>::infinity();
+    TFEL_TESTS_ASSERT(ipf.setConeRadii(ctx, radii));
+    TFEL_TESTS_CHECK(ipf.scheduleDone());
+  }
+
+  void testHomotopy1DSlip() {
+    using namespace mfem_mgis;
+    auto ctx = Context{};
+    auto ipf = InteriorPointFriction{};
+    TFEL_TESTS_ASSERT(ipf.configure(ctx, 1, primalParameters()));
     auto radii = mfem::Vector(1);
     radii[0] = 1.0;  // the slip is forced: |T_eq| = 2 > c
     TFEL_TESTS_ASSERT(ipf.setConeRadii(ctx, radii));
@@ -526,7 +606,7 @@ struct InteriorPointFrictionTest final : public tfel::tests::TestCase {
     auto ctx = Context{};
     for (const real c : {0.5, 1.0, 1.5, 1.9}) {
       auto ipf = InteriorPointFriction{};
-      TFEL_TESTS_ASSERT(ipf.configure(ctx, 1));
+      TFEL_TESTS_ASSERT(ipf.configure(ctx, 1, primalParameters()));
       auto radii = mfem::Vector(1);
       radii[0] = c;
       TFEL_TESTS_ASSERT(ipf.setConeRadii(ctx, radii));
@@ -548,7 +628,7 @@ struct InteriorPointFrictionTest final : public tfel::tests::TestCase {
     using namespace mfem_mgis;
     auto ctx = Context{};
     auto ipf = InteriorPointFriction{};
-    TFEL_TESTS_ASSERT(ipf.configure(ctx, 1));
+    TFEL_TESTS_ASSERT(ipf.configure(ctx, 1, primalParameters()));
     auto radii = mfem::Vector(1);
     // the radius 1.5 with the unit tangent: the coupled matrix of the
     // first Newton step is not degenerate (mu_b^0 H != A), unlike the
@@ -594,7 +674,7 @@ struct InteriorPointFrictionTest final : public tfel::tests::TestCase {
     auto ipf = InteriorPointFriction{};
     const int nt = 2;  // the 3D tangent basis
     const int na = 2;
-    TFEL_TESTS_ASSERT(ipf.configure(ctx, nt));
+    TFEL_TESTS_ASSERT(ipf.configure(ctx, nt, primalParameters()));
     auto radii = mfem::Vector(na);
     radii[0] = 1.5;  // the slip node
     radii[1] = 1.0;  // the stick node

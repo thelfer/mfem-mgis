@@ -117,35 +117,35 @@ add_custom_target(build-tests)
 # The tests are classified in three categories by their measured duration on
 # the reference machine (docs/source/developer_guide/continuous_integration.rst):
 # `light` below 30 s, `standard` up to 60 s and `heavy` above 60 s. The
-# categories are carried by the test labels: a test which carries no category
-# label is light. A heavy test which is a known failure also carries the
-# `broken` label: it is listed in PR #611 and excluded from every target.
-# `check-light` runs the light tests; `check-standard` runs the light and
-# standard tests, it is the CI default; `check` and `check-all` run every
-# working test, the heavy contact benchmarks included, which take most of
-# the test time
+# `standard` and `heavy` categories are carried by the test labels: a test
+# which carries none of them is light. A heavy test which is a known failure
+# also carries the `broken` label: it is listed in PR #611 and excluded from
+# every target. `check-light` runs the light tests; `check`, which is used by
+# the contributors and by Spack, and `check-standard`, which is used by the CI,
+# run the light and standard tests; `check-all` runs every working test, the
+# heavy contact benchmarks included, which take most of the test time
 if(CMAKE_CONFIGURATION_TYPES)
    add_custom_target(check-light COMMAND 
-     ${CMAKE_CTEST_COMMAND} -T test --output-on-failure -L light -C $<CONFIGURATION>
-     DEPENDS build-tests)
+     ${CMAKE_CTEST_COMMAND} -T test --output-on-failure -LE "standard|heavy" -C $<CONFIGURATION>
+     DEPENDS build-tests VERBATIM)
    add_custom_target(check-standard COMMAND 
      ${CMAKE_CTEST_COMMAND} -T test --output-on-failure -LE heavy -C $<CONFIGURATION>
      DEPENDS build-tests)
    add_custom_target(check COMMAND 
-     ${CMAKE_CTEST_COMMAND} -T test --output-on-failure -LE broken -C $<CONFIGURATION>
+     ${CMAKE_CTEST_COMMAND} -T test --output-on-failure -LE heavy -C $<CONFIGURATION>
      DEPENDS build-tests)
    add_custom_target(check-all COMMAND 
      ${CMAKE_CTEST_COMMAND} -T test --output-on-failure -LE broken -C $<CONFIGURATION>
      DEPENDS build-tests)
 else(CMAKE_CONFIGURATION_TYPES)
    add_custom_target(check-light COMMAND 
-     ${CMAKE_CTEST_COMMAND} -T test --output-on-failure -L light
-     DEPENDS build-tests)
+     ${CMAKE_CTEST_COMMAND} -T test --output-on-failure -LE "standard|heavy"
+     DEPENDS build-tests VERBATIM)
    add_custom_target(check-standard COMMAND 
      ${CMAKE_CTEST_COMMAND} -T test --output-on-failure -LE heavy
      DEPENDS build-tests)
    add_custom_target(check COMMAND 
-     ${CMAKE_CTEST_COMMAND} -T test --output-on-failure -LE broken
+     ${CMAKE_CTEST_COMMAND} -T test --output-on-failure -LE heavy
      DEPENDS build-tests)
    add_custom_target(check-all COMMAND 
      ${CMAKE_CTEST_COMMAND} -T test --output-on-failure -LE broken

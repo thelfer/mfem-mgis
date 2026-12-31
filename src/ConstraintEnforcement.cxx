@@ -437,9 +437,8 @@ namespace mfem_mgis {
         // #599): the active candidate rows carrying a positive cone
         // radius. The radii are set by the constraint at the active-set
         // iterations (updateFrictionState); on the first build they are
-        // zero and the constraint carries no friction unknown: the first
-        // internal solve is the frictionless coupled solve, which provides
-        // the normal forces reading the cone radii
+        // infinite: the nodes stick during the first internal solve, which
+        // provides the normal forces reading the cone radii
         if (const auto* const contact =
                 dynamic_cast<const ContactConstraintBase*>(c.get())) {
           if (contact->hasInteriorPointFriction()) {

@@ -258,10 +258,6 @@ namespace mfem_mgis::unit_tests {
       for (auto rl = 0; rl != static_cast<int>(this->owned_rows.size()); ++rl) {
         this->global_rhs[rl] = this->rows[this->owned_rows[rl]].d_final * t;
       }
-      // the right-hand side of the global rows depends on the time: the
-      // revision of the constraint data is marked, see
-      // AbstractConstraint::getConstraintDataRevision
-      this->markConstraintDataChanged();
       return true;
     }  // end of updateConstraintValue
     mfem_mgis::OptionalReference<const mfem::SparseMatrix> getGlobalRows()

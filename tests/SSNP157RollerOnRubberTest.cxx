@@ -114,8 +114,7 @@ namespace {
                    return stage == Stage::PRESSING ? 3 * t : 3;
                  })) |
         or_die;
-    if ((stage == Stage::PRESSING) ||
-        (getenv("SSNP157_BC_IN_ROLLING") != nullptr)) {
+    if (stage == Stage::PRESSING) {
       problem.addBoundaryCondition(
           ctx, std::make_unique<UniformDirichletBoundaryCondition>(
                    problem.getFiniteElementDiscretization(), 2, 0)) |

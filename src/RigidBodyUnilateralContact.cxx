@@ -1016,8 +1016,7 @@ namespace mfem_mgis {
         }
         uzawa_tolerance = t;
         uzawa_tolerance_found = true;
-      } else if (name == "InteriorPointTolerance" ||
-                 name == "InteriorPointTheta" || name == "InteriorPointKappa" ||
+      } else if (name == "InteriorPointTheta" || name == "InteriorPointKappa" ||
                  name == "InteriorPointFloor" ||
                  name == "InteriorPointMargin") {
         // the schedule parameters of the interior point resolution of the
@@ -1028,12 +1027,7 @@ namespace mfem_mgis {
                 "' must be a real");
         }
         const auto v = get<real>(throwing, model_parameters, name);
-        if (name == "InteriorPointTolerance") {
-          if (!(v > 0.0)) {
-            raise("the InteriorPointTolerance parameter must be positive");
-          }
-          ipm_parameters.tolerance = v;
-        } else if (name == "InteriorPointTheta") {
+        if (name == "InteriorPointTheta") {
           if (!(v > 0.0)) {
             raise("the InteriorPointTheta parameter must be positive");
           }
@@ -1057,9 +1051,8 @@ namespace mfem_mgis {
         ipm_params_found = true;
       } else if (name == "InteriorPointBarrierStiffness") {
         // the barrier stiffness at the start of the schedule: the barrier
-        // Hessian at the center of the balls is theta times it, which
-        // conditions the first Newton step of the schedule when the cone
-        // radii are of order one
+        // Hessian at the center of the balls is theta times it, divided by the
+        // stiffness of the nodes
         if (!is<real>(value)) {
           raise(
               "the InteriorPointBarrierStiffness parameter of the friction "
@@ -1077,11 +1070,12 @@ namespace mfem_mgis {
         ipm_params_found = true;
       } else {
         raise("unknown parameter '" + name + "' of the friction model '" +
-              model + "': expected 'Method', 'FrictionCoefficient', "
+              model +
+              "': expected 'Method', 'FrictionCoefficient', "
               "'Acceleration', 'AndersonMethodOrder', "
               "'AndersonAlternance', 'AccelerationTrigger', "
               "'AccelerationPeriod', 'AccelerationEpsilon', 'UzawaTolerance', "
-              "'InteriorPointTolerance', 'InteriorPointTheta', "
+              "'InteriorPointTheta', "
               "'InteriorPointKappa', 'InteriorPointFloor', "
               "'InteriorPointMargin' or 'InteriorPointBarrierStiffness'");
       }
@@ -1514,9 +1508,6 @@ namespace mfem_mgis {
     this->candidate_matrix = std::move(new_candidate_matrix);
     this->row_sigmas = std::move(new_row_sigmas);
     this->row_normals = std::move(new_row_normals);
-    // the tangent bases of the contact plane are stale: the row normals have
-    // been committed, see getRowTangentBasis
-    ++this->row_normals_generation;
     this->row_gaps = std::move(new_row_gaps);
     // the active set is initially empty: the constraint is activated by the
     // active-set method implemented in `ConstrainedNewtonSolver`, starting
@@ -1600,9 +1591,6 @@ namespace mfem_mgis {
     new_candidate_matrix->Finalize();
     this->candidate_matrix = std::move(new_candidate_matrix);
     this->row_normals = std::move(new_row_normals);
-    // the tangent bases of the contact plane are stale: the row normals have
-    // been committed, see getRowTangentBasis
-    ++this->row_normals_generation;
     return true;
   }  // end of refreshContactNormals
 
@@ -1822,9 +1810,6 @@ namespace mfem_mgis {
       new_candidate_matrix->Finalize();
       this->candidate_matrix = std::move(new_candidate_matrix);
       this->row_normals = std::move(new_normals);
-      // the tangent bases of the contact plane are stale: the row normals
-      // have been committed, see getRowTangentBasis
-      ++this->row_normals_generation;
       // the gaps `h_i n_r,i . u_i` are recomputed with the refreshed rows, so
       // that the right-hand side of the exposed rows stays consistent with the
       // contact normal: the residual of an exposed row reads
@@ -2401,10 +2386,6 @@ namespace mfem_mgis {
   }  // end of RigidBodyUnilateralContact::addNodeCurvature
 
   void RigidBodyUnilateralContact::rebuildExposedData() {
-    // the exposed data are rebuilt: the revision of the constraint data is
-    // marked, so that the enforcement sync of the next residual is not
-    // skipped, see AbstractConstraint::getConstraintDataRevision
-    this->markConstraintDataChanged();
     const auto width = this->candidate_matrix->Width();
     const auto n_rows = this->candidate_matrix->Height();
     const auto n_tan = this->mesh_dimension - 1;
@@ -2457,7 +2438,7 @@ namespace mfem_mgis {
         }
         if (has_state && this->sticking_rows[r] != 0) {
           mfem::Vector t1(this->mesh_dimension), t2(this->mesh_dimension);
-          this->getRowTangentBasis(r, t1, t2);
+          computeTangentBasis(this->row_normals[r], this->mesh_dimension, t1, t2);
           for (int k = 0; k != n_tan; ++k) {
             const auto& t = (k == 0) ? t1 : t2;
             auto any_free = false;
@@ -2538,7 +2519,7 @@ namespace mfem_mgis {
       if (has_state && (this->sticking_rows[r] != 0) &&
           (number_of_tangential_rows(r) != 0)) {
         mfem::Vector t1(this->mesh_dimension), t2(this->mesh_dimension);
-        this->getRowTangentBasis(r, t1, t2);
+        computeTangentBasis(this->row_normals[r], this->mesh_dimension, t1, t2);
         this->exposed_tangential_rows[r] = new_row;
         for (int k = 0; k != n_tan; ++k) {
           const auto row = this->getExposedTangentRow(r, k);
@@ -2652,9 +2633,6 @@ namespace mfem_mgis {
   }  // end of getExposedTangentRow
 
   void RigidBodyUnilateralContact::fillExposedRHS() noexcept {
-    // the right-hand side is committed: the revision of the constraint data
-    // is marked, see RigidBodyUnilateralContact::rebuildExposedData
-    this->markConstraintDataChanged();
     // the right-hand side of each exposed row: the scaled gap for the normal
     // rows, the scaled tangential reference displacement t_k . u_ref for the
     // tangential rows (the vanishing slip since the beginning of the time
@@ -2670,7 +2648,7 @@ namespace mfem_mgis {
       }
       if (this->exposed_tangential_rows[r] >= 0) {
         mfem::Vector t1(this->mesh_dimension), t2(this->mesh_dimension);
-        this->getRowTangentBasis(r, t1, t2);
+        computeTangentBasis(this->row_normals[r], this->mesh_dimension, t1, t2);
         for (int k = 0; k != n_tan; ++k) {
           const auto row = this->getExposedTangentRow(r, k);
           if ((row < 0) || (row >= this->constraint_rhs.Size())) {
@@ -2687,35 +2665,6 @@ namespace mfem_mgis {
       }
     }
   }  // end of fillExposedRHS
-
-  void RigidBodyUnilateralContact::getRowTangentBasis(const int r,
-                                                      mfem::Vector& t1,
-                                                      mfem::Vector& t2) const {
-    const auto n_rows = this->candidate_matrix->Height();
-    if (this->row_tangent_generations.size() !=
-        static_cast<std::size_t>(n_rows)) {
-      // the candidate rows have been rebuilt: the caches and the generations
-      // are reset, the generation zero never matching a nonzero generation
-      // counter: every row is rebuilt on demand
-      this->row_tangent_generations.assign(n_rows, 0);
-      this->row_tangent_t1.resize(n_rows);
-      this->row_tangent_t2.resize(n_rows);
-    }
-    // the basis of the row is rebuilt when the row normals have been
-    // committed since its last computation: the use sites are numerous (the
-    // exposed rows, the friction forces and the interior point systems),
-    // hence the basis of a row is computed once per commit of the normals
-    if (this->row_tangent_generations[static_cast<std::size_t>(r)] !=
-        this->row_normals_generation) {
-      computeTangentBasis(this->row_normals[r], this->mesh_dimension,
-                          this->row_tangent_t1[static_cast<std::size_t>(r)],
-                          this->row_tangent_t2[static_cast<std::size_t>(r)]);
-      this->row_tangent_generations[static_cast<std::size_t>(r)] =
-          this->row_normals_generation;
-    }
-    t1 = this->row_tangent_t1[static_cast<std::size_t>(r)];
-    t2 = this->row_tangent_t2[static_cast<std::size_t>(r)];
-  }  // end of getRowTangentBasis
 
   const mfem::SparseMatrix& RigidBodyUnilateralContact::getConstraintMatrix()
       const noexcept {
@@ -2948,9 +2897,11 @@ namespace mfem_mgis {
       // the interior point resolution of the Coulomb friction law: the
       // component is configured and the
       // friction state is reset: the friction forces start at the center of
-      // their balls and the cone radii are zero, the schedule starting at
-      // the first active-set iteration, when the radii are read from the
-      // normal forces, see updateFrictionState. The reference displacements
+      // their balls, the schedule starting at the first active-set iteration,
+      // when the radii are read from the normal forces, see
+      // updateFrictionState. Until then, the radii are infinite: the nodes in
+      // contact stick. Without friction, a structure which is only held by it
+      // would be free during the first resolution. The reference displacements
       // of the slip are set by the common initialization below
       if (this->friction_method == "InteriorPoint") {
         if (!this->ipf.configure(ctx, this->mesh_dimension - 1,
@@ -2961,7 +2912,10 @@ namespace mfem_mgis {
         this->ipf_friction_forces.SetSize(n_rows_ * (this->mesh_dimension - 1));
         this->ipf_friction_forces = 0.0;
         this->ipf_cone_radii.SetSize(n_rows_);
-        this->ipf_cone_radii = 0.0;
+        this->ipf_cone_radii = std::numeric_limits<real>::infinity();
+        if (!this->ipf.setConeRadii(ctx, this->ipf_cone_radii)) {
+          return false;
+        }
         this->last_ipm_update_set.clear();
       }
       // the reduced SOCCP (scope 2) re-resolves the contact state at each
@@ -3113,7 +3067,12 @@ namespace mfem_mgis {
       // recovered from the last internal solve
       // the interior point resolution: the cone radii are read from the
       // normal forces, c_i = mu P_i, the nodes whose normal force is not
-      // compressive carrying no friction. The schedule starts at the first
+      // compressive carrying no friction. As long as no node carries friction,
+      // the nodes which enter the contact stick during one resolution, as at
+      // the beginning of the time step. Afterwards, they carry no friction
+      // during this resolution: a node which sticks would support a force which
+      // is not bounded, and could be released each time it enters the contact.
+      // The schedule starts at the first
       // update, the initial barrier being anchored on the slip scale, then
       // advances at each active-set iteration: the solver drives another
       // internal solve at the new barrier, see updateFrictionStates. The
@@ -3137,6 +3096,18 @@ namespace mfem_mgis {
         if (!this->ipf.setConeRadii(ctx, this->ipf_cone_radii)) {
           return false;
         }
+        if ((!(this->ipf.barrierParameter() > 0)) &&
+            (this->ipf.largestConeRadius() <= 0)) {
+          for (int r = 0; r != n_rows; ++r) {
+            if ((this->exposed_normal_rows[r] < 0) &&
+                (this->released_rows[r] == 0)) {
+              this->ipf_cone_radii[r] = std::numeric_limits<real>::infinity();
+            }
+          }
+          if (!this->ipf.setConeRadii(ctx, this->ipf_cone_radii)) {
+            return false;
+          }
+        }
         // the refreshed radii may have shrunk below the carried-over
         // friction forces: the live state is re-interiorized against the
         // new balls, the barrier law being singular outside them. The
@@ -3159,7 +3130,8 @@ namespace mfem_mgis {
           auto stiffness = real{};
           real slip_scale = 0.0;
           for (int r = 0; r != n_rows; ++r) {
-            if ((this->active_rows[r]) && (this->ipf_cone_radii[r] > 0.0)) {
+            if ((this->active_rows[r]) && (this->ipf_cone_radii[r] > 0.0) &&
+                (std::isfinite(this->ipf_cone_radii[r]))) {
               const auto s = this->computeSlip(r, u);
               slip_scale = std::max(slip_scale, s.Norml2());
               stiffness = std::max(stiffness, node_stiffnesses[r]);
@@ -3168,6 +3140,13 @@ namespace mfem_mgis {
           if (!this->ipf.startResolution(ctx, slip_scale,
                                          stiffness > 0 ? stiffness : real{1})) {
             return false;
+          }
+          if (this->ipf.barrierParameter() > 0) {
+            // the friction forces start at the center of their balls. The ones
+            // of the sticking nodes, which are not bounded, have been brought
+            // back to the boundary, where a force hardly changes with the slip:
+            // the friction would not hold the structure
+            this->ipf_friction_forces = 0.0;
           }
         } else {
           // the convergence criteria of the solver only monitor the balance of
@@ -3178,7 +3157,7 @@ namespace mfem_mgis {
           // friction forces smaller than the tolerance on the residual is not
           // significant
           constexpr auto intermediate_tolerance = real{1e-2};
-          const auto largest_radius = this->ipf_cone_radii.Max();
+          const auto largest_radius = this->ipf.largestConeRadius();
           const auto final_tolerance =
               largest_radius > 0
                   ? std::clamp(force_tolerance / largest_radius, real{1e-8},
@@ -3190,7 +3169,7 @@ namespace mfem_mgis {
           mfem::Vector t1(this->mesh_dimension), t2(this->mesh_dimension);
           for (int r = 0; r != n_rows; ++r) {
             const auto s = this->computeSlip(r, u);
-            this->getRowTangentBasis(r, t1, t2);
+            computeTangentBasis(this->row_normals[r], this->mesh_dimension, t1, t2);
             for (int k = 0; k != n_t; ++k) {
               slips[r * n_t + k] = s * ((k == 0) ? t1 : t2);
             }
@@ -3290,7 +3269,7 @@ namespace mfem_mgis {
           // the bound within the round-off errors and both statuses describe
           // the same solution
           mfem::Vector t1(dim), t2(dim);
-          this->getRowTangentBasis(r, t1, t2);
+          computeTangentBasis(this->row_normals[r], this->mesh_dimension, t1, t2);
           auto traction = mfem::Vector(dim);
           traction = 0.0;
           auto has_tangential_force = false;
@@ -3556,7 +3535,7 @@ namespace mfem_mgis {
             this->addNodeCurvature(jacobian, r, P, u);
           }
           mfem::Vector t1(dim), t2(dim);
-          this->getRowTangentBasis(r, t1, t2);
+          computeTangentBasis(this->row_normals[r], this->mesh_dimension, t1, t2);
           for (std::size_t k = 0; k < n_t; ++k) {
             const auto Tk =
                 this->ip_contact_friction_forces[static_cast<std::size_t>(r) *
@@ -3589,7 +3568,7 @@ namespace mfem_mgis {
             continue;
           }
           mfem::Vector t1(dim), t2(dim);
-          this->getRowTangentBasis(r, t1, t2);
+          computeTangentBasis(this->row_normals[r], this->mesh_dimension, t1, t2);
           const auto& dofs = this->row_dofs[r];
           for (std::size_t k = 0; k < n_t; ++k) {
             const auto Tk =
@@ -3844,24 +3823,29 @@ namespace mfem_mgis {
         scaling.scale(scaled_res, w_t);
         auto params = InteriorPointContact::Parameters{};
         params.complementarity = scaling.getComplementarity();
+        // the resolution of the condensed problem is the default one
+        if (!InteriorPointContactResolution::solveCondensedProblem(
+                ctx, *scaled_A, B_t, scaled_res, w_t, static_cast<int>(dim),
+                tol, params, false, 300, result.driver)) {
 #ifdef MFEM_USE_MUMPS
-        // the coupled system is factorized by MUMPS (the parallel direct
-        // solver): the iterative solver of the problem is not robust on
-        // the ill-conditioned saddle systems of the interior point
-        // iterations, and the sequential route factorizes its system with
-        // a direct solver as well (UMFPack)
-        mfem::MUMPSSolver coupled_ls(A_par->GetComm());
-        const InteriorPointContactParallelModel model(
-            ctx, A_par->GetComm(), *scaled_A, B_t, scaled_res, w_t,
-            primary_dofs, n_loc, dim, coupled_ls);
+          // the coupled system is factorized by MUMPS (the parallel direct
+          // solver): the iterative solver of the problem is not robust on
+          // the ill-conditioned saddle systems of the interior point
+          // iterations, and the sequential route factorizes its system with
+          // a direct solver as well (UMFPack)
+          mfem::MUMPSSolver coupled_ls(A_par->GetComm());
+          const InteriorPointContactParallelModel model(
+              ctx, A_par->GetComm(), *scaled_A, B_t, scaled_res, w_t,
+              primary_dofs, n_loc, dim, coupled_ls);
 #else
-        const InteriorPointContactParallelModel model(
-            ctx, A_par->GetComm(), *scaled_A, B_t, scaled_res, w_t,
-            primary_dofs, n_loc, dim, ls);
+          const InteriorPointContactParallelModel model(
+              ctx, A_par->GetComm(), *scaled_A, B_t, scaled_res, w_t,
+              primary_dofs, n_loc, dim, ls);
 #endif
-        result.driver =
-            InteriorPointContactResolution::solveFromSeveralStartingPoints(
-                ctx, model, n_loc, static_cast<int>(dim), tol, params);
+          result.driver =
+              InteriorPointContactResolution::solveFromSeveralStartingPoints(
+                  ctx, model, n_loc, static_cast<int>(dim), tol, params);
+        }
         if (!result.driver.converged) {
           return ctx.registerErrorMessage(
               "RigidBodyUnilateralContact::resolveInteriorPointContact: " +
@@ -3929,7 +3913,7 @@ namespace mfem_mgis {
         this->ip_contact_gaps[r] = gaps[i];
         this->ip_contact_slips[r] = slips[i];
         mfem::Vector t1(dim), t2(dim);
-        this->getRowTangentBasis(r, t1, t2);
+        computeTangentBasis(this->row_normals[r], this->mesh_dimension, t1, t2);
         for (int k = 0; k != n_t; ++k) {
           // the friction force is undetermined in a direction whose
           // displacement is imposed: it belongs to the boundary reaction
@@ -4107,7 +4091,7 @@ namespace mfem_mgis {
       for (int r = 0; r != n_rows; ++r) {
         const auto s = this->computeSlip(r, u);
         mfem::Vector t1(dim), t2(dim);
-        this->getRowTangentBasis(r, t1, t2);
+        computeTangentBasis(this->row_normals[r], this->mesh_dimension, t1, t2);
         for (std::size_t k = 0; k < n_t; ++k) {
           const auto& t = (k == 0) ? t1 : t2;
           real st = 0.0;
@@ -4125,17 +4109,38 @@ namespace mfem_mgis {
       // friction force of a node acts on its dofs through the tangent basis,
       // the load entering the residual as -T_spatial, see
       // addFrictionContribution
+      auto essential_dofs = this->contact_essential_dofs;
+      std::sort(essential_dofs.begin(), essential_dofs.end());
       for (std::size_t j = 0; j < active.size(); ++j) {
         const auto r = active[j];
         mfem::Vector t1(dim), t2(dim);
-        this->getRowTangentBasis(r, t1, t2);
+        computeTangentBasis(this->row_normals[r], this->mesh_dimension, t1, t2);
         for (std::size_t k = 0; k < n_t; ++k) {
           const auto& t = (k == 0) ? t1 : t2;
           const auto unknown = j * n_t + k;
+          auto is_slip_imposed = true;
           for (int d = 0; d != dim; ++d) {
             const auto dof = this->row_dofs[r][d];
+            const auto is_essential = std::binary_search(
+                essential_dofs.begin(), essential_dofs.end(), dof);
             rows.Add(static_cast<int>(unknown), dof, t[d]);
-            loads.Add(dof, static_cast<int>(unknown), -t[d]);
+            // the friction force is balanced by the reaction of an essential
+            // degree of freedom, whose equation, kept in the parallel coupled
+            // system, is a null correction
+            if (!is_essential) {
+              loads.Add(dof, static_cast<int>(unknown), -t[d]);
+            }
+            is_slip_imposed = is_slip_imposed &&
+                              (is_essential || (std::abs(t[d]) <=
+                                                discarded_component_tolerance));
+          }
+          // the equation of a node which sticks is a null slip. If the slip is
+          // imposed by the Dirichlet boundary conditions, this equation has no
+          // unknown: the friction force of the node is not modified
+          if (is_slip_imposed && (!std::isfinite(this->ipf_cone_radii[r]))) {
+            hessian.Add(static_cast<int>(unknown), static_cast<int>(unknown),
+                        1);
+            rhs[static_cast<std::size_t>(r) * n_t + k] = 0;
           }
         }
       }
@@ -4341,7 +4346,7 @@ namespace mfem_mgis {
           reaction[d] -= P * n_r[d];
         }
         mfem::Vector t1(dim), t2(dim);
-        this->getRowTangentBasis(r, t1, t2);
+        computeTangentBasis(this->row_normals[r], this->mesh_dimension, t1, t2);
         for (std::size_t k = 0; k < n_t; ++k) {
           const auto Tk =
               this->ip_contact_friction_forces[static_cast<std::size_t>(r) *
@@ -4410,7 +4415,7 @@ namespace mfem_mgis {
           const auto dim = this->mesh_dimension;
           const auto n_t = dim - 1;
           mfem::Vector t1(dim), t2(dim);
-          this->getRowTangentBasis(r, t1, t2);
+          computeTangentBasis(this->row_normals[r], this->mesh_dimension, t1, t2);
           for (std::size_t k = 0; k < n_t; ++k) {
             const auto Tk =
                 this->ipf_friction_forces[static_cast<std::size_t>(r) * n_t +
@@ -4426,7 +4431,7 @@ namespace mfem_mgis {
         // force carried by its tangential rows
         if (this->exposed_tangential_rows[r] >= 0) {
           mfem::Vector t1(this->mesh_dimension), t2(this->mesh_dimension);
-          this->getRowTangentBasis(r, t1, t2);
+          computeTangentBasis(this->row_normals[r], this->mesh_dimension, t1, t2);
           for (int k = 0; k != n_tan; ++k) {
             const auto tr = this->getExposedTangentRow(r, k);
             if ((tr < 0) || (tr >= row_multipliers.Size())) {

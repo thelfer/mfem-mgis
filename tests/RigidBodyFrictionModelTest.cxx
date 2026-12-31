@@ -228,7 +228,6 @@ int main(int argc, char** argv) {
           mfem_mgis::dict{
               {"Coulomb", mfem_mgis::dict{{"Method", "InteriorPoint"},
                                           {"FrictionCoefficient", 0.7},
-                                          {"InteriorPointTolerance", 1e-10},
                                           {"InteriorPointTheta", 0.5},
                                           {"InteriorPointKappa", 0.2},
                                           {"InteriorPointFloor", 1e-10},
@@ -311,15 +310,14 @@ int main(int argc, char** argv) {
                                {"FrictionCoefficient", 0.7},
                                {"InteriorPointBarrierStiffness", 2000.0}}}}}},
         false, std::string{}, 0.0, std::string{}, 0.0);
-  check(
-      {{"Boundaries", mfem_mgis::list{4}},
-       {"FrictionModel",
-        mfem_mgis::dict{
-            {"Coulomb", mfem_mgis::dict{{"Method", "AugmentedLagrangian"},
-                                        {"FrictionCoefficient", 0.7},
-                                        {"AugmentationParameter", 10.0},
-                                        {"InteriorPointTolerance", 1e-10}}}}}},
-      false, std::string{}, 0.0, std::string{}, 0.0);
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Coulomb", mfem_mgis::dict{{"Method", "AugmentedLagrangian"},
+                                          {"FrictionCoefficient", 0.7},
+                                          {"AugmentationParameter", 10.0},
+                                          {"InteriorPointTheta", 0.5}}}}}},
+        false, std::string{}, 0.0, std::string{}, 0.0);
   // the parameters of the outer iteration and of its acceleration: the valid
   // ones, then the invalid ones with a part of the expected error message. A
   // failure must not modify the friction model

@@ -795,10 +795,10 @@ namespace mfem_mgis {
       const mfem::Vector& state,
       const mfem::Vector& rhs,
       mfem::Vector& delta) const {
-    assembleCoupledSystem(A, B_t, state, n, d, K);
     // the factorization is shared by the affine and the corrector steps of
     // the iteration (shared-Jacobian invariant): `beginIteration` resets it
     if (!factorized) {
+      assembleCoupledSystem(*(this->tangent), B_t, state, n, d, K);
       if (!ls) {
         ls = makeInteriorPointContactLinearSolver();
       }

@@ -102,8 +102,8 @@ namespace mfem_mgis {
      * \param[out] delta: the correction
      * \return false on a singular Jacobian or a failed factorization: the
      * factorization is shared by the affine and the corrector steps of an
-     * iteration (the shared-Jacobian invariant of the specification,
-     * section 9.6): `beginIteration` resets it
+     * iteration (the shared-Jacobian invariant): `beginIteration`
+     * resets it
      */
     [[nodiscard]] virtual bool linearStep(const mfem::Vector& state,
                                           const mfem::Vector& rhs,
@@ -215,18 +215,22 @@ namespace mfem_mgis {
       : public InteriorPointContactModel {
     /*!
      * \brief constructor
-     * \param[in] W: the Schur complement `B_t A^-1 B_t^T`, `(n d) x (n d)`
-     * \param[in] q: the gap-driven term, `n d` entries
-     * \param[in] n: the number of contact nodes
-     * \param[in] d: the cone dimension
+     * \param[in] schur_complement: the Schur complement `B_t A^-1 B_t^T`,
+     * `(n d) x (n d)`
+     * \param[in] gap_term: the gap-driven term, `n d` entries
+     * \param[in] number_of_nodes: the number `n` of contact nodes
+     * \param[in] cone_dimension: the cone dimension `d`
      * \warning the model holds its inputs by reference: they shall outlive
      * it (a temporary bound to the constructor dangles)
      */
-    InteriorPointContactReducedModel(const mfem::DenseMatrix& W,
-                                     const mfem::Vector& q,
-                                     const int n,
-                                     const int d)
-        : W(W), q(q), n(n), d(d) {}
+    InteriorPointContactReducedModel(const mfem::DenseMatrix& schur_complement,
+                                     const mfem::Vector& gap_term,
+                                     const int number_of_nodes,
+                                     const int cone_dimension)
+        : W(schur_complement),
+          q(gap_term),
+          n(number_of_nodes),
+          d(cone_dimension) {}
     //! \brief destructor
     ~InteriorPointContactReducedModel() override = default;
 
@@ -288,23 +292,29 @@ namespace mfem_mgis {
       : public InteriorPointContactModel {
     /*!
      * \brief constructor
-     * \param[in] A: the free structural tangent, `m x m`
-     * \param[in] B_t: the rescaled contact rows, `(n d) x m`
-     * \param[in] res: the structural residual without the contact loads,
-     * `m` entries
-     * \param[in] w_t: the gap-driven kinematic term, `n d` entries
-     * \param[in] n: the number of contact nodes
-     * \param[in] d: the cone dimension
+     * \param[in] free_tangent: the free structural tangent, `m x m`
+     * \param[in] contact_rows: the rescaled contact rows, `(n d) x m`
+     * \param[in] structural_residual: the structural residual without the
+     * contact loads, `m` entries
+     * \param[in] kinematic_term: the gap-driven kinematic term, `n d` entries
+     * \param[in] number_of_nodes: the number `n` of contact nodes
+     * \param[in] cone_dimension: the cone dimension `d`
      * \warning the model holds its inputs by reference: they shall outlive
      * it (a temporary bound to the constructor dangles)
      */
-    InteriorPointContactExtendedModel(const mfem::SparseMatrix& A,
-                                      const mfem::SparseMatrix& B_t,
-                                      const mfem::Vector& res,
-                                      const mfem::Vector& w_t,
-                                      const int n,
-                                      const int d)
-        : A(A), B_t(B_t), res(res), w_t(w_t), n(n), d(d) {}
+    InteriorPointContactExtendedModel(const mfem::SparseMatrix& free_tangent,
+                                      const mfem::SparseMatrix& contact_rows,
+                                      const mfem::Vector& structural_residual,
+                                      const mfem::Vector& kinematic_term,
+                                      const int number_of_nodes,
+                                      const int cone_dimension)
+        : A(free_tangent),
+          tangent(&free_tangent),
+          B_t(contact_rows),
+          res(structural_residual),
+          w_t(kinematic_term),
+          n(number_of_nodes),
+          d(cone_dimension) {}
     //! \brief destructor
     ~InteriorPointContactExtendedModel() override = default;
 
@@ -486,9 +496,32 @@ namespace mfem_mgis {
                  mfem::Vector& s,
                  mfem::Vector& du) const override;
 
-   private:
-    //! the free structural tangent
-    const mfem::SparseMatrix& A;
+   protected:
+    /*!
+     * \brief constructor for the derived classes, which redefine `linearStep`
+     * \param[in] tangent_operator: the structural tangent
+     * \param[in] contact_rows: the rescaled contact rows
+     * \param[in] residual: the structural residual without the contact loads
+     * \param[in] kinematic_term: the gap-driven kinematic term
+     * \param[in] number_of_nodes: the number of contact nodes
+     * \param[in] cone_dimension: the cone dimension
+     */
+    InteriorPointContactExtendedModel(const mfem::Operator& tangent_operator,
+                                      const mfem::SparseMatrix& contact_rows,
+                                      const mfem::Vector& residual,
+                                      const mfem::Vector& kinematic_term,
+                                      const int number_of_nodes,
+                                      const int cone_dimension)
+        : A(tangent_operator),
+          B_t(contact_rows),
+          res(residual),
+          w_t(kinematic_term),
+          n(number_of_nodes),
+          d(cone_dimension) {}
+    //! the structural tangent
+    const mfem::Operator& A;
+    //! the structural tangent if it is a sparse matrix
+    const mfem::SparseMatrix* const tangent = nullptr;
     //! the rescaled contact rows
     const mfem::SparseMatrix& B_t;
     //! the structural residual without the contact loads

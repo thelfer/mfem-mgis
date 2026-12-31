@@ -256,8 +256,7 @@ namespace mfem_mgis {
           c.get(), c->getStrategy(), c->getConstraintMatrix().Height(),
           c->getConstraintMatrix(),
           c->getGlobalRows() != nullptr ? *(c->getGlobalRows())
-                                        : mfem::SparseMatrix{0, 0},
-          c->getConstraintDataRevision()});
+                                        : mfem::SparseMatrix{0, 0}});
     }
     this->constraint_data_is_built = true;
     return true;
@@ -291,57 +290,18 @@ namespace mfem_mgis {
       // a failed refresh leaving its constraint unchanged
       ok &= c->refreshConstraintRows(ctx, u);
     }
-    // the enforcement sync is skipped while no constraint enforced by
-    // Lagrange multipliers has modified its exposed data since the last
-    // sync: a constraint reports the modification through the revision of
-    // its exposed data, captured by the records at the last sync (issue
-    // #582, dirty flag). A null revision means that the constraint does not
-    // report its modifications, e.g. a constraint defined outside the
-    // library: they cannot be excluded, and the enforcement is synced. The
-    // time dependence of the right-hand sides is
-    // carried by the particular solution, which is computed again at each
-    // active-set iteration and does not depend on the sync
-    auto sync_needed = false;
-    for (const auto& record : this->constraint_records) {
-      if (record.strategy != Strategy::LagrangeMultipliers) {
+    // the enforcement data are synced with the refreshed rows: multiplier
+    // matrix, right-hand sides and lifted quantities
+    ok &= this->enforcement.refreshMultiplierRows(ctx);
+    // the records of the solver are re-snapshotted: the enforcement data are
+    // synced with the refreshed rows, so the records must not report a change
+    // and trigger a full rebuild at the next `Mult`
+    for (std::size_t k = 0; k != this->constraint_records.size(); ++k) {
+      const auto* const c = this->constraint_records[k].constraint_ptr;
+      if (c->getStrategy() != Strategy::LagrangeMultipliers) {
         continue;
       }
-      const auto revision = record.constraint_ptr->getConstraintDataRevision();
-      sync_needed =
-          sync_needed || (revision == 0) || (revision != record.data_revision);
-    }
-#ifdef MFEM_USE_MPI
-    if (this->is_parallel_computation) {
-      // the enforcement sync performs collectives on the extra rows path:
-      // its status must be the same on all the processes
-      sync_needed = isTrueOnAnyProcess(this->comm, sync_needed);
-    }
-#endif /* MFEM_USE_MPI */
-    auto synced = true;
-    if (sync_needed) {
-      // the enforcement data are synced with the refreshed rows: multiplier
-      // matrix, right-hand sides and lifted quantities
-      synced = this->enforcement.refreshMultiplierRows(ctx);
-      ok &= synced;
-    }
-    // the records of the constraints whose exposed data have changed are
-    // re-snapshotted once the sync has succeeded: the enforcement data are
-    // then synced with the refreshed rows, so the records must not report a
-    // change and trigger a full rebuild at the next `Mult`. The records of
-    // the unchanged constraints are left untouched: their snapshots still
-    // match their exposed data, which is the saving of the dirty flag
-    if (synced) {
-      for (std::size_t k = 0; k != this->constraint_records.size(); ++k) {
-        auto& record = this->constraint_records[k];
-        const auto* const c = record.constraint_ptr;
-        const auto revision = c->getConstraintDataRevision();
-        if ((record.strategy != Strategy::LagrangeMultipliers) ||
-            ((revision != 0) && (revision == record.data_revision))) {
-          continue;
-        }
-        record.rows = c->getConstraintMatrix();
-        record.data_revision = revision;
-      }
+      this->constraint_records[k].rows = c->getConstraintMatrix();
     }
     return ok;
   }  // end of refreshConstraintRows

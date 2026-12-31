@@ -1604,7 +1604,9 @@ all in the stress tier. The belt is compressed, then only held by the contact
 and by the friction during the rolling stage: the structural tangent computed
 without the contact is not positive definite, see the theory manual. The
 ``MFEM_MGIS_IPM_FRICTION`` environment variable selects the friction-only
-resolution, which is not registered as a test.
+resolution: ``SSNP157RollerOnRubberTestIPM``,
+``SSNP157RollerOnRubberTestFineIPM`` and its two-process variant
+``SSNP157RollerOnRubberTestFineIPMP``, in the stress tier as well.
 
 SSNP155SheetFormingTest
 -----------------------

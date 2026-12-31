@@ -626,7 +626,7 @@ combinatorially, and no augmentation parameter appears.
 
 Because the normal rows are exact, the tangential object lives on the
 ball section :math:`|T_i| <= c_i = mu P_i` of the cone, and the resolution
-is the log-barrier homotopy of the specification, section 9.2: at each
+is a log-barrier homotopy: at each
 step of the schedule :math:`mu_b <- kappa mu_b`, started at
 :math:`mu_b^0` anchored on the scales of the problem and stopped at the
 path limit, the coupled system
@@ -656,8 +656,11 @@ last values are therefore proportional to :math:`max(c)^2 / k`, where
 :math:`k` is the largest stiffness of the nodes in contact: the convergence
 and the precision do not depend on the system of units.
 
-The barrier schedule drives the active-set iterations. The first internal
-solve is frictionless and provides the normal forces. The cone radii are
+The barrier schedule drives the active-set iterations. During the first
+internal solve, the nodes in contact stick: the friction may be the only
+restraint of the structure, as in the rolling stage of the SSNP157 benchmark.
+This solve provides the normal forces. The first barrier parameter makes the
+friction ten times stiffer than the nodes, for the same reason. The cone radii are
 refreshed from the normal forces at each active-set iteration. The barrier
 parameter is reduced once the friction equations are satisfied with a relative
 error of 1e-2. The iterations end when these equations are satisfied for the
@@ -687,7 +690,7 @@ as the augmented Lagrangian route; ``Cast3MCoulomb3DTestIPM`` reproduces
 the Cast3M ``Coulomb3D`` benchmark (17x17x17 grid, pressed then sheared)
 in this resolution, the reactions being checked against the Cast3M
 reference values. The schedule parameters are tuned by the optional
-`InteriorPointTolerance`, `InteriorPointTheta`, `InteriorPointKappa`,
+`InteriorPointTheta`, `InteriorPointKappa`,
 `InteriorPointFloor`, `InteriorPointMargin` and
 `InteriorPointBarrierStiffness` keys of the model dictionary.
 
@@ -699,8 +702,8 @@ contact-friction problem by the same interior point machinery, the contact
 membership itself emerging from the path: the normal Signorini
 complementarity is a variable of the system, and no row of the constraint is
 exposed to the enforcement. At each Newton iterate of the constrained Newton
-solver, the linearized contact-friction problem is the reduced second-order
-cone complementarity problem of the specification (section 3.4):
+solver, the linearized contact-friction problem is the following reduced
+second-order cone complementarity problem:
 
 :math:`W rt + q + E s = wt`, :math:`s = ell(wt)`, :math:`wt circ rt = tau e`,
 
@@ -790,6 +793,31 @@ underestimates, and the normal parts of :math:`wt` are increased as much.
 This leaves the kinematic equations satisfied, and avoids that a slip which
 rotates or changes sign blocks the following steps at the boundary of the
 cone.
+
+Between two iterations, only the blocks of the contact nodes change in the
+linear system. Let :math:`c` be the degrees of freedom of these nodes and
+:math:`i` the other ones. The latter are eliminated once per Newton iteration, by
+the factorization of :math:`A_{ii}`:
+
+.. math::
+
+   S = A_{cc} - A_{ci}\,A_{ii}^{-1}\,A_{ic}
+
+:math:`A_{ii}` is the tangent of the structure whose contact nodes are clamped:
+it is regular even if the structure is only held by the contact, contrary to the
+complement :math:`B\,A^{-1}\,B^{T}` of the reduced formulation of the paper. The
+reactions and the kinematic vectors are then eliminated node by node, and each
+iteration solves a dense system whose matrix is
+
+.. math::
+
+   S + B^{T}\,\text{Arw}(wt)^{-1}\,\text{Arw}(rt)\,T^{-1}\,B
+
+where :math:`\text{Arw}(x)` is the matrix of the Jordan product by :math:`x` and
+:math:`T` the matrix which gives the variation of :math:`wt - E\,s`. The
+iterations are the ones of the coupled system. This system is still
+used if ``MFEM`` is built without ``MUMPS``, if the dense systems would be more
+expensive, e.g. for a thin sheet, or if the iterations fail.
 
 Validation: ``RigidBodyUnilateralContactInteriorPointContactTest`` (a block
 pressed and sheared on a rigid plane) against the augmented Lagrangian

@@ -99,9 +99,12 @@ namespace mfem_mgis::unit_tests {
         mfem::Element::QUADRILATERAL, false, problem.length * problem.size,
         problem.size);
     auto mesh = [&smesh] {
+#ifdef MFEM_USE_MPI
       if constexpr (parallel) {
         return std::make_shared<Mesh<true>>(MPI_COMM_WORLD, smesh);
-      } else {
+      }
+#endif /* MFEM_USE_MPI */
+      if constexpr (!parallel) {
         return std::make_shared<Mesh<false>>(smesh);
       }
     }();
@@ -232,11 +235,13 @@ namespace mfem_mgis::unit_tests {
       // there is no multiplier with the InteriorPointContact method
       std::ignore = p.getConstraintMultipliers(ctx, multipliers);
       auto reaction = c.computeContactReaction(multipliers, u);
+#ifdef MFEM_USE_MPI
       if constexpr (parallel) {
         MPI_Allreduce(MPI_IN_PLACE, reaction.GetData(), reaction.Size(),
                       mfem::MPITypeMap<real>::mpi_type, MPI_SUM,
                       MPI_COMM_WORLD);
       }
+#endif /* MFEM_USE_MPI */
       auto& state = states.emplace_back(u.Size() + reaction.Size());
       for (int j = 0; j != u.Size(); ++j) {
         state[j] = u[j] / problem.size;
@@ -271,10 +276,12 @@ namespace mfem_mgis::unit_tests {
       difference -= reference.at(i);
       error = std::max(error, static_cast<real>(difference.Normlinf()));
     }
+#ifdef MFEM_USE_MPI
     if constexpr (parallel) {
       MPI_Allreduce(MPI_IN_PLACE, &error, 1, mfem::MPITypeMap<real>::mpi_type,
                     MPI_MAX, MPI_COMM_WORLD);
     }
+#endif /* MFEM_USE_MPI */
     const auto success = (solution.size() == problem.displacements.size()) &&
                          (error < problem.tolerance);
     std::cout << problem.name << ", " << method << ": difference " << error

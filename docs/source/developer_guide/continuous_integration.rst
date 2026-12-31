@@ -124,44 +124,41 @@ the reference machine, a Linux x86_64 workstation running the suite in
      - Content
    * - ``light``
      - below 30 s
-     - the unit tests and the small problems: 292 tests, the vast majority
+     - the unit tests and the small problems, the vast majority. If MFEM is
+       built with MUMPS, the ``IPMContact`` variants of the Cast3M ``Coulomb3D``
+       and SSNP157 benchmarks, except the fine mesh of the latter
    * - ``standard``
      - up to 60 s
-     - the medium problems: ``RigidBodyCoulombFrictionTestP`` (33.6 s) and
-       ``SSNP155SheetFormingTest`` (55.6 s)
+     - the medium problems: ``RigidBodyCoulombFrictionTestP`` (33.6 s),
+       ``SSNP155SheetFormingTest`` (55.6 s) and
+       ``SSNP157RollerOnRubberTestIPM`` (56.1 s)
    * - ``heavy``
      - above 60 s
-     - the contact benchmarks: the Cast3M ``Coulomb3D`` reproductions, the
-       SSNP157 and SSNP155 variants and
-       ``RigidBodyUnilateralContactHertzTest3DLM`` (111.8 s): 18 tests, most
-       of the test time
+     - the other contact benchmarks: the Cast3M ``Coulomb3D`` reproductions,
+       the SSNP157 and SSNP155 variants and
+       ``RigidBodyUnilateralContactHertzTest3DLM`` (111.8 s), most of the test
+       time
 
 The categories are carried by the test labels: a heavy test is labeled
 ``heavy`` and keeps the ``stress`` label of the former tier; a test of 30
-to 60 s is labeled ``standard``. Every other test is labeled ``light`` at
-the configure time: a new test which is not classified is thus run by every
-target until it is measured.
+to 60 s is labeled ``standard``. A test which carries none of these labels is
+light: a new test which is not classified is thus run by every target until it
+is measured.
 
 The check targets run the categories:
 
 - ``make check-light``: the light tests;
-- ``make check-standard``: the light and standard tests. It is the CI
-  default (``cmake.yml``);
-- ``make check`` and ``make check-all``: every working test, the heavy
-  benchmarks included. They are equivalent.
+- ``make check`` and ``make check-standard``, which are equivalent: the light
+  and standard tests. ``cmake.yml`` runs ``check-standard``, and Spack, hence
+  ``spack.yml``, runs ``check``;
+- ``make check-all``: every working test, the heavy benchmarks included.
 
 Known failures
 --------------
 
 A test which fails for a reason known to the library is labeled ``broken``
 and excluded from every check target. It is listed in the pull request which
-introduces it. At the time of writing:
-
-- ``SSNP157RollerOnRubberTestFineIPM`` and ``SSNP157RollerOnRubberTestFineIPMP``:
-  the fine mesh of the NAFEMS SSNP157 in the friction-only interior point
-  resolution (PR #611): the rolling stage fails at step 2 of 240, the weak
-  tangential mode of the free belt. The sequential and the two process runs
-  fail identically: the defect is not in the parallel machinery.
+introduces it. At the time of writing, there is none.
 
 Re-measuring the categories
 ---------------------------

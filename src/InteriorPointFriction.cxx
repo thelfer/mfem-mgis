@@ -6,6 +6,7 @@
  */
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 #include "MFEMMGIS/Constraints/InteriorPointFriction.hxx"
@@ -26,8 +27,7 @@ namespace mfem_mgis {
       return false;
     }
     if (!(p.theta > 0.0) || !(p.kappa > 0.0 && p.kappa < 1.0) ||
-        !(p.floor > 0.0) || !(p.margin > 0.0 && p.margin < 1e-3) ||
-        !(p.tolerance > 0.0)) {
+        !(p.floor > 0.0) || !(p.margin > 0.0 && p.margin < 1e-3)) {
       ctx.registerErrorMessage(
           "InteriorPointFriction::configure: invalid schedule parameters");
       return false;
@@ -41,11 +41,18 @@ namespace mfem_mgis {
     return true;
   }  // end of InteriorPointFriction::configure
 
-  real InteriorPointFriction::floorValue() const noexcept {
-    real c_max = 0.0;
-    for (int i = 0; i < this->radii.Size(); ++i) {
-      c_max = std::max(c_max, this->radii[i]);
+  real InteriorPointFriction::largestConeRadius() const noexcept {
+    auto c_max = real{};
+    for (const auto c : this->radii) {
+      if (std::isfinite(c)) {
+        c_max = std::max(c_max, c);
+      }
     }
+    return c_max;
+  }  // end of InteriorPointFriction::largestConeRadius
+
+  real InteriorPointFriction::floorValue() const noexcept {
+    const auto c_max = this->largestConeRadius();
     return this->p.floor * c_max * c_max / this->stiffness;
   }
 
@@ -79,7 +86,7 @@ namespace mfem_mgis {
     // interiorizeForces) when the membership changes
     this->n_active = 0;
     for (int i = 0; i < radii.Size(); ++i) {
-      if (radii[i] > 0.0) {
+      if ((radii[i] > 0.0) && (std::isfinite(radii[i]))) {
         ++this->n_active;
       }
     }
@@ -104,10 +111,7 @@ namespace mfem_mgis {
     }
     this->stiffness = largest_stiffness;
     this->multipliers.clear();
-    real c_max = 0.0;
-    for (int i = 0; i < this->radii.Size(); ++i) {
-      c_max = std::max(c_max, this->radii[i]);
-    }
+    const auto c_max = this->largestConeRadius();
     // the nodes which carry no friction: nothing to resolve
     if (c_max <= 0.0) {
       this->mu_b = 0.0;
@@ -117,8 +121,8 @@ namespace mfem_mgis {
     // - the complementarity product |sigma| c (the Mehrotra gap at the
     //   start of the schedule),
     // - the conditioning anchor barrier_stiffness c^2 / (2 k): the barrier
-    //   Hessian at the center of the balls is large with respect to the
-    //   compliance 1 / k of the nodes.
+    //   Hessian at the center of the balls is `theta barrier_stiffness`
+    //   times the compliance 1 / k of the nodes.
     // The barrier parameter is the product of a force and a length: an anchor
     // which is not would depend on the system of units
     this->mu_b = this->p.theta * std::max(std::abs(slip_scale) * c_max,
@@ -212,7 +216,7 @@ namespace mfem_mgis {
     auto error = real{};
     for (int i = 0; i < this->radii.Size(); ++i) {
       const auto c = this->radii[i];
-      if (c <= 0) {
+      if ((c <= 0) || (!std::isfinite(c))) {
         continue;
       }
       c_max = std::max(c_max, c);
@@ -224,21 +228,28 @@ namespace mfem_mgis {
       if (den <= 0) {
         return std::numeric_limits<real>::max();
       }
-      // the matrix is a I + b T T^T: its inverse is given by the
-      // Sherman-Morrison formula
-      const auto a = 2 * this->mu_b / den + 1 / this->stiffness;
-      const auto b = 4 * this->mu_b / (den * den);
-      auto rT = real{};
+      // the equation is |T'| + 2 k mu_b |T'| / (c^2 - |T'|^2) = |w|, T' being
+      // parallel to w = T - k sigma. The left hand side increases with |T'|
+      auto w = std::array<real, 2>{};
+      auto w2 = real{};
       for (int k = 0; k != dimension; ++k) {
-        const auto r = sigma[i * dimension + k] +
-                       2 * this->mu_b * T[i * dimension + k] / den;
-        rT += r * T[i * dimension + k];
+        w[k] =
+            T[i * dimension + k] - this->stiffness * sigma[i * dimension + k];
+        w2 += w[k] * w[k];
+      }
+      const auto nw = std::sqrt(w2);
+      auto lower = real{};
+      auto upper = c;
+      for (int iteration = 0; iteration != 60; ++iteration) {
+        const auto t = (lower + upper) / 2;
+        const auto is_below =
+            (nw - t) * (c - t) * (c + t) > 2 * this->stiffness * this->mu_b * t;
+        (is_below ? lower : upper) = t;
       }
       auto n2 = real{};
       for (int k = 0; k != dimension; ++k) {
-        const auto t = T[i * dimension + k];
-        const auto r = sigma[i * dimension + k] + 2 * this->mu_b * t / den;
-        const auto dT = (r - b * rT * t / (a + b * t2)) / a;
+        const auto dT =
+            (nw > 0 ? lower * w[k] / nw : real{}) - T[i * dimension + k];
         n2 += dT * dT;
       }
       error = std::max(error, std::sqrt(n2));
@@ -260,7 +271,7 @@ namespace mfem_mgis {
     for (int i = 0; i < this->radii.Size(); ++i) {
       const real c = this->radii[i];
       const int offset = i * n_t;
-      if (c <= 0.0) {
+      if ((c <= 0.0) || (!std::isfinite(c))) {
         continue;
       }
       real t2 = 0.0;
@@ -304,7 +315,7 @@ namespace mfem_mgis {
     this->multipliers.resize(n, real{});
     for (int i = 0; i != n; ++i) {
       const auto c = this->radii[i];
-      if (c <= 0) {
+      if ((c <= 0) || (!std::isfinite(c))) {
         this->multipliers[i] = 0;
         continue;
       }
@@ -352,6 +363,13 @@ namespace mfem_mgis {
         continue;
       }
       const auto offset = i * dimension;
+      if (!std::isfinite(c)) {
+        // the friction force of a sticking node is not bounded
+        for (int k = 0; k != dimension; ++k) {
+          T[offset + k] += dT[offset + k];
+        }
+        continue;
+      }
       auto t2 = real{};
       auto td = real{};
       auto d2 = real{};

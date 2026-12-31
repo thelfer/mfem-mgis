@@ -186,6 +186,7 @@ struct InteriorPointContactExtendedTest final : public tfel::tests::TestCase {
                   {makeVector({0.0, 0.0})}, {0.0, 5.0}, "take-off");
   }
 
+#ifdef MFEM_USE_MPI
   void testParallelAssemblyOneRank() {
     // on a single rank the local blocks of the parallel assembler must
     // reproduce the sequential coupled system exactly (the interleaved
@@ -240,6 +241,7 @@ struct InteriorPointContactExtendedTest final : public tfel::tests::TestCase {
       TFEL_TESTS_CHECK(std::abs(y_seq[i] - y_par[i]) < 1e-14);
     }
   }
+#endif /* MFEM_USE_MPI */
 
   void testParallelPartition() {
     // mock two-rank partitioning (no MPI: the partitioning is pure logic):

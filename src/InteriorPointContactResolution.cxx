@@ -14,6 +14,8 @@
 #include <mfem/linalg/operator.hpp>
 #include <mfem/linalg/solvers.hpp>
 #include "MFEMMGIS/Config.hxx"
+#include "MFEMMGIS/MPI.hxx"
+#include "MFEMMGIS/Constraints/InteriorPointContactCondensedModel.hxx"
 #include "MFEMMGIS/Constraints/InteriorPointContactResolution.hxx"
 #include "MFEMMGIS/Constraints/RigidBodyUnilateralContact.hxx"
 
@@ -125,6 +127,103 @@ namespace mfem_mgis {
     return result;
   }  // end of InteriorPointContactResolution::solveFromSeveralStartingPoints
 
+#ifdef MFEM_USE_MPI
+  bool InteriorPointContactResolution::solveCondensedProblem(
+      [[maybe_unused]] Context& ctx,
+      [[maybe_unused]] const mfem::HypreParMatrix& A,
+      [[maybe_unused]] const mfem::SparseMatrix& B_t,
+      [[maybe_unused]] const mfem::Vector& res,
+      [[maybe_unused]] const mfem::Vector& w_t,
+      [[maybe_unused]] const int d,
+      [[maybe_unused]] const real tol,
+      [[maybe_unused]] const InteriorPointContact::Parameters& params,
+      [[maybe_unused]] const bool track,
+      [[maybe_unused]] const std::size_t max_iter,
+      [[maybe_unused]] InteriorPointContact::Result& result) {
+#if defined(MFEM_USE_MUMPS) && !defined(MFEM_USE_SINGLE)
+    const auto comm = A.GetComm();
+    // degrees of freedom of the contact nodes, and their positions in the
+    // condensed problem
+    auto positions = std::vector<int>(A.NumRows(), -1);
+    auto contact_dofs = std::vector<int>{};
+    for (int i = 0; i != B_t.NumNonZeroElems(); ++i) {
+      const auto dof = B_t.GetJ()[i];
+      if (positions[dof] == -1) {
+        positions[dof] = static_cast<int>(contact_dofs.size());
+        contact_dofs.push_back(dof);
+      }
+    }
+    InteriorPointContactCondensation condensation(A, contact_dofs);
+    if (!condensation.isValid()) {
+      return false;
+    }
+    auto forces = res;
+    forces.Neg();
+    auto condensed_res = condensation.condense(forces);
+    condensed_res.Neg();
+    if (!condensation.isValid()) {
+      return false;
+    }
+    // contact rows of all the processes
+    auto offset = int{};
+    const auto number_of_contact_dofs = static_cast<int>(contact_dofs.size());
+    MPI_Exscan(&number_of_contact_dofs, &offset, 1, MPI_INT, MPI_SUM, comm);
+    auto local_sizes = std::vector<int>(B_t.Height());
+    auto local_columns = std::vector<int>(B_t.NumNonZeroElems());
+    for (int i = 0; i != B_t.Height(); ++i) {
+      local_sizes[i] = B_t.RowSize(i);
+    }
+    for (int i = 0; i != B_t.NumNonZeroElems(); ++i) {
+      local_columns[i] = offset + positions[B_t.GetJ()[i]];
+    }
+    const auto sizes = gatherOnFirstProcess(comm, local_sizes);
+    const auto columns = gatherOnFirstProcess(comm, local_columns);
+    const auto values = gatherOnFirstProcess(
+        comm, std::vector<real>(B_t.GetData(),
+                                B_t.GetData() + B_t.NumNonZeroElems()));
+    auto kinematics =
+        gatherOnFirstProcess(comm, std::vector<real>(w_t.begin(), w_t.end()));
+    if (getMPIRank(comm) == 0) {
+      const auto& S = condensation.getSchurComplement();
+      const auto n = static_cast<int>(sizes.size()) / d;
+      mfem::SparseMatrix rows(n * d, S.Height());
+      auto position = std::size_t{};
+      for (int i = 0; i != n * d; ++i) {
+        for (int j = 0; j != sizes[i]; ++j, ++position) {
+          rows.Add(i, columns[position], values[position]);
+        }
+      }
+      rows.Finalize();
+      const mfem::Vector condensed_w_t(kinematics.data(), n * d);
+      const InteriorPointContactCondensedModel model(S, rows, condensed_res,
+                                                     condensed_w_t, n, d);
+      result = solveFromSeveralStartingPoints(ctx, model, n, d, tol, params,
+                                              track, max_iter);
+    }
+    auto status = std::array<int, 2>{static_cast<int>(result.converged),
+                                     static_cast<int>(result.iterations)};
+    MPI_Bcast(status.data(), 2, MPI_INT, 0, comm);
+    result.converged = status[0] != 0;
+    result.iterations = static_cast<std::size_t>(status[1]);
+    if (!result.converged) {
+      return false;
+    }
+    result.du = condensation.expand(result.du);
+    const auto distribute = [&comm](mfem::Vector& v, const int size) {
+      auto local_values = mfem::Vector(size);
+      scatterFromFirstProcess(comm, v.GetData(), local_values.GetData(), size);
+      v = local_values;
+    };
+    distribute(result.rt, B_t.Height());
+    distribute(result.wt, B_t.Height());
+    distribute(result.s, B_t.Height() / d);
+    return condensation.isValid();
+#else  /* defined(MFEM_USE_MUMPS) && !defined(MFEM_USE_SINGLE) */
+    return false;
+#endif /* defined(MFEM_USE_MUMPS) && !defined(MFEM_USE_SINGLE) */
+  }  // end of InteriorPointContactResolution::solveCondensedProblem
+#endif /* MFEM_USE_MPI */
+
   void InteriorPointContactResolution::mapBack(Result& result,
                                                const mfem::SparseMatrix& B_t,
                                                const int d,
@@ -215,10 +314,26 @@ namespace mfem_mgis {
     scaling.scale(scaled_res, w_t);
     auto scaled_params = params;
     scaled_params.complementarity *= scaling.getComplementarity();
-    const InteriorPointContactExtendedModel model(scaled_A, B_t, scaled_res,
-                                                  w_t, n, d);
-    result.driver = solveFromSeveralStartingPoints(
-        ctx, model, n, d, tol, scaled_params, track, max_iter);
+    auto is_solved = false;
+#ifdef MFEM_USE_MPI
+    // `MPI` is not required by the sequential computations
+    auto is_mpi_initialized = int{};
+    MPI_Initialized(&is_mpi_initialized);
+    if (is_mpi_initialized != 0) {
+      auto row_starts = std::array<HYPRE_BigInt, 2>{0, N};
+      const mfem::HypreParMatrix parallel_A(MPI_COMM_SELF, N, row_starts.data(),
+                                            &scaled_A);
+      is_solved =
+          solveCondensedProblem(ctx, parallel_A, B_t, scaled_res, w_t, d, tol,
+                                scaled_params, track, max_iter, result.driver);
+    }
+#endif /* MFEM_USE_MPI */
+    if (!is_solved) {
+      const InteriorPointContactExtendedModel model(scaled_A, B_t, scaled_res,
+                                                    w_t, n, d);
+      result.driver = solveFromSeveralStartingPoints(
+          ctx, model, n, d, tol, scaled_params, track, max_iter);
+    }
     scaling.unscale(result.driver);
     if (!result.driver.converged) {
       result.failure = result.driver.failure.empty()

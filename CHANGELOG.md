@@ -98,7 +98,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   `InteriorPoint` value, which selects this resolution: the augmented
   Lagrangian machinery (augmentation parameter, acceleration, Uzawa
   tolerance) is rejected under it, and the schedule is tuned by the optional
-  `InteriorPointTolerance`, `InteriorPointTheta`, `InteriorPointKappa`,
+  `InteriorPointTheta`, `InteriorPointKappa`,
   `InteriorPointFloor` and `InteriorPointMargin` keys. The resolution is
   wired into the constrained Newton solver on the Lagrange multipliers
   route, in sequential and in parallel computations: the friction forces are
@@ -121,6 +121,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   the resolved loads. No row of the constraint is exposed to the enforcement.
   The linearized problem is solved in a dimensionless form, and the Newton
   iterations are resumed until the laws of contact are satisfied.
+  If `MFEM` is built with `MUMPS`, the structure is condensed on the contact
+  nodes: its tangent is factorized once per Newton iteration, and not at each
+  iteration of the predictor-corrector (`InteriorPointContactCondensation`).
   The resolution is available on the Lagrange multipliers route only, in
   sequential and in parallel computations, with a single contact constraint.
   It is validated by

@@ -13,6 +13,11 @@
 #include "MFEMMGIS/Config.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
 
+#ifdef MFEM_USE_MPI
+#include <numeric>
+#include <vector>
+#endif /* MFEM_USE_MPI */
+
 namespace mfem_mgis {
 
 #ifdef MFEM_USE_MPI
@@ -100,6 +105,47 @@ namespace mfem_mgis {
    * \param[in] c: communicator
    */
   MFEM_MGIS_EXPORT [[nodiscard]] int getMPISize(const MPI_Comm& c) noexcept;
+  /*!
+   * \brief gather values on the first process
+   * \param[in] c: communicator
+   * \param[in] values: values of this process
+   * \return the values of all the processes, ordered by process, on the first
+   * process, and an empty vector on the other ones
+   */
+  template <typename T>
+  [[nodiscard]] std::vector<T> gatherOnFirstProcess(
+      const MPI_Comm& c, const std::vector<T>& values) {
+    const auto is_first = getMPIRank(c) == 0;
+    const auto size = static_cast<int>(values.size());
+    auto sizes = std::vector<int>(is_first ? getMPISize(c) : 0);
+    MPI_Gather(&size, 1, MPI_INT, sizes.data(), 1, MPI_INT, 0, c);
+    auto offsets = std::vector<int>(sizes.size() + 1);
+    std::partial_sum(sizes.begin(), sizes.end(), offsets.begin() + 1);
+    auto result = std::vector<T>(offsets.back());
+    MPI_Gatherv(values.data(), size, mpi_type<T>, result.data(), sizes.data(),
+                offsets.data(), mpi_type<T>, 0, c);
+    return result;
+  }  // end of gatherOnFirstProcess
+  /*!
+   * \brief distribute values of the first process
+   * \param[in] c: communicator
+   * \param[in] values: values of all the processes, ordered by process, only
+   * used on the first process
+   * \param[out] local_values: values of this process
+   * \param[in] size: number of values of this process
+   */
+  template <typename T>
+  void scatterFromFirstProcess(const MPI_Comm& c,
+                               const T* const values,
+                               T* const local_values,
+                               const int size) {
+    const auto sizes = gatherOnFirstProcess(c, std::vector<int>{size});
+    auto offsets = std::vector<int>(sizes.size() + 1);
+    std::partial_sum(sizes.begin(), sizes.end(), offsets.begin() + 1);
+    MPI_Scatterv(values, sizes.data(), offsets.data(), mpi_type<T>,
+                 local_values, size, mpi_type<T>, 0, c);
+  }  // end of scatterFromFirstProcess
+
   /*!
    * \brief a simple reduction for boolean values
    *

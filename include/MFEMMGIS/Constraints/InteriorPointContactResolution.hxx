@@ -246,6 +246,40 @@ namespace mfem_mgis {
         const InteriorPointContact::Parameters& params,
         const bool track = false,
         const std::size_t max_iter = 300);
+#ifdef MFEM_USE_MPI
+    /*!
+     * \brief solve the problem condensed on the contact nodes, on the first
+     * process. The tangent of the structure is only factorized once, see
+     * `InteriorPointContactCondensation`
+     * \param[in, out] ctx: execution context
+     * \param[in] A: dimensionless tangent of the structure
+     * \param[in] B_t: contact rows of this process
+     * \param[in] res: dimensionless residual without the contact forces
+     * \param[in] w_t: dimensionless gaps and slips
+     * \param[in] d: dimension of the cones
+     * \param[in] tol: tolerance of the stopping test
+     * \param[in] params: parameters of the driver
+     * \param[in] track: record the iteration trace, on the first process
+     * \param[in] max_iter: maximum number of iterations
+     * \param[out] result: result of the driver
+     * \return true if the problem is solved. Otherwise, the coupled system must
+     * be used: the problem can't be condensed, its condensation is not useful,
+     * or the iterations did not converge, which may be due to the round-off
+     * errors of the condensation if the tolerance is tight
+     */
+    [[nodiscard]] static bool solveCondensedProblem(
+        Context& ctx,
+        const mfem::HypreParMatrix& A,
+        const mfem::SparseMatrix& B_t,
+        const mfem::Vector& res,
+        const mfem::Vector& w_t,
+        const int d,
+        const real tol,
+        const InteriorPointContact::Parameters& params,
+        const bool track,
+        const std::size_t max_iter,
+        InteriorPointContact::Result& result);
+#endif /* MFEM_USE_MPI */
     /*!
      * \brief compute the contact forces and the displacement correction from
      * the result of the driver

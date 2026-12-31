@@ -240,32 +240,6 @@ namespace mfem_mgis {
     [[nodiscard]] virtual bool refreshConstraintRows(
         Context& ctx, const mfem::Vector& u) noexcept = 0;
     /*!
-     * \brief get the revision of the exposed constraint data
-     * \return the revision counter of the exposed data: the constraint
-     * matrix, its row starts and its right-hand side, together with the
-     * global rows and their right-hand side
-     *
-     * The counter is incremented each time the exposed data is modified:
-     * by the geometry refresh of `refreshConstraintRows`, by the time
-     * dependence of `updateConstraintValue`, by the active-set updates of
-     * `updateActiveSet` and `releaseTensileRows`. `ConstrainedNewtonSolver`
-     * compares it against the revision captured at the last enforcement
-     * sync and skips the sync when no constraint enforced by Lagrange
-     * multipliers has changed its exposed data, see the dirty flag of
-     * issue #582
-     *
-     * \note the default implementation returns zero, which means that the
-     * constraint does not report the modifications of its data: the
-     * enforcement is then synced at each evaluation of the residual. A
-     * constraint which returns another value shall change it at each
-     * modification, see `ConstraintBase::markConstraintDataChanged`
-     * \see ConstraintBase::markConstraintDataChanged
-     */
-    [[nodiscard]] virtual std::size_t getConstraintDataRevision()
-        const noexcept {
-      return 0;
-    }
-    /*!
      * \brief release the active rows of a unilateral constraint which are in
      * traction
      * \param[in, out] ctx: execution context
