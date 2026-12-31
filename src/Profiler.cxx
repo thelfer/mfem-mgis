@@ -6,13 +6,6 @@
  * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
-#ifdef MFEM_USE_MPI
-#include <mpi.h>
-#endif
-#ifdef _OPENMP
-#include <omp.h>
-#endif /* _OPENMP */
-
 #include <iomanip>
 #include <numeric>
 #include <algorithm>
@@ -20,6 +13,14 @@
 #include <fstream>
 #include <sstream>
 #include <vector>
+
+#ifdef MFEM_USE_MPI
+#include <mpi.h>
+#endif
+#ifdef _OPENMP
+#include <omp.h>
+#endif /* _OPENMP */
+
 #include <mfem.hpp>
 #include "MGIS/Context.hxx"
 #include "MGIS/Profiling.hxx"

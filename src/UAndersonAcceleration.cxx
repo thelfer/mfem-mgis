@@ -17,147 +17,145 @@
 #include "MFEMMGIS/NonLinearSolvers/AccelerationAlgorithms/UAndersonAcceleration.hxx"
 
 namespace mfem_mgis {
-  namespace {
 
-    //! \brief packed lower-triangular covariance matrix of the Anderson
-    //! updates, with the Gram-Schmidt factorisation yielding the Anderson
-    //! weights. Ported from the TFEL Math covariance matrix (Castelier)
-    struct CovarianceMatrix {
-      using size_type = int;
-      //! \brief maximal matrix size
-      size_type Nmax = 0;
-      //! \brief current depth of the acceleration
-      size_type N = 0;
-      //! \brief covariances (packed lower triangle)
-      std::vector<long double> C;
-      //! \brief Gram-Schmidt factors
-      std::vector<long double> a;
-      //! \brief norms of the orthogonalised updates
-      std::vector<long double> ne;
-      //! \brief resize the matrix
-      void resize(size_type n) {
-        this->Nmax = n;
-        if (this->Nmax) {
-          const auto s = static_cast<std::size_t>(this->Nmax);
-          this->C.resize((s * (s + 1)) / 2);
-          this->a.resize((s * (s - 1)) / 2);
-          this->ne.resize(this->Nmax);
+  //! \brief packed lower-triangular covariance matrix of the Anderson
+  //! updates, with the Gram-Schmidt factorisation yielding the Anderson
+  //! weights. Ported from the TFEL Math covariance matrix (Castelier)
+  struct CovarianceMatrix {
+    using size_type = int;
+    //! \brief maximal matrix size
+    size_type Nmax = 0;
+    //! \brief current depth of the acceleration
+    size_type N = 0;
+    //! \brief covariances (packed lower triangle)
+    std::vector<long double> C;
+    //! \brief gram-Schmidt factors
+    std::vector<long double> a;
+    //! \brief norms of the orthogonalised updates
+    std::vector<long double> ne;
+    //! \brief resize the matrix
+    void resize(size_type n) {
+      this->Nmax = n;
+      if (this->Nmax) {
+        const auto s = static_cast<std::size_t>(this->Nmax);
+        this->C.resize((s * (s + 1)) / 2);
+        this->a.resize((s * (s - 1)) / 2);
+        this->ne.resize(this->Nmax);
+      }
+    }
+    //! \brief address of the start of the i-th packed row, setting the depth
+    long double* get_line(size_type i) {
+      if (i >= this->Nmax) {
+        throw std::runtime_error(
+            "CovarianceMatrix::get_line: line index exceeds the size");
+      }
+      if (i > this->N) {
+        throw std::runtime_error(
+            "CovarianceMatrix::get_line: missing lines");
+      }
+      this->N = i + 1;
+      return this->C.data() + (i * (i + 1)) / 2;
+    }
+    //! \brief shift the covariances (ring buffer rotation)
+    void shift() {
+      auto Cij = this->C.begin();
+      for (size_type i = 1; i < this->N; ++i) {
+        for (size_type j = 0; j < i; ++j, ++Cij) {
+          *Cij = Cij[i + 1];
         }
       }
-      //! \brief address of the start of the i-th packed row, setting the depth
-      long double* get_line(size_type i) {
-        if (i >= this->Nmax) {
-          throw std::runtime_error(
-              "CovarianceMatrix::get_line: line index exceeds the size");
-        }
-        if (i > this->N) {
-          throw std::runtime_error(
-              "CovarianceMatrix::get_line: missing lines");
-        }
-        this->N = i + 1;
-        return this->C.data() + (i * (i + 1)) / 2;
-      }
-      //! \brief shift the covariances (ring buffer rotation)
-      void shift() {
-        auto Cij = this->C.begin();
-        for (size_type i = 1; i < this->N; ++i) {
-          for (size_type j = 0; j < i; ++j, ++Cij) {
-            *Cij = Cij[i + 1];
-          }
-        }
-      }
-      //! \brief Gram-Schmidt factorisation, descendent order
-      void GSFactorD() {
-        auto ai = this->a.begin();
-        auto Di = this->C.begin() + ((this->N + 2) * (this->N - 1)) / 2;
-        auto Dii = Di;
-        for (size_type i = 0; i < this->N; ++i) {
-          // ratio e_i.x_j / e_j.e_j
-          auto aij = ai;
-          auto Dij = Di - i;
-          for (size_type j = 0; j < i; ++j, Dij -= this->N - j) {
-            if (this->ne[j] > 0) {
-              aij[j] = *Dij;
-              auto Dik = Di - i;
-              auto ajk = this->a.begin() + (j * (j - 1)) / 2;
-              for (size_type k = 0; k < j; ++k, Dik -= this->N - k) {
-                aij[j] -= ajk[k] * (*Dik);
-              }
-              aij[j] /= this->ne[j];
-            } else {
-              aij[j] = 0;
+    }
+    //! \brief gram-Schmidt factorisation, descendent order
+    void GSFactorD() {
+      auto ai = this->a.begin();
+      auto Di = this->C.begin() + ((this->N + 2) * (this->N - 1)) / 2;
+      auto Dii = Di;
+      for (size_type i = 0; i < this->N; ++i) {
+        // ratio e_i.x_j / e_j.e_j
+        auto aij = ai;
+        auto Dij = Di - i;
+        for (size_type j = 0; j < i; ++j, Dij -= this->N - j) {
+          if (this->ne[j] > 0) {
+            aij[j] = *Dij;
+            auto Dik = Di - i;
+            auto ajk = this->a.begin() + (j * (j - 1)) / 2;
+            for (size_type k = 0; k < j; ++k, Dik -= this->N - k) {
+              aij[j] -= ajk[k] * (*Dik);
             }
-          }
-          // alpha(ji) coefficients
-          aij = ai;
-          for (size_type j = 0; j < i; ++j) {
-            auto akj = this->a.begin() + ((j + 3) * j) / 2;
-            for (size_type k = j + 1; k < i; akj += k, ++k) {
-              aij[j] -= ai[k] * (*akj);
-            }
-          }
-          // norms
-          this->ne[i] = *Dii;
-          aij = ai;
-          Dij = Di - i;
-          for (size_type j = 0; j < i; ++j, Dij -= this->N - j) {
-            this->ne[i] -= aij[j] * (*Dij);
-          }
-          // degeneracy safeguard
-          constexpr const long double eps =
-              100 * std::numeric_limits<long double>::epsilon();
-          if (this->ne[i] < this->C[0] * eps * eps) {
-            this->ne[i] = 0;
-          }
-          if (i + 1 != this->N) {
-            ai += i;
-            Dii -= this->N - i;
-          }
-        }
-      }
-      //! \brief Anderson weights by the Gram-Schmidt process, descendent order
-      void weightsGSchmidtD(std::vector<long double>& w) {
-        this->GSFactorD();
-        auto rw = w.rbegin() + (this->Nmax - this->N);
-        if (!(this->ne[0] > 0)) {
-          // the last update is negligible: the last field is kept
-          for (size_type i = 0; i != this->N; ++i) {
-            rw[i] = (i == 0) ? 1.0L : 0.0L;
-          }
-          return;
-        }
-        for (size_type i = 0; i != this->N; ++i) {
-          if (this->ne[i] > 0) {
-            rw[i] = 1;
-            const auto aij = this->a.begin() + (i * (i - 1)) / 2;
-            for (size_type j = 0; j < i; ++j) {
-              rw[i] -= aij[j];
-            }
-            rw[i] /= this->ne[i];
+            aij[j] /= this->ne[j];
           } else {
-            rw[i] = 0;
+            aij[j] = 0;
           }
         }
-        auto d = 0.0L;
-        for (size_type i = 0; i != this->N; ++i) {
-          if (i + 1 != this->N) {
-            auto aji = this->a.begin() + ((i + 3) * i) / 2;
-            for (size_type j = i + 1; j != this->N; ++j) {
-              rw[i] -= *aji * rw[j];
-              if (j + 1 != this->N) {
-                aji += j;
-              }
-            }
+        // alpha(ji) coefficients
+        aij = ai;
+        for (size_type j = 0; j < i; ++j) {
+          auto akj = this->a.begin() + ((j + 3) * j) / 2;
+          for (size_type k = j + 1; k < i; akj += k, ++k) {
+            aij[j] -= ai[k] * (*akj);
           }
-          d += rw[i];
         }
-        for (size_type i = 0; i != this->N; ++i) {
-          rw[i] /= d;
+        // norms
+        this->ne[i] = *Dii;
+        aij = ai;
+        Dij = Di - i;
+        for (size_type j = 0; j < i; ++j, Dij -= this->N - j) {
+          this->ne[i] -= aij[j] * (*Dij);
+        }
+        // degeneracy safeguard
+        constexpr const long double eps =
+            100 * std::numeric_limits<long double>::epsilon();
+        if (this->ne[i] < this->C[0] * eps * eps) {
+          this->ne[i] = 0;
+        }
+        if (i + 1 != this->N) {
+          ai += i;
+          Dii -= this->N - i;
         }
       }
-    };  // end of struct CovarianceMatrix
+    }
+    //! \brief Anderson weights by the Gram-Schmidt process, descendent order
+    void weightsGSchmidtD(std::vector<long double>& w) {
+      this->GSFactorD();
+      auto rw = w.rbegin() + (this->Nmax - this->N);
+      if (!(this->ne[0] > 0)) {
+        // the last update is negligible: the last field is kept
+        for (size_type i = 0; i != this->N; ++i) {
+          rw[i] = (i == 0) ? 1.0L : 0.0L;
+        }
+        return;
+      }
+      for (size_type i = 0; i != this->N; ++i) {
+        if (this->ne[i] > 0) {
+          rw[i] = 1;
+          const auto aij = this->a.begin() + (i * (i - 1)) / 2;
+          for (size_type j = 0; j < i; ++j) {
+            rw[i] -= aij[j];
+          }
+          rw[i] /= this->ne[i];
+        } else {
+          rw[i] = 0;
+        }
+      }
+      auto d = 0.0L;
+      for (size_type i = 0; i != this->N; ++i) {
+        if (i + 1 != this->N) {
+          auto aji = this->a.begin() + ((i + 3) * i) / 2;
+          for (size_type j = i + 1; j != this->N; ++j) {
+            rw[i] -= *aji * rw[j];
+            if (j + 1 != this->N) {
+              aji += j;
+            }
+          }
+        }
+        d += rw[i];
+      }
+      for (size_type i = 0; i != this->N; ++i) {
+        rw[i] /= d;
+      }
+    }
+  };  // end of struct CovarianceMatrix
 
-  }  // end of anonymous namespace
 
   struct UAndersonAccelerationImpl {
     //! \brief the covariance matrix of the updates

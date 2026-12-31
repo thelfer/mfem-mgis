@@ -8,8 +8,8 @@
  * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
-#ifndef LIB_MFEMMGIS_QPEVALUATOR_QPEVALUATORBASE_HXX
-#define LIB_MFEMMGIS_QPEVALUATOR_QPEVALUATORBASE_HXX
+#ifndef LIB_MFEM_MGIS_QPEVALUATOR_QPEVALUATORBASE_HXX
+#define LIB_MFEM_MGIS_QPEVALUATOR_QPEVALUATORBASE_HXX
 
 #include "MFEMMGIS/Config.hxx"
 #include "MFEMMGIS/QPEvaluator/AbstractQPEvaluator.hxx"
@@ -82,7 +82,6 @@ namespace mfem_mgis {
 
    protected:
     /*!
-     * \brief return the value of the evaluator
      * \return the value of the evaluator
      *
      * \param[in, out] ctx: execution context
@@ -95,4 +94,4 @@ namespace mfem_mgis {
 
 }  // end of namespace mfem_mgis
 
-#endif /* LIB_MFEMMGIS_QPEVALUATOR_QPEVALUATORBASE_HXX */
+#endif /* LIB_MFEM_MGIS_QPEVALUATOR_QPEVALUATORBASE_HXX */

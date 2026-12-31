@@ -8,8 +8,8 @@
  * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
-#ifndef LIB_MFEMMGIS_DEPENDENCIESMANAGER_HXX
-#define LIB_MFEMMGIS_DEPENDENCIESMANAGER_HXX
+#ifndef LIB_MFEM_MGIS_DEPENDENCIESMANAGER_HXX
+#define LIB_MFEM_MGIS_DEPENDENCIESMANAGER_HXX
 
 #include <map>
 #include <array>
@@ -36,7 +36,7 @@ namespace mfem_mgis {
      * analyseDependencies method: only required dependencies, only optional
      * dependencies or all dependencies
      */
-    enum AnalyseDependenciesFilter {
+    enum class AnalyseDependenciesFilter {
       ONLY_REQUIRED,  //!< only required dependencies
       ONLY_OPTIONAL,  //!< only optional dependencies
       ALL             //!< all dependencies
@@ -132,4 +132,4 @@ namespace mfem_mgis {
 
 }  // end of namespace mfem_mgis
 
-#endif /* LIB_MFEMMGIS_DEPENDENCIESMANAGER_HXX */
+#endif /* LIB_MFEM_MGIS_DEPENDENCIESMANAGER_HXX */

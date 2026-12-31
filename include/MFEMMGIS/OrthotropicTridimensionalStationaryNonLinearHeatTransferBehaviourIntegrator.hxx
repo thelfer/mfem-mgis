@@ -113,7 +113,6 @@ namespace mfem_mgis {
     inline void rotateGradients(std::span<real> g, const RotationMatrix &r);
 
     /*!
-     * \brief rotate the thermodynamic forces in the global frame
      * \param[in] s: thermodynamic forces in the material frame
      * \param[in] r: rotation matrix
      * \return the thermodynamic forces in the global frame
@@ -161,8 +160,6 @@ namespace mfem_mgis {
     friend struct StandardBehaviourIntegratorCRTPBase<
         OrthotropicTridimensionalStationaryNonLinearHeatTransferBehaviourIntegrator>;
     /*!
-     * \brief select the integration rule for the given element and element
-     * transformation
      * \param[in] e: element
      * \param[in] t: element transformation
      * \return the integration rule

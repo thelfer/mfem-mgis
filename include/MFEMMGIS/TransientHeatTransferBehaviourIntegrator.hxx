@@ -7,8 +7,8 @@
  * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
-#ifndef LIB_MFEM_MGIS_TRANSIENT_HEAT_TRANSFERT_BEHAVIOUR_INTEGRATOR_HXX
-#define LIB_MFEM_MGIS_TRANSIENT_HEAT_TRANSFERT_BEHAVIOUR_INTEGRATOR_HXX
+#ifndef LIB_MFEM_MGIS_TRANSIENTHEATTRANSFERBEHAVIOURINTEGRATOR_HXX
+#define LIB_MFEM_MGIS_TRANSIENTHEATTRANSFERBEHAVIOURINTEGRATOR_HXX
 
 #include <array>
 #include <mfem/linalg/densemat.hpp>
@@ -94,7 +94,6 @@ namespace mfem_mgis {
     inline void rotateGradients(std::span<real> g, const RotationMatrix &r);
 
     /*!
-     * \brief rotate the thermodynamic forces in the global frame
      * \param[in] s: thermodynamic forces
      * \param[in] r: rotation matrix
      * \return the thermodynamic forces in the global frame
@@ -143,8 +142,6 @@ namespace mfem_mgis {
     friend struct StandardBehaviourIntegratorCRTPBase<
         TransientHeatTransferBehaviourIntegrator>;
     /*!
-     * \brief select the integration rule for the given element and element
-     * transformation
      * \param[in] e: element
      * \param[in] t: element transformation
      * \return the integration rule
@@ -212,4 +209,4 @@ namespace mfem_mgis {
 
 }  // end of namespace mfem_mgis
 
-#endif /* LIB_MFEM_MGIS_TRANSIENT_HEAT_TRANSFERT_BEHAVIOUR_INTEGRATOR_HXX*/
+#endif /* LIB_MFEM_MGIS_TRANSIENTHEATTRANSFERBEHAVIOURINTEGRATOR_HXX */

@@ -9,8 +9,8 @@
  * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
-#ifndef LIB_MFEMMGIS_PARAVIEWEXPORTINTEGRATIONPOINTRESULTSATNODES_HXX
-#define LIB_MFEMMGIS_PARAVIEWEXPORTINTEGRATIONPOINTRESULTSATNODES_HXX
+#ifndef LIB_MFEM_MGIS_PARAVIEWEXPORTINTEGRATIONPOINTRESULTSATNODES_HXX
+#define LIB_MFEM_MGIS_PARAVIEWEXPORTINTEGRATIONPOINTRESULTSATNODES_HXX
 
 #include <map>
 #include <string>
@@ -31,7 +31,7 @@
 #include "MFEMMGIS/NonLinearEvolutionProblemImplementation.hxx"
 #ifdef MGIS_FUNCTION_SUPPORT
 #include "MFEMMGIS/PartialQuadratureFunctionsSet.hxx"
-#endif /* MGIS_FUNCTION_SUPPORT */
+#endif /* LIB_MFEM_MGIS_PARAVIEWEXPORTINTEGRATIONPOINTRESULTSATNODES_HXX */
 
 namespace mfem_mgis {
 
@@ -70,7 +70,7 @@ namespace mfem_mgis {
     //! \brief description of a result defined at the integration points
     struct MaterialIntegrationPointResultBase {
       //! \brief enumeration of the kind of results that can be post-processed.
-      enum Category {
+      enum class Category {
         GRADIENTS,                //!< gradients
         THERMODYNAMIC_FORCES,     //!< thermodynamic forces
         INTERNAL_STATE_VARIABLES  //!< internal state variables
@@ -106,7 +106,6 @@ namespace mfem_mgis {
         MaterialIntegrationPointResultBase &r,
         const NonLinearEvolutionProblemImplementationBase &p);
     /*!
-     * \brief get the functions associated with the given result
      * \return the functions associated with the given result
      * \param[in, out] ctx: execution context
      * \param[in] r: result considered

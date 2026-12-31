@@ -8,8 +8,8 @@
  * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
-#ifndef LIB_MFEM_MGIS_DOF_FUNCTION_HXX
-#define LIB_MFEM_MGIS_DOF_FUNCTION_HXX
+#ifndef LIB_MFEM_MGIS_DOFFUNCTION_HXX
+#define LIB_MFEM_MGIS_DOFFUNCTION_HXX
 
 #include <optional>
 #include <span>
@@ -171,14 +171,12 @@ namespace mfem_mgis {
   };
 
   /*!
-   * \brief return the dof space of a function
    * \param[in] f: function
    * \return the dof space
    * \note this is a requirement of mgis::function::FunctionConcept
    */
   [[nodiscard]] const DOFSpace &getSpace(const DOFFunction &f);
   /*!
-   * \brief return the number of components of a function
    * \param[in] f: function
    * \return the number of components
    * \note this is a requirement of mgis::function::FunctionConcept
@@ -222,6 +220,6 @@ namespace mgis::function {
 
 }  // end of namespace mgis::function
 
-#endif /* MGIS_FUNCTION_SUPPORT */
+#endif /* LIB_MFEM_MGIS_DOFFUNCTION_HXX */
 
 #endif /* LIB_MFEM_MGIS_DOF_FUNCTION_HXX */

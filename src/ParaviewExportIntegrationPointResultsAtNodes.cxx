@@ -66,7 +66,7 @@ namespace mfem_mgis {
           continue;
         }
         if ((result.status == Status::MULTIPLE_PROVIDERS) ||
-            (provider.has_value())) {
+            (isValid(provider))) {
           raise(
               "getResultDescription: multiple behaviour integrators "
               "provide the result '" +
@@ -74,7 +74,7 @@ namespace mfem_mgis {
         }
         provider = std::pair{c2, &(*(result.behaviour_integrator))};
       }
-      if (!provider.has_value()) {
+      if (isInvalid(provider)) {
         raise(
             "getResultDescription: no behaviour integrator provides the "
             "result '" +

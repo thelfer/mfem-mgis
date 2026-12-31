@@ -372,7 +372,7 @@ namespace mfem_mgis {
       return true;
     }
     const auto dt = this->mgis_integrator->getTimeIncrement();
-    if (odt.has_value()) {
+    if (isValid(odt)) {
       this->mgis_integrator->setTimeIncrement(*odt);
     }
     const auto& pu = this->Prolongate(u);
@@ -631,7 +631,7 @@ namespace mfem_mgis {
       return true;
     }
     const auto dt = this->mgis_integrator->getTimeIncrement();
-    if (odt.has_value()) {
+    if (isValid(odt)) {
       this->mgis_integrator->setTimeIncrement(*odt);
     }
     const auto& pu = this->Prolongate(u);

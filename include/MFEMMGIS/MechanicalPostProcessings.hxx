@@ -9,8 +9,8 @@
  * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
-#ifndef LIB_MFEMMGIS_MECHANICALPOSTPROCESSINGS_HXX
-#define LIB_MFEMMGIS_MECHANICALPOSTPROCESSINGS_HXX
+#ifndef LIB_MFEM_MGIS_MECHANICALPOSTPROCESSINGS_HXX
+#define LIB_MFEM_MGIS_MECHANICALPOSTPROCESSINGS_HXX
 
 #include <optional>
 #include "MFEMMGIS/Config.hxx"
@@ -86,14 +86,10 @@ namespace mfem_mgis {
       const Material::StateSelection s);
 
   /*!
-   * \brief compute the eigen values of the stress.
-   *
    * \note for finite strain behaviours, the eigen values of the
    * Cauchy stress are returned.
    * \note this function currently does not work in plane stress for finite
-   * strain behaviours.
-   *
-   * \return the eigen values of the stress
+   * strain behaviours.   * \return the eigen values of the stress
    * \param[in, out] ctx: execution context
    * \param[in] m: material
    * \param[in] s: selection of the state considered (beginning of time step,
@@ -105,17 +101,10 @@ namespace mfem_mgis {
       const Material& m,
       const Material::StateSelection s = Material::END_OF_TIME_STEP);
   /*!
-   * \brief compute the eigen values of the stress.
-   *
-   * The material is resolved from the behaviour integrator: an error is
-   * registered if the behaviour integrator is not associated with a
-   * material.
    * \note for finite strain behaviours, the eigen values of the
    * Cauchy stress are returned.
    * \note this function currently does not work in plane stress for finite
-   * strain behaviours.
-   *
-   * \return the eigen values of the stress
+   * strain behaviours.   * \return the eigen values of the stress
    * \param[in, out] ctx: execution context
    * \param[in] bi: behaviour integrator
    * \param[in] s: selection of the state considered (beginning of time step,
@@ -208,13 +197,9 @@ namespace mfem_mgis {
       const Material& m,
       const Material::StateSelection s);
   /*!
-   * \brief compute the stress in the global frame.
-   *
    * \note for finite strain behaviours, the first Piola-Kirchhoff stress
    * tensor is returned.
-   * \note this function is only valid for orthotropic behaviours.
-   *
-   * \return the stress in the global frame
+   * \note this function is only valid for orthotropic behaviours.   * \return the stress in the global frame
    * \param[in, out] ctx: execution context
    * \param[in] m: material
    * \param[in] s: selection of the state considered (beginning of time step,
@@ -226,16 +211,9 @@ namespace mfem_mgis {
       const Material& m,
       const Material::StateSelection s = Material::END_OF_TIME_STEP);
   /*!
-   * \brief compute the stress in the global frame.
-   *
-   * The material is resolved from the behaviour integrator: an error is
-   * registered if the behaviour integrator is not associated with a
-   * material.
    * \note for finite strain behaviours, the first Piola-Kirchhoff stress
    * tensor is returned.
-   * \note this function is only valid for orthotropic behaviours.
-   *
-   * \return the stress in the global frame
+   * \note this function is only valid for orthotropic behaviours.   * \return the stress in the global frame
    * \param[in, out] ctx: execution context
    * \param[in] bi: behaviour integrator
    * \param[in] s: selection of the state considered (beginning of time step,
@@ -267,13 +245,9 @@ namespace mfem_mgis {
       const Material::StateSelection s);
 
   /*!
-   * \brief compute the Cauchy stress in the global frame.
-   *
    * \note this function is only valid for finite strain behaviours
    * \note this function currently does not work in plane stress.
-   * \note this function is only valid for orthotropic behaviours.
-   *
-   * \return the Cauchy stress in the global frame
+   * \note this function is only valid for orthotropic behaviours.   * \return the Cauchy stress in the global frame
    * \param[in, out] ctx: execution context
    * \param[in] m: material
    * \param[in] s: selection of the state considered (beginning of time step,
@@ -285,16 +259,9 @@ namespace mfem_mgis {
       const Material& m,
       const Material::StateSelection s = Material::END_OF_TIME_STEP);
   /*!
-   * \brief compute the Cauchy stress in the global frame.
-   *
-   * The material is resolved from the behaviour integrator: an error is
-   * registered if the behaviour integrator is not associated with a
-   * material.
    * \note this function is only valid for finite strain behaviours
    * \note this function currently does not work in plane stress.
-   * \note this function is only valid for orthotropic behaviours.
-   *
-   * \return the Cauchy stress in the global frame
+   * \note this function is only valid for orthotropic behaviours.   * \return the Cauchy stress in the global frame
    * \param[in, out] ctx: execution context
    * \param[in] bi: behaviour integrator
    * \param[in] s: selection of the state considered (beginning of time step,
@@ -326,12 +293,8 @@ namespace mfem_mgis {
       const Material::StateSelection s);
 
   /*!
-   * \brief compute the Cauchy stress.
-   *
    * \note this function is only valid for finite strain behaviours
-   * \note this function currently does not work in plane stress.
-   *
-   * \return the Cauchy stress
+   * \note this function currently does not work in plane stress.   * \return the Cauchy stress
    * \param[in, out] ctx: execution context
    * \param[in] m: material
    * \param[in] s: selection of the state considered (beginning of time step,
@@ -342,15 +305,8 @@ namespace mfem_mgis {
       const Material& m,
       const Material::StateSelection s = Material::END_OF_TIME_STEP);
   /*!
-   * \brief compute the Cauchy stress.
-   *
-   * The material is resolved from the behaviour integrator: an error is
-   * registered if the behaviour integrator is not associated with a
-   * material.
    * \note this function is only valid for finite strain behaviours
-   * \note this function currently does not work in plane stress.
-   *
-   * \return the Cauchy stress
+   * \note this function currently does not work in plane stress.   * \return the Cauchy stress
    * \param[in, out] ctx: execution context
    * \param[in] bi: behaviour integrator
    * \param[in] s: selection of the state considered (beginning of time step,
@@ -378,7 +334,7 @@ namespace mfem_mgis {
                                             const Material& m,
                                             const Material::StateSelection s);
 
-#endif /* MGIS_FUNCTION_SUPPORT */
+#endif /* LIB_MFEM_MGIS_MECHANICALPOSTPROCESSINGS_HXX */
 
 }  // namespace mfem_mgis
 

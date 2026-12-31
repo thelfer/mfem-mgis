@@ -8,8 +8,8 @@
  * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
-#ifndef LIB_MFEMMGIS_DEPENDENCY_HXX
-#define LIB_MFEMMGIS_DEPENDENCY_HXX
+#ifndef LIB_MFEM_MGIS_DEPENDENCY_HXX
+#define LIB_MFEM_MGIS_DEPENDENCY_HXX
 
 #include "MFEMMGIS/Config.hxx"
 #include "MFEMMGIS/MeshDiscretization.hxx"
@@ -20,7 +20,7 @@ namespace mfem_mgis {
   //! \brief a base class describing a dependency
   struct MFEM_MGIS_EXPORT DependencyBase {
     //! \brief enumeration stating if the dependency is required or optional
-    enum DependencyStatus {
+    enum class DependencyStatus {
       REQUIRED,  //!< the dependency is required
       OPTIONAL   //!< the dependency is optional
     };
@@ -238,4 +238,4 @@ namespace mfem_mgis {
 
 }  // end of namespace mfem_mgis
 
-#endif /* LIB_MFEMMGIS_DEPENDENCY_HXX */
+#endif /* LIB_MFEM_MGIS_DEPENDENCY_HXX */

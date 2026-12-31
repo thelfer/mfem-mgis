@@ -7,7 +7,6 @@
  */
 
 #include <MFEMMGIS/Parameters.hxx>
-#include <cassert>
 
 int main() {
   using namespace mfem_mgis;

@@ -18,111 +18,109 @@
 
 namespace mfem_mgis {
 
-  namespace {
 
-    //! \brief fill the normal contact multipliers of a contact constraint,
-    //! which set the friction bound
-    //! \param[in] c: contact constraint
-    //! \param[in] row_offset: global row offset of the constraint in the
-    //! layout of the multiplier estimate
-    //! \param[out] multipliers: normal forces supported by the contacted
-    //! nodes, associated with the exposed rows of the constraint
-    //! \param[in] enforcement: the constraint enforcement mechanism, which
-    //! provides the multipliers of the constraints enforced by Lagrange
-    //! multipliers
-    //! \param[in] elimination_multiplier_estimate: estimate of the Lagrange
-    //! multipliers of the constraints enforced by elimination, or a null
-    //! pointer
-    //! \note this is the shared implementation of the friction bound fill,
-    //! lifted from the constrained Newton solver, see issue #593
-    void fillConstraintFrictionMultipliers(
-        const AbstractConstraint& c,
-        int row_offset,
-        mfem::Vector& multipliers,
-        const ConstraintEnforcement& enforcement,
-        const mfem::Vector* elimination_multiplier_estimate) noexcept {
-      const auto n_rows = c.getConstraintMatrix().Height();
-      multipliers.SetSize(n_rows);
-      if (c.getStrategy() == Strategy::LagrangeMultipliers) {
-        // the multipliers conjugate to the exposed rows are the multipliers
-        // stored in the enforcement: they are conjugate to the rows of the
-        // multiplier matrix, which are the contact rows equilibrated by their
-        // norm, hence they are equal to the normal forces supported by the
-        // contacted nodes. The contact pressures recovered by
-        // ConstrainedNewtonSolver::getLagrangeMultipliers are obtained by
-        // dividing these multipliers by the row norms, see
-        // ConstraintEnforcement::multiplier_row_scales
-        //
-        // The row offset of the constraint in the multiplier matrix is read
-        // from the records of the enforcement, which carry the exact offsets:
-        // the extra rows owned by the process (the tie rows and the global
-        // rows, issue #572) shift the rows of the following constraints, and
-        // an offset recomputed from the constraint matrix heights would read
-        // the multipliers of another constraint, see the audit of the
-        // RigidBodyContact code (finding 1.1). A constraint without record,
-        // e.g. right after a reset of the enforcement data, sees a zero
-        // bound
-        const auto* const record = [&c, &enforcement]() noexcept
-            -> const ConstraintEnforcement::MultiplierRecord* {
-          for (const auto& r : enforcement.multiplier_records) {
-            if (r.constraint == &c) {
-              return &r;
-            }
+  //! \brief fill the normal contact multipliers of a contact constraint,
+  //! which set the friction bound
+  //! \param[in] c: contact constraint
+  //! \param[in] row_offset: global row offset of the constraint in the
+  //! layout of the multiplier estimate
+  //! \param[out] multipliers: normal forces supported by the contacted
+  //! nodes, associated with the exposed rows of the constraint
+  //! \param[in] enforcement: the constraint enforcement mechanism, which
+  //! provides the multipliers of the constraints enforced by Lagrange
+  //! multipliers
+  //! \param[in] elimination_multiplier_estimate: estimate of the Lagrange
+  //! multipliers of the constraints enforced by elimination, or a null
+  //! pointer
+  //! \note this is the shared implementation of the friction bound fill,
+  //! lifted from the constrained Newton solver, see issue #593
+  static void fillConstraintFrictionMultipliers(
+      const AbstractConstraint& c,
+      int row_offset,
+      mfem::Vector& multipliers,
+      const ConstraintEnforcement& enforcement,
+      const mfem::Vector* elimination_multiplier_estimate) noexcept {
+    const auto n_rows = c.getConstraintMatrix().Height();
+    multipliers.SetSize(n_rows);
+    if (c.getStrategy() == Strategy::LagrangeMultipliers) {
+      // the multipliers conjugate to the exposed rows are the multipliers
+      // stored in the enforcement: they are conjugate to the rows of the
+      // multiplier matrix, which are the contact rows equilibrated by their
+      // norm, hence they are equal to the normal forces supported by the
+      // contacted nodes. The contact pressures recovered by
+      // ConstrainedNewtonSolver::getLagrangeMultipliers are obtained by
+      // dividing these multipliers by the row norms, see
+      // ConstraintEnforcement::multiplier_row_scales
+      //
+      // The row offset of the constraint in the multiplier matrix is read
+      // from the records of the enforcement, which carry the exact offsets:
+      // the extra rows owned by the process (the tie rows and the global
+      // rows, issue #572) shift the rows of the following constraints, and
+      // an offset recomputed from the constraint matrix heights would read
+      // the multipliers of another constraint, see the audit of the
+      // RigidBodyContact code (finding 1.1). A constraint without record,
+      // e.g. right after a reset of the enforcement data, sees a zero
+      // bound
+      const auto* const record = [&c, &enforcement]() noexcept
+          -> const ConstraintEnforcement::MultiplierRecord* {
+        for (const auto& r : enforcement.multiplier_records) {
+          if (r.constraint == &c) {
+            return &r;
           }
-          return nullptr;
-        }();
-        for (int j = 0; j != n_rows; ++j) {
-          // the multipliers of the exposed rows are unavailable when the rows
-          // were not yet exposed at the last build of the enforcement, e.g.
-          // right after the active set of the contact constraint became active:
-          // they are then zero, which keeps the friction bound at zero and the
-          // friction force inactive for one internal solve
-          multipliers[j] =
-              (record != nullptr) &&
-                      (record->row_offset + j < enforcement.multipliers.Size())
-                  ? enforcement.multipliers[record->row_offset + j]
-                  : real{0.0};
         }
-      } else {
-        // the multipliers recovered for the constraints enforced by elimination
-        // are conjugate to the exposed rows, hence the normal forces supported
-        // by the contacted nodes are obtained by multiplying them by the norms
-        // of the exposed rows. The estimate may be unavailable, e.g. right
-        // after the constraint data has been rebuilt: the bound is then zero.
-        //
-        // The friction bound reads this estimate, refreshed at each Newton step
-        // by the NewtonStep method of the constrained Newton solver, while the
-        // release criterion of the contact membership
-        // (RigidBodyUnilateralContact::releaseTensileRows) reads the vector
-        // back-computed by ConstrainedNewtonSolver::getLagrangeMultipliers at
-        // the active-set iterations: both are back-computations of the same
-        // quantity (-B_s^{-T} r_s at the slaved degrees of freedom), refreshed
-        // at different cadences. The split is deliberate: the release criterion
-        // needs the estimate at the active-set iteration, right after an
-        // internal solve has converged, while the friction bound needs an
-        // estimate self-consistent with the load it generates at the Newton
-        // step. With the NewtonStep method the two are consistent at the
-        // tolerance of the route; unifying them on the NewtonStep estimate is
-        // a cleanup candidate, see the audit of PR #584 (finding 5.3)
-        const auto& B = c.getConstraintMatrix();
-        for (int j = 0; j != n_rows; ++j) {
-          auto row_norm = real{0.0};
-          for (int k = 0; k != B.RowSize(j); ++k) {
-            const auto v = B.GetRowEntries(j)[k];
-            row_norm += v * v;
-          }
-          row_norm = std::sqrt(row_norm);
-          multipliers[j] =
-              (elimination_multiplier_estimate != nullptr) &&
-                      (row_offset + j < elimination_multiplier_estimate->Size())
-                  ? (*elimination_multiplier_estimate)[row_offset + j] *
-                        row_norm
-                  : real{0.0};
-        }
+        return nullptr;
+      }();
+      for (int j = 0; j != n_rows; ++j) {
+        // the multipliers of the exposed rows are unavailable when the rows
+        // were not yet exposed at the last build of the enforcement, e.g.
+        // right after the active set of the contact constraint became active:
+        // they are then zero, which keeps the friction bound at zero and the
+        // friction force inactive for one internal solve
+        multipliers[j] =
+            (record != nullptr) &&
+                    (record->row_offset + j < enforcement.multipliers.Size())
+                ? enforcement.multipliers[record->row_offset + j]
+                : real{0.0};
       }
-    }  // end of fillConstraintFrictionMultipliers
+    } else {
+      // the multipliers recovered for the constraints enforced by elimination
+      // are conjugate to the exposed rows, hence the normal forces supported
+      // by the contacted nodes are obtained by multiplying them by the norms
+      // of the exposed rows. The estimate may be unavailable, e.g. right
+      // after the constraint data has been rebuilt: the bound is then zero.
+      //
+      // The friction bound reads this estimate, refreshed at each Newton step
+      // by the NewtonStep method of the constrained Newton solver, while the
+      // release criterion of the contact membership
+      // (RigidBodyUnilateralContact::releaseTensileRows) reads the vector
+      // back-computed by ConstrainedNewtonSolver::getLagrangeMultipliers at
+      // the active-set iterations: both are back-computations of the same
+      // quantity (-B_s^{-T} r_s at the slaved degrees of freedom), refreshed
+      // at different cadences. The split is deliberate: the release criterion
+      // needs the estimate at the active-set iteration, right after an
+      // internal solve has converged, while the friction bound needs an
+      // estimate self-consistent with the load it generates at the Newton
+      // step. With the NewtonStep method the two are consistent at the
+      // tolerance of the route; unifying them on the NewtonStep estimate is
+      // a cleanup candidate, see the audit of PR #584 (finding 5.3)
+      const auto& B = c.getConstraintMatrix();
+      for (int j = 0; j != n_rows; ++j) {
+        auto row_norm = real{0.0};
+        for (int k = 0; k != B.RowSize(j); ++k) {
+          const auto v = B.GetRowEntries(j)[k];
+          row_norm += v * v;
+        }
+        row_norm = std::sqrt(row_norm);
+        multipliers[j] =
+            (elimination_multiplier_estimate != nullptr) &&
+                    (row_offset + j < elimination_multiplier_estimate->Size())
+                ? (*elimination_multiplier_estimate)[row_offset + j] *
+                      row_norm
+                : real{0.0};
+      }
+    }
+  }  // end of fillConstraintFrictionMultipliers
 
-  }  // end of anonymous namespace
 
   void backComputeMultipliers(
       const std::vector<std::unique_ptr<AbstractConstraint>>& constraints,

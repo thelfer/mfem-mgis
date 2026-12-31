@@ -8,8 +8,8 @@
  * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
-#ifndef LIB_MFEMMGIS_POSTPROCESSING_ABSTRACTCURVE_HXX
-#define LIB_MFEMMGIS_POSTPROCESSING_ABSTRACTCURVE_HXX
+#ifndef LIB_MFEM_MGIS_POSTPROCESSING_ABSTRACTCURVE_HXX
+#define LIB_MFEM_MGIS_POSTPROCESSING_ABSTRACTCURVE_HXX
 
 #include <string>
 #include <vector>
@@ -38,7 +38,6 @@ namespace mfem_mgis {
     [[nodiscard]] virtual std::vector<std::string> getDescriptions()
         const noexcept = 0;
     /*!
-     * \brief return the values of the curve at the given time
      * \param[in, out] ctx: execution context
      * \param[in] ts: time step stage
      * \return the values of the curve
@@ -53,4 +52,4 @@ namespace mfem_mgis {
 
 }  // end of namespace mfem_mgis
 
-#endif /* LIB_MFEMMGIS_POSTPROCESSING_ABSTRACTCURVE_HXX */
+#endif /* LIB_MFEM_MGIS_POSTPROCESSING_ABSTRACTCURVE_HXX */

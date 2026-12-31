@@ -11,7 +11,7 @@
 
 namespace mfem_mgis {
 
-  AbstractConvergenceFailureHandler::~AbstractConvergenceFailureHandler() =
+  AbstractConvergenceFailureHandler::~AbstractConvergenceFailureHandler()  noexcept =
       default;
 
 }  // end of namespace mfem_mgis

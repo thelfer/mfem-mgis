@@ -21,18 +21,16 @@
 
 namespace mfem_mgis {
 
-  namespace {
-    //! \brief checks that a user provided function is not empty: an empty
-    //! function would only fail at evaluation time, with a misleading error,
-    //! see the L6 audit finding
-    template <typename F>
-    static F checkSurfaceFunction(F&& f, const std::string& n) {
-      if (!f) {
-        raise(n + " must not be empty");
-      }
-      return std::move(f);
+  //! \brief checks that a user provided function is not empty: an empty
+  //! function would only fail at evaluation time, with a misleading error,
+  //! see the L6 audit finding
+  template <typename F>
+  static F checkSurfaceFunction(F&& f, const std::string& n) {
+    if (!f) {
+      raise(n + " must not be empty");
     }
-  }  // namespace
+    return std::move(f);
+  }
 
   GeneralRigidBody2D::GeneralRigidBody2D(
       std::function<real(const Point<2>&, real)> f,

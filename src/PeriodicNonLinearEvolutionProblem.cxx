@@ -149,9 +149,9 @@ namespace mfem_mgis {
         continue;
       }
 
-      if (((bct == FIX_XMIN) && (curcoord[0] < refcoord[0])) ||
-          ((bct == FIX_YMIN) && (curcoord[1] < refcoord[1])) ||
-          ((bct == FIX_ZMIN) && (curcoord[2] < refcoord[2]))) {
+      if (((bct == BoundaryConditionType::FIX_XMIN) && (curcoord[0] < refcoord[0])) ||
+          ((bct == BoundaryConditionType::FIX_YMIN) && (curcoord[1] < refcoord[1])) ||
+          ((bct == BoundaryConditionType::FIX_ZMIN) && (curcoord[2] < refcoord[2]))) {
         for (int j = 0; j < dim; ++j) {
           refcoord[j] = curcoord[j];
           if (bynodes) {
@@ -171,9 +171,9 @@ namespace mfem_mgis {
       MPI_Comm_rank(getMPICommunicator(p), &myrank);
       std::vector<double> recv_buf(nbranks, -1);
       double mymin = -1;
-      if (bct == FIX_XMIN) mymin = refcoord[0];
-      if (bct == FIX_YMIN) mymin = refcoord[1];
-      if (bct == FIX_ZMIN) mymin = refcoord[2];
+      if (bct == BoundaryConditionType::FIX_XMIN) mymin = refcoord[0];
+      if (bct == BoundaryConditionType::FIX_YMIN) mymin = refcoord[1];
+      if (bct == BoundaryConditionType::FIX_ZMIN) mymin = refcoord[2];
       // gathering all minimum values overs all processes
       MPI_Allgather(&mymin, 1, MPI_DOUBLE, recv_buf.data(), 1, MPI_DOUBLE,
                     getMPICommunicator(p));
@@ -278,9 +278,9 @@ namespace mfem_mgis {
         else
           curcoord[j] = (nodes)[i * dim + j];
       }
-      if (((bct == FIX_XMIN) && (curcoord[0] < refcoord[0])) ||
-          ((bct == FIX_YMIN) && (curcoord[1] < refcoord[1])) ||
-          ((bct == FIX_ZMIN) && (curcoord[2] < refcoord[2]))) {
+      if (((bct == BoundaryConditionType::FIX_XMIN) && (curcoord[0] < refcoord[0])) ||
+          ((bct == BoundaryConditionType::FIX_YMIN) && (curcoord[1] < refcoord[1])) ||
+          ((bct == BoundaryConditionType::FIX_ZMIN) && (curcoord[2] < refcoord[2]))) {
         for (int j = 0; j < dim; ++j) {
           found = 1;
           refcoord[j] = curcoord[j];

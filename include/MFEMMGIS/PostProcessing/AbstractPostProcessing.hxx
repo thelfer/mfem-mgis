@@ -8,8 +8,8 @@
  * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
-#ifndef LIB_MFEMMGIS_POSTPROCESSING_ABSTRACTPOSTPROCESSING_HXX
-#define LIB_MFEMMGIS_POSTPROCESSING_ABSTRACTPOSTPROCESSING_HXX
+#ifndef LIB_MFEM_MGIS_POSTPROCESSING_ABSTRACTPOSTPROCESSING_HXX
+#define LIB_MFEM_MGIS_POSTPROCESSING_ABSTRACTPOSTPROCESSING_HXX
 
 #include <string>
 #include <string_view>
@@ -26,14 +26,12 @@ namespace mfem_mgis {
     //! \return the name of the post-processing
     [[nodiscard]] virtual std::string getName() const noexcept = 0;
     /*!
-     * \brief return the underlying physical system
      * \return the underlying physical system
      * \note this method is not noexcept: an implementation may throw, e.g.
      * a python override raising an exception
      */
     [[nodiscard]] virtual PhysicalSystem &getPhysicalSystem() = 0;
     /*!
-     * \brief return the underlying physical system
      * \return the underlying physical system
      * \note this method is not noexcept: an implementation may throw, e.g.
      * a python override raising an exception
@@ -82,4 +80,4 @@ namespace mfem_mgis {
 
 }  // end of namespace mfem_mgis
 
-#endif /* LIB_MFEMMGIS_POSTPROCESSING_ABSTRACTPOSTPROCESSING_HXX */
+#endif /* LIB_MFEM_MGIS_POSTPROCESSING_ABSTRACTPOSTPROCESSING_HXX */

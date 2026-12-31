@@ -9,8 +9,8 @@
  * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
-#ifndef LIB_MFEMMGIS_QPEVALUATOR_QPEVALUATOR_HXX
-#define LIB_MFEMMGIS_QPEVALUATOR_QPEVALUATOR_HXX
+#ifndef LIB_MFEM_MGIS_QPEVALUATOR_QPEVALUATOR_HXX
+#define LIB_MFEM_MGIS_QPEVALUATOR_QPEVALUATOR_HXX
 
 #include "MFEMMGIS/Config.hxx"
 #include "MFEMMGIS/Material.hxx"
@@ -49,7 +49,6 @@ namespace mfem_mgis {
   };  // end of RotationMatrixQPEvaluator
 
   /*!
-   * \brief return the quadrature space of an evaluator
    * \param[in] e: evaluator
    * \return the quadrature space
    */
@@ -66,7 +65,6 @@ namespace mfem_mgis {
                            const RotationMatrixQPEvaluator& e);
 
   /*!
-   * \brief return the number of components
    * \param[in] e: evaluator
    * \return the number of components
    */
@@ -117,7 +115,6 @@ namespace mfem_mgis {
       // RotatedThermodynamicForcesMatrixQPEvaluator
 
   /*!
-   * \brief return the quadrature space of an evaluator
    * \param[in] e: evaluator
    * \return the quadrature space
    */
@@ -136,7 +133,6 @@ namespace mfem_mgis {
                            const RotatedThermodynamicForcesMatrixQPEvaluator<
                                ThermodynamicForcesSize>& e);
   /*!
-   * \brief return the number of components
    * \param[in] e: evaluator
    * \return the number of components
    */
@@ -188,7 +184,6 @@ namespace mfem_mgis {
   };  // end of RotatedGradientsMatrixQPEvaluator
 
   /*!
-   * \brief return the quadrature space of an evaluator
    * \param[in] e: evaluator
    * \return the quadrature space
    */
@@ -206,7 +201,6 @@ namespace mfem_mgis {
       AbstractErrorHandler& eh,
       const RotatedGradientsMatrixQPEvaluator<GradientsSize>& e);
   /*!
-   * \brief return the number of components
    * \param[in] e: evaluator
    * \return the number of components
    */
@@ -246,4 +240,4 @@ namespace mfem_mgis {
 
 }  // namespace mfem_mgis
 
-#endif /* LIB_MFEMMGIS_QPEVALUATOR_QPEVALUATOR_HXX */
+#endif /* LIB_MFEM_MGIS_QPEVALUATOR_QPEVALUATOR_HXX */

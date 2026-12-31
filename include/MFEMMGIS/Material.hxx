@@ -403,7 +403,6 @@ namespace mfem_mgis {
   };
 
   /*!
-   * \brief get the quadrature space of an evaluator
    * \return the quadrature space
    * \param[in] e: evaluator
    */

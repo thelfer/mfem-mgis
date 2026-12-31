@@ -326,7 +326,6 @@ namespace mfem_mgis {
      */
     virtual void update() = 0;
     /*!
-     * \brief get the strategy used to enforce the constraint
      * \return the strategy
      * \note the default strategy is `Strategy::Elimination`, see
      * `ConstraintBase`. The strategy is read from the `Strategy` parameter of

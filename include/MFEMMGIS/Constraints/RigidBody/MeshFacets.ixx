@@ -23,36 +23,34 @@
 
 namespace mfem_mgis {
 
-  namespace {
 
-    /*!
-     * \brief squared distance from a point to an axis-aligned bounding box
-     * \param[in] x: the point
-     * \param[in] lower: lower bound of the bounding box
-     * \param[in] upper: upper bound of the bounding box
-     * \param[in] dimension: spatial dimension
-     * \return the squared distance from `x` to the bounding box, zero if the
-     * point lies within the bounding box
-     */
-    template <typename Point>
-    real squaredBoxDistance(const Point& x,
-                            const Point& lower,
-                            const Point& upper,
-                            const size_type dimension) noexcept {
-      auto d2 = real{};
-      for (size_type d = 0; d != dimension; ++d) {
-        if (x[d] < lower[d]) {
-          const auto t = lower[d] - x[d];
-          d2 += t * t;
-        } else if (x[d] > upper[d]) {
-          const auto t = x[d] - upper[d];
-          d2 += t * t;
-        }
+  /*!
+   * \brief squared distance from a point to an axis-aligned bounding box
+   * \param[in] x: the point
+   * \param[in] lower: lower bound of the bounding box
+   * \param[in] upper: upper bound of the bounding box
+   * \param[in] dimension: spatial dimension
+   * \return the squared distance from `x` to the bounding box, zero if the
+   * point lies within the bounding box
+   */
+  template <typename Point>
+  static real squaredBoxDistance(const Point& x,
+                          const Point& lower,
+                          const Point& upper,
+                          const size_type dimension) noexcept {
+    auto d2 = real{};
+    for (size_type d = 0; d != dimension; ++d) {
+      if (x[d] < lower[d]) {
+        const auto t = lower[d] - x[d];
+        d2 += t * t;
+      } else if (x[d] > upper[d]) {
+        const auto t = x[d] - upper[d];
+        d2 += t * t;
       }
-      return d2;
     }
+    return d2;
+  }
 
-  }  // namespace
 
   template <typename Facet>
   void MeshFacetTree<Facet>::build(const std::vector<Facet>& facets,

@@ -19,12 +19,20 @@ General Rules
 
    .. code-block:: c++
 
-      #ifndef LIB_MFEMMGIS_<PATH>_HXX
-      #define LIB_MFEMMGIS_<PATH>_HXX
+      #ifndef LIB_MFEM_MGIS_<PATH>_HXX
+      #define LIB_MFEM_MGIS_<PATH>_HXX
       
       // code
       
-      #endif /* LIB_MFEMMGIS_<PATH>_HXX */
+      #endif /* LIB_MFEM_MGIS_<PATH>_HXX */
+
+   where ``<PATH>`` is the path of the file relative to ``include/MFEMMGIS``
+   (or ``bindings/python/include/MFEMMGIS``), in upper case, with the
+   directory separators replaced by underscores and no word splitting:
+   ``Constraints/RigidBody/CircleRigidBody2D.hxx`` yields
+   ``LIB_MFEM_MGIS_CONSTRAINTS_RIGIDBODY_CIRCLERIGIDBODY2D_HXX``. The
+   implementation files using the ``.ixx`` extension use the ``_IXX`` suffix
+   instead of ``_HXX``.
 
 4. **Includes**: Use forward declarations where possible to reduce compile-time dependencies.
    Include headers in the following order:
@@ -40,6 +48,10 @@ General Rules
 
 6. **Doxygen Comments**: All public classes, methods, and functions must have Doxygen comments.
    Avoid redundant ``\brief`` sections if they duplicate the description.
+
+   After a doxygen command, the description shall not start with an upper case
+   letter, except for proper nouns and acronyms. The description of the
+   ``\file`` comment block at the top of a file is exempt from this rule.
 
    .. code-block:: c++
 
@@ -149,6 +161,15 @@ Non-throwing Mode
       const auto ov = mgis::behaviour::getVariableSize(ctx, v, h);
       // deprecated when the non-throwing overload exists
       const auto s = mgis::behaviour::getVariableSize(v, h);
+
+- The ``std::make_unique`` and ``std::make_shared`` functions may be used in
+  place of the ``MGIS`` wrappers when the construction of a throwing
+  constructor is either (1) enclosed in a ``try``/``catch`` block registering
+  the exception with ``registerExceptionInErrorBacktrace``, at the boundary of
+  a function taking a ``Context``, or (2) located at the boundary of the
+  python bindings, where ``pybind11`` translates the exception into a python
+  exception. Elsewhere, use the ``MGIS`` wrappers, which register the error in
+  the context supplied by the caller.
 
 Throwing Mode
 ~~~~~~~~~~~~~

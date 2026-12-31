@@ -315,7 +315,6 @@ namespace mfem_mgis {
       bool maximumNumberOfTimeStepsReached = false;
     };
     /*!
-     * \brief return the end of the next time step
      * \param[in, out] ctx: execution context
      * \param[in] sb: beginning of the time sequence.
      * \param[in] se: end of the time sequence.

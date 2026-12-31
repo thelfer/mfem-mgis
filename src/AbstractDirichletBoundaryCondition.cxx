@@ -12,7 +12,7 @@
 
 namespace mfem_mgis {
 
-  AbstractDirichletBoundaryCondition::~AbstractDirichletBoundaryCondition() =
+  AbstractDirichletBoundaryCondition::~AbstractDirichletBoundaryCondition()  noexcept =
       default;
 
 }  // end of namespace mfem_mgis

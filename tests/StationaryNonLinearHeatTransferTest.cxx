@@ -118,12 +118,6 @@ int main(int argc, char** argv) {
         "StationaryNonLinearHeatTransferTestOutput-" +
             std::string(parameters.behaviour) + ".txt",
         r);
-    //     // compare to reference files
-    //     constexpr const auto eps = mfem_mgis::real(1.e-10);
-    //     constexpr const auto E = mfem_mgis::real(70.e9);
-    //     success =
-    //         mfem_mgis::unit_tests::checkResults(r, m1, parameters, eps, E *
-    //         eps);
   }
   mfem_mgis::Profiler::OutputManager::printTimeTable(ctx);
   return success ? EXIT_SUCCESS : EXIT_FAILURE;

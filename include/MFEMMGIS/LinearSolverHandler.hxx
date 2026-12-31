@@ -27,7 +27,6 @@ namespace mfem_mgis {
   };  // end of LinearSolverHandler
 
   /*!
-   * \brief check if the given linear solver handler is invalid
    * \param[in] s: linear solver handler
    * \return if the given linear solver handler is invalid
    */

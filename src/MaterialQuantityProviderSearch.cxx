@@ -41,7 +41,7 @@ namespace mfem_mgis {
     }
     auto r = MaterialQuantityProviderSearchResult{
         .behaviour_integrator = {}, .status = Status::NO_PROVIDER};
-    if (!l.material_identifier.has_value()) {
+    if (isInvalid(l.material_identifier)) {
       // behaviour integrators are currently only defined on materials
       return r;
     }

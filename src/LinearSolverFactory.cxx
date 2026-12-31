@@ -34,7 +34,7 @@
 namespace mfem_mgis::internals {
 
   /*!
-   * \brief BoomerAMG preconditioner for a system of equations
+   * \brief boomerAMG preconditioner for a system of equations
    *
    * For unknowns ordered by nodes, `HypreBoomerAMG::SetSystemsOptions` gives
    * hypre the component of each unknown. This description depends on the size
