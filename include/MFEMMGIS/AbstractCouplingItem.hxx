@@ -279,6 +279,8 @@ namespace mfem_mgis {
     [[nodiscard]] virtual bool revert(Context& ctx) noexcept = 0;
     //! \brief destructor
     virtual ~AbstractCouplingItem() noexcept;
+    //! \brief default constructor
+    AbstractCouplingItem() = default;
     //! \brief deleted copy constructor
     AbstractCouplingItem(const AbstractCouplingItem&) = delete;
     //! \brief deleted copy assignment
