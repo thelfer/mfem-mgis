@@ -79,7 +79,7 @@ namespace mfem_mgis::internals {
   void PartialQuadratureSpaceImplementation::treatInvalidElementIndex(
       const LocationIdentifier l, const size_type i) {
     ::mfem_mgis::abort(
-        "PartialQuadratureSpaceImplementation::getOffset: "
+        "PartialQuadratureSpaceImplementation::treatInvalidElementIndex: "
         "invalid element index '" +
         std::to_string(i) + "' for " + getLocationDescription(l));
   }  // end of treatInvalidElementIndex
