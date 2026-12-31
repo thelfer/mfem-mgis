@@ -1,0 +1,18 @@
+# MFront parameters of the SwiftVoceCowperSymonds behaviour.
+#
+# The behaviour declares `@Epsilon 1.e-16`: the internal Newton algorithm is
+# declared converged when the norm of the residual drops below this threshold.
+# This threshold lies below the floor of the residual norm achievable in
+# double precision: the floor ranges from about 1e-14 to about 1e-12 depending
+# on the integration point and on the load level. The algorithm then runs up
+# to its maximum number of iterations (100) and the integration fails, even
+# though the solution has been reached (the residual oscillates around its
+# floor from the fourth or fifth iteration on).
+#
+# The threshold is raised here to 1e-9, which lies safely above the residual
+# floor at all the integration points: the solution is the same (the Newton
+# algorithm converges quadratically to the floor of the residual norm), but
+# the integration succeeds. This file is read by the behaviour at loading
+# time (see the generated `SwiftVoceCowperSymonds.cxx`); it must be left in
+# the directory where the demo is run.
+epsilon 1e-9

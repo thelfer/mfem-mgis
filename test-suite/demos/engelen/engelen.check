@@ -1,0 +1,14 @@
+@Command "@mfront@ --obuild --interface=generic EngelenNonLocalElastoPlasticity.mfront";
+@Command "@python@ engelen.py";
+
+// the resultant force on the top boundary is compared to the reference
+// solution: the first column is the time and the two next columns are the
+// force components; the minimum, the mean and the maximum values of the
+// equivalent plastic strain and of the maximum nonlocal equivalent plastic
+// strain are compared as well: the first column of the summary file is the
+// name of the state variable and the three next columns are the minimum, the
+// mean and the maximum values
+@TestType Relative;
+@Precision 1.e-6;
+@Test "reference/force.res" "force.res" 1 2 3;
+@Test "reference/summary.res" "summary.res" 2 3 4;
