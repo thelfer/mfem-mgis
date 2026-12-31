@@ -1,0 +1,472 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pressurized pipes &mdash; The MFEM MGIS project  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../../_static/css/custom.css" />
+      <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=6a604523" />
+
+  
+      <script src="../../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script data-sd-tabs-storage-prefix="sphinx-design-tab-id-" src="../../_static/design-tabs.js?v=fcb327ea"></script>
+      <script>window.MathJax = {"tex": {"macros": {"paren": ["{\\left(#1\\right)}", 1], "transpose": ["{\\left.#1\\right.^{T}}", 1], "bts": ["{\\left.#1\\right|_{\\mathrm{bts}}}", 1], "ets": ["{\\left.#1\\right|_{\\mathrm{ets}}}", 1]}}}</script>
+      <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <script src="../../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../../genindex.html" />
+    <link rel="search" title="Search" href="../../search.html" />
+    <link rel="next" title="mfem-mgis-examples" href="../mfem_mgis_examples.html" />
+    <link rel="prev" title="Damage Evolution in a Fiber Reinforced Matrix" href="fiber_reinforced_matrix.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../../index.html" class="icon icon-home">
+            The MFEM MGIS project
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../../installation_guide/installation_guide.html">Installation guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../user_guide/user_guide.html">User guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../theory_manual/theory_manual.html">Theory manual</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../index.html">Commented Examples</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="../basic_tests/index.html">Basic test</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="index.html">Demos</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="elasticity.html">Elasticity</a></li>
+<li class="toctree-l3"><a class="reference internal" href="solid_heat_transfer.html">Heat transfer in solid material</a></li>
+<li class="toctree-l3"><a class="reference internal" href="damage_and_fracture.html">Damage and fracture mechanics modelling</a></li>
+<li class="toctree-l3 current"><a class="current reference internal" href="#">Pressurized pipes</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#the-physical-model">The physical model</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#the-two-modellings">The two modellings</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#the-pipe-models">The pipe models</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#modelling-techniques">Modelling techniques</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#validation-against-the-mtest-reference">Validation against the mtest reference</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#run-the-models">Run the models</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#remaining-cases">Remaining cases</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="../mfem_mgis_examples.html">mfem-mgis-examples</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../mm_opera_hpc.html">mm-opera-hpc</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../../developer_guide/developer_guide.html">Developer guide</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../../index.html">The MFEM MGIS project</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../index.html">Commented Examples</a></li>
+          <li class="breadcrumb-item"><a href="index.html">Demos</a></li>
+      <li class="breadcrumb-item active">Pressurized pipes</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../../_sources/commented_examples/demos/ptest.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="pressurized-pipes">
+<span id="mfem-mgis-ptest"></span><h1><a class="toc-backref" href="#id2" role="doc-backlink">Pressurized pipes</a><a class="headerlink" href="#pressurized-pipes" title="Link to this heading"></a></h1>
+<nav class="contents" id="contents">
+<p class="topic-title">Contents</p>
+<ul class="simple">
+<li><p><a class="reference internal" href="#pressurized-pipes" id="id2">Pressurized pipes</a></p>
+<ul>
+<li><p><a class="reference internal" href="#the-physical-model" id="id3">The physical model</a></p></li>
+<li><p><a class="reference internal" href="#the-two-modellings" id="id4">The two modellings</a></p></li>
+<li><p><a class="reference internal" href="#the-pipe-models" id="id5">The pipe models</a></p>
+<ul>
+<li><p><a class="reference internal" href="#elasticity" id="id6">Elasticity</a></p></li>
+<li><p><a class="reference internal" href="#end-cap-effect" id="id7">End cap effect</a></p></li>
+<li><p><a class="reference internal" href="#tight-pipe" id="id8">Tight pipe</a></p></li>
+<li><p><a class="reference internal" href="#orthotropic-elasticity" id="id9">Orthotropic elasticity</a></p></li>
+</ul>
+</li>
+<li><p><a class="reference internal" href="#modelling-techniques" id="id10">Modelling techniques</a></p>
+<ul>
+<li><p><a class="reference internal" href="#small-strain-hypothesis" id="id11">Small strain hypothesis</a></p></li>
+<li><p><a class="reference internal" href="#field-based-rotation-matrix" id="id12">Field-based rotation matrix</a></p></li>
+</ul>
+</li>
+<li><p><a class="reference internal" href="#validation-against-the-mtest-reference" id="id13">Validation against the mtest reference</a></p>
+<ul>
+<li><p><a class="reference internal" href="#reference-solutions" id="id14">Reference solutions</a></p></li>
+<li><p><a class="reference internal" href="#stress-and-strain-profiles" id="id15">Stress and strain profiles</a></p></li>
+<li><p><a class="reference internal" href="#tolerances" id="id16">Tolerances</a></p></li>
+</ul>
+</li>
+<li><p><a class="reference internal" href="#run-the-models" id="id17">Run the models</a></p></li>
+<li><p><a class="reference internal" href="#remaining-cases" id="id18">Remaining cases</a></p></li>
+</ul>
+</li>
+</ul>
+</nav>
+<p>These demos present how to model pressurized pipes with MFEM/MGIS. They walk
+through the whole modelling workflow: the geometry and the mesh, the material
+and the MFront behaviour, the boundary conditions and the loading evolutions,
+and the comparison against reference solutions. Two modellings are presented:
+under the <code class="docutils literal notranslate"><span class="pre">Axisymmetrical</span></code> hypothesis the pipe is modelled as its meridian
+section, and under the <code class="docutils literal notranslate"><span class="pre">Tridimensional</span></code> hypothesis it is modelled as a
+sector of hollow cylinder.</p>
+<p>The mtest ptest suite (<code class="docutils literal notranslate"><span class="pre">mtest/tests/ptest</span></code>) is used as the reference
+implementation to validate the results: its castem cases define pressurized
+pipes loaded by internal and external pressures, and the computed
+displacements and stress and strain profiles are compared against the mtest
+reference solutions and profiles. The original ptest cases are shipped
+alongside the scripts for reference, and the validation is documented in
+issue #622, which lists the cases that can be validated and the prerequisites
+that block the others.</p>
+<p>The MFront behaviours are the castem behaviours (<code class="docutils literal notranslate"><span class="pre">Elasticity</span></code>,
+<code class="docutils literal notranslate"><span class="pre">OrthotropicElastic</span></code> and <code class="docutils literal notranslate"><span class="pre">LogarithmicStrainElasticity</span></code>), compiled with the
+generic interface.</p>
+<table class="docutils align-center" id="id1">
+<caption><span class="caption-text">The pipe models and the mtest cases used for the validation</span><a class="headerlink" href="#id1" title="Link to this table"></a></caption>
+<colgroup>
+<col style="width: 22.0%" />
+<col style="width: 20.0%" />
+<col style="width: 20.0%" />
+<col style="width: 38.0%" />
+</colgroup>
+<tbody>
+<tr class="row-odd"><td><p>Family</p></td>
+<td><p>Axisymmetrical model</p></td>
+<td><p>Tridimensional model</p></td>
+<td><p>mtest reference cases</p></td>
+</tr>
+<tr class="row-even"><td><p>Elasticity</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pressurized-pipe</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pressurized-pipe-3d</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">castemelasticity-linear</span></code>, <code class="docutils literal notranslate"><span class="pre">castemelasticity-quadratic</span></code>,
+<code class="docutils literal notranslate"><span class="pre">castemelasticity-cubic</span></code>, <code class="docutils literal notranslate"><span class="pre">castemisotropic-elastic-linear</span></code>,
+<code class="docutils literal notranslate"><span class="pre">castemisotropic-elastic-quadratic</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>End cap effect</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pressurized-pipe-end-cap</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pressurized-pipe-end-cap-3d</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">castemisotropic-elastic2-linear</span></code>,
+<code class="docutils literal notranslate"><span class="pre">castemisotropic-elastic2-quadratic</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Tight pipe</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pressurized-pipe-tightpipe</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pressurized-pipe-tightpipe-3d</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">castemtightpipe-linear</span></code>, <code class="docutils literal notranslate"><span class="pre">castemtightpipe-quadratic</span></code>,
+<code class="docutils literal notranslate"><span class="pre">castemtightpipe-gd-linear</span></code>, <code class="docutils literal notranslate"><span class="pre">castemtightpipe-gd-quadratic</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Orthotropic elasticity</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pressurized-pipe-orthotropic</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pressurized-pipe-orthotropic-3d</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">castemorthotropic-elastic-linear</span></code>,
+<code class="docutils literal notranslate"><span class="pre">castemorthotropic-elastic-quadratic</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<section id="the-physical-model">
+<h2><a class="toc-backref" href="#id3" role="doc-backlink">The physical model</a><a class="headerlink" href="#the-physical-model" title="Link to this heading"></a></h2>
+<p>All the models share the same pipe: a hollow cylinder of inner radius
+<span class="math notranslate nohighlight">\(R_i = 4.2\,10^{-3}\,\mbox{m}\)</span> and outer radius <span class="math notranslate nohighlight">\(R_e =
+4.7\,10^{-3}\,\mbox{m}\)</span> and length <span class="math notranslate nohighlight">\(L = 10^{-2}\,\mbox{m}\)</span>. The base
+model is a pipe made of an isotropic linear elastic material (<code class="docutils literal notranslate"><span class="pre">YoungModulus</span> <span class="pre">=</span>
+<span class="pre">150</span> <span class="pre">GPa</span></code>, <code class="docutils literal notranslate"><span class="pre">PoissonRatio</span> <span class="pre">=</span> <span class="pre">0.3</span></code>, <code class="docutils literal notranslate"><span class="pre">Temperature</span> <span class="pre">=</span> <span class="pre">293.15</span> <span class="pre">K</span></code>), loaded by a
+constant inner pressure <span class="math notranslate nohighlight">\(p_i = 1.5\,\mbox{MPa}\)</span> and by an outer pressure
+<span class="math notranslate nohighlight">\(p_e\)</span> growing linearly from <span class="math notranslate nohighlight">\(1.5\,\mbox{MPa}\)</span> to
+<span class="math notranslate nohighlight">\(10\,\mbox{MPa}\)</span>. The families differ by the material, by the loads and
+by the axial loading:</p>
+<ul class="simple">
+<li><p><em>elasticity</em>: the resultant axial force vanishes (free ends);</p></li>
+<li><p><em>end cap effect</em>: the pipe is closed by the end caps, on which the
+pressures apply, so that the resultant axial force is
+<span class="math notranslate nohighlight">\(p_i\pi R_i^2 - p_e\pi R_e^2\)</span>;</p></li>
+<li><p><em>tight pipe</em>: the pipe is closed and filled with an ideal gas which is
+heated up, the inner pressure being carried by the ideal gas law;</p></li>
+<li><p><em>orthotropic elasticity</em>: the material is orthotropic and the loads are
+larger (inner pressure up to <span class="math notranslate nohighlight">\(30\,\mbox{MPa}\)</span>, outer pressure up to
+<span class="math notranslate nohighlight">\(15\,\mbox{MPa}\)</span>).</p></li>
+</ul>
+</section>
+<section id="the-two-modellings">
+<h2><a class="toc-backref" href="#id4" role="doc-backlink">The two modellings</a><a class="headerlink" href="#the-two-modellings" title="Link to this heading"></a></h2>
+<p>The full cylinder has rigid body modes and the single node constraints
+(<code class="docutils literal notranslate"><span class="pre">ImposedDirichletBoundaryConditionAtClosestNode</span></code>) are not exposed to
+python. Two modellings are therefore used:</p>
+<ul class="simple">
+<li><p>under the <code class="docutils literal notranslate"><span class="pre">Axisymmetrical</span></code> hypothesis, the pipe is modelled as its
+meridian section <span class="math notranslate nohighlight">\([R_i, R_e] \times [0, L]\)</span> of the <span class="math notranslate nohighlight">\((r, z)\)</span>
+plane: the unknowns are the radial and axial displacements and the rigid
+body modes of the full cylinder disappear. The mesh is a structured
+quadrangular grid whose edges are straight lines, so the first-order mesh
+is exact and the Gauss points match the Gauss points of the mtest 1D pipe
+model. This is what makes the comparison of the stress and strain profiles
+with the mtest reference profiles possible;</p></li>
+<li><p>under the <code class="docutils literal notranslate"><span class="pre">Tridimensional</span></code> hypothesis, the pipe is modelled as a
+<span class="math notranslate nohighlight">\(22.5\)</span> degree sector wedge, which removes the rigid body modes
+through the symmetry boundary conditions. The mesh is the extrusion of the
+exact sector face, built as the intersection of an annulus with a large
+triangle spanning the sector. The two flat faces of the sector are not
+aligned with the cartesian axes, so their symmetry condition is a zero
+normal displacement (<code class="docutils literal notranslate"><span class="pre">ImposedNormalDisplacement</span></code>) rather than a
+single-component <code class="docutils literal notranslate"><span class="pre">UniformDirichlet</span></code>.</p></li>
+</ul>
+<p>In both cases, the bottom face carries <code class="docutils literal notranslate"><span class="pre">UniformDirichlet</span></code>
+(<span class="math notranslate nohighlight">\(u_z = 0\)</span>), which removes the axial translation, and the top face
+carries <code class="docutils literal notranslate"><span class="pre">UniformNormalDisplacement</span></code>: the normal displacement is uniform
+over the top boundary, its common value being determined by the loads and by
+the bottom constraint.</p>
+</section>
+<section id="the-pipe-models">
+<h2><a class="toc-backref" href="#id5" role="doc-backlink">The pipe models</a><a class="headerlink" href="#the-pipe-models" title="Link to this heading"></a></h2>
+<section id="elasticity">
+<h3><a class="toc-backref" href="#id6" role="doc-backlink">Elasticity</a><a class="headerlink" href="#elasticity" title="Link to this heading"></a></h3>
+<p>The pipe is loaded by the inner and outer pressures described above, with a
+vanishing resultant axial force. The finite element orders 1, 2 and 3 are
+run, following the <code class="docutils literal notranslate"><span class="pre">Linear</span></code>, <code class="docutils literal notranslate"><span class="pre">Quadratic</span></code> and <code class="docutils literal notranslate"><span class="pre">Cubic</span></code> element types of
+the mtest cases. The radial displacements at the inner and outer boundaries
+are compared to the Lamé solution of the pressurized pipe under the
+generalized plane strain hypothesis with a vanishing resultant axial force.
+The stress profiles (<span class="math notranslate nohighlight">\(\sigma_{rr}\)</span>, <span class="math notranslate nohighlight">\(\sigma_{\theta\theta}\)</span> and
+<span class="math notranslate nohighlight">\(\sigma_{zz}\)</span>) computed at the Gauss points are compared to the mtest
+reference profiles, with the tolerances of the mtest profile tests
+(<span class="math notranslate nohighlight">\(10^{-4}\,\mbox{Pa}\)</span> for the linear order, <span class="math notranslate nohighlight">\(10^{-3}\,\mbox{Pa}\)</span>
+for the quadratic order). The cubic order has no reference profile.</p>
+</section>
+<section id="end-cap-effect">
+<h3><a class="toc-backref" href="#id7" role="doc-backlink">End cap effect</a><a class="headerlink" href="#end-cap-effect" title="Link to this heading"></a></h3>
+<p>The same pipe and the same pressures, but the pipe is closed by the end
+caps: the resultant axial force is <span class="math notranslate nohighlight">\(p_i\pi R_i^2 - p_e\pi R_e^2\)</span>.
+For an isotropic material the axial stress is uniform,
+<span class="math notranslate nohighlight">\(\sigma_{zz} = (p_i R_i^2 - p_e R_e^2)/(R_e^2 - R_i^2)\)</span>, which is
+exact: the end cap effect is modelled by a uniform pressure
+<span class="math notranslate nohighlight">\(Q = -\sigma_{zz}\)</span> over the top boundary, whose resultant reproduces
+the force exercised by the pressures over the end caps. The pressure is
+negative: the wall is in axial tension. The radial displacements are compared
+to the Lamé solution under the end cap effect and the stress profile of the
+quadratic run is compared to the mtest reference profile.</p>
+</section>
+<section id="tight-pipe">
+<h3><a class="toc-backref" href="#id8" role="doc-backlink">Tight pipe</a><a class="headerlink" href="#tight-pipe" title="Link to this heading"></a></h3>
+<p>The pipe is closed and filled with an ideal gas at the filling pressure
+<span class="math notranslate nohighlight">\(p_0 = 10^5\,\mbox{Pa}\)</span> and the filling temperature
+<span class="math notranslate nohighlight">\(T_0 = 293.15\,\mbox{K}\)</span>. The temperature grows linearly up to
+<span class="math notranslate nohighlight">\(693.15\,\mbox{K}\)</span>: at constant volume, the ideal gas law reduces the
+inner pressure to <span class="math notranslate nohighlight">\(p_i(t) = p_0 T(t)/T_0\)</span>, a plain loading evolution
+(there is no outer pressure). Two behaviours are run: the small strain runs
+use the castem <code class="docutils literal notranslate"><span class="pre">Elasticity</span></code> behaviour and the finite strain runs use the
+castem <code class="docutils literal notranslate"><span class="pre">LogarithmicStrainElasticity</span></code> behaviour, the multidimensional
+counterpart of the <code class="docutils literal notranslate"><span class="pre">LogarithmicStrain1D</span></code> wrapper of the mtest cases: the
+same Hencky strain measure. The finite strain corrections are of the order of
+the strains and are absorbed by the tolerance. The mtest cases check
+displacements only: there is no profile check to reproduce.</p>
+</section>
+<section id="orthotropic-elasticity">
+<h3><a class="toc-backref" href="#id9" role="doc-backlink">Orthotropic elasticity</a><a class="headerlink" href="#orthotropic-elasticity" title="Link to this heading"></a></h3>
+<p>The pipe is made of an orthotropic material (<code class="docutils literal notranslate"><span class="pre">YoungModulus1</span> <span class="pre">=</span> <span class="pre">170</span> <span class="pre">GPa</span></code>,
+<code class="docutils literal notranslate"><span class="pre">YoungModulus2</span> <span class="pre">=</span> <span class="pre">100</span> <span class="pre">GPa</span></code>, <code class="docutils literal notranslate"><span class="pre">YoungModulus3</span> <span class="pre">=</span> <span class="pre">130</span> <span class="pre">GPa</span></code>, <code class="docutils literal notranslate"><span class="pre">PoissonRatio12</span> <span class="pre">=</span>
+<span class="pre">0.3</span></code>, <code class="docutils literal notranslate"><span class="pre">PoissonRatio13</span> <span class="pre">=</span> <span class="pre">0.2</span></code>, <code class="docutils literal notranslate"><span class="pre">PoissonRatio23</span> <span class="pre">=</span> <span class="pre">0.4</span></code>) and is loaded by
+an inner pressure growing linearly from 0 to <span class="math notranslate nohighlight">\(30\,\mbox{MPa}\)</span> and by an
+outer pressure growing linearly from 0 to <span class="math notranslate nohighlight">\(15\,\mbox{MPa}\)</span>, with a
+vanishing resultant axial force. The stress and strain profiles are compared
+row by row with the mtest reference profiles, with the tolerances of the mtest
+profile tests (<span class="math notranslate nohighlight">\(10^{-3}\,\mbox{Pa}\)</span> for the stresses and
+<span class="math notranslate nohighlight">\(10^{-14}\)</span> for the strains). The material axes are aligned with the
+cylindrical directions. The shear moduli, which the mtest cases do not
+declare, have no influence on the solution: fake values are computed with the
+isotropic formula.</p>
+</section>
+</section>
+<section id="modelling-techniques">
+<h2><a class="toc-backref" href="#id10" role="doc-backlink">Modelling techniques</a><a class="headerlink" href="#modelling-techniques" title="Link to this heading"></a></h2>
+<section id="small-strain-hypothesis">
+<h3><a class="toc-backref" href="#id11" role="doc-backlink">Small strain hypothesis</a><a class="headerlink" href="#small-strain-hypothesis" title="Link to this heading"></a></h3>
+<p>The mtest cases are small strain analyses
+(<code class="docutils literal notranslate"><span class="pre">&#64;PerformSmallStrainAnalysis</span> <span class="pre">true</span></code>): the pressure is applied along the
+normals of the undeformed boundary. The pressure boundary conditions therefore
+carry the <code class="docutils literal notranslate"><span class="pre">SmallStrainHypothesis</span></code> parameter set to <code class="docutils literal notranslate"><span class="pre">True</span></code>. Without it, the
+pressure follows the deformation (follower pressure) and a persistent relative
+error, which does not converge to the reference solution, shows up.</p>
+</section>
+<section id="field-based-rotation-matrix">
+<h3><a class="toc-backref" href="#id12" role="doc-backlink">Field-based rotation matrix</a><a class="headerlink" href="#field-based-rotation-matrix" title="Link to this heading"></a></h3>
+<p>In the axisymmetrical model the material axes are aligned with the cylindrical
+directions, so the rotation matrix is the uniform identity matrix. In the
+tridimensional model the cylindrical directions vary with the angular
+coordinate, so the first material axis is given as a field over the quadrature
+space of the material: the radial direction
+<span class="math notranslate nohighlight">\(\vec{e}_r(\theta) = (\cos\theta, \sin\theta, 0)\)</span> is built at each
+integration point, the second material axis is the fixed axial direction
+<span class="math notranslate nohighlight">\(\vec{e}_z\)</span> and the third material axis is their vector cross product:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span>    <span class="c1"># the material axes are aligned with the cylindrical directions: the</span>
+    <span class="c1"># first material axis is the radial direction, given as a field over the</span>
+    <span class="c1"># quadrature space of the material, the second is the fixed axial</span>
+    <span class="c1"># direction and the third is their vector cross product. The coordinates</span>
+    <span class="c1"># of the integration points are returned by getCoordinates</span>
+    <span class="n">space</span> <span class="o">=</span> <span class="n">material</span><span class="o">.</span><span class="n">getPartialQuadratureSpace</span><span class="p">()</span>
+    <span class="n">coords</span> <span class="o">=</span> <span class="n">mfem_mgis</span><span class="o">.</span><span class="n">getCoordinates</span><span class="p">(</span><span class="n">space</span><span class="p">)</span><span class="o">.</span><span class="n">asNumpy</span><span class="p">()</span>
+    <span class="n">field</span> <span class="o">=</span> <span class="n">mfem_mgis</span><span class="o">.</span><span class="n">PartialQuadratureFunction</span><span class="p">(</span><span class="n">space</span><span class="p">,</span> <span class="mi">3</span><span class="p">)</span>
+    <span class="n">values</span> <span class="o">=</span> <span class="n">field</span><span class="o">.</span><span class="n">asNumpy</span><span class="p">()</span>
+    <span class="n">theta</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">arctan2</span><span class="p">(</span><span class="n">coords</span><span class="p">[:,</span> <span class="mi">1</span><span class="p">],</span> <span class="n">coords</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">])</span>
+    <span class="n">values</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">]</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">theta</span><span class="p">)</span>
+    <span class="n">values</span><span class="p">[:,</span> <span class="mi">1</span><span class="p">]</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="n">theta</span><span class="p">)</span>
+    <span class="n">values</span><span class="p">[:,</span> <span class="mi">2</span><span class="p">]</span> <span class="o">=</span> <span class="mf">0.0</span>
+    <span class="n">material</span><span class="o">.</span><span class="n">setRotationMatrix</span><span class="p">(</span><span class="n">field</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">]))</span>
+</pre></div>
+</div>
+<p>This is the tridimensional use of the field mechanism, which supports
+position-dependent material axes: see the note commented on issue #622.</p>
+</section>
+</section>
+<section id="validation-against-the-mtest-reference">
+<h2><a class="toc-backref" href="#id13" role="doc-backlink">Validation against the mtest reference</a><a class="headerlink" href="#validation-against-the-mtest-reference" title="Link to this heading"></a></h2>
+<section id="reference-solutions">
+<h3><a class="toc-backref" href="#id14" role="doc-backlink">Reference solutions</a><a class="headerlink" href="#reference-solutions" title="Link to this heading"></a></h3>
+<p>The models are checked against analytical solutions, which are the reference
+of the mtest cases:</p>
+<ul class="simple">
+<li><p>the Lamé solution of the pressurized pipe, for the elasticity and end cap
+families. The end cap variant subtracts the contribution of the uniform
+axial stress <span class="math notranslate nohighlight">\(\sigma_{zz}\)</span>;</p></li>
+<li><p>the Lamé solution under the end cap effect, evaluated at the end of the
+heating, for the tight pipe family;</p></li>
+<li><p>the analytical solution of the orthotropic thick-walled cylinder under the
+generalized plane strain hypothesis with a vanishing resultant axial force,
+for the orthotropic family. With the material axes aligned with the
+cylindrical directions and the displacement <span class="math notranslate nohighlight">\(u_r = u(r)\)</span>,
+<span class="math notranslate nohighlight">\(u_z = \epsilon z\)</span>, the radial equilibrium reads
+<span class="math notranslate nohighlight">\(C_{00} u'' + C_{00} u'/r - C_{22} u/r^2 + (C_{01} - C_{12})
+\epsilon/r = 0\)</span>, whose solution is
+<span class="math notranslate nohighlight">\(u = A r^p + B r^{-p} + c\, r\)</span> with <span class="math notranslate nohighlight">\(p^2 = C_{22}/C_{00}\)</span>. The
+constants <span class="math notranslate nohighlight">\(A\)</span>, <span class="math notranslate nohighlight">\(B\)</span> and <span class="math notranslate nohighlight">\(\epsilon\)</span> are fixed by the inner
+and outer pressures and by the vanishing resultant axial force. This
+solution is derived in the script and validated against the converged
+axisymmetrical model.</p></li>
+</ul>
+</section>
+<section id="stress-and-strain-profiles">
+<h3><a class="toc-backref" href="#id15" role="doc-backlink">Stress and strain profiles</a><a class="headerlink" href="#stress-and-strain-profiles" title="Link to this heading"></a></h3>
+<p>The mtest cases check stress and strain profiles against reference profiles.
+The coordinates of the integration points are returned by the
+<code class="docutils literal notranslate"><span class="pre">getCoordinates</span></code> function applied to the quadrature space of the material:
+the first mesh coordinate is the radius, so the profiles are sorted by this
+radius. The solution is z-independent: the entries sharing a radius are
+averaged and their spread is checked against the global stress scale, so that
+the components whose theoretical value is zero, like the axial stress for a
+vanishing resultant axial force, are not judged by their own round-off level:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span>    <span class="c1"># the stress profile at the Gauss points: the coordinates of the</span>
+    <span class="c1"># integration points are returned by getCoordinates for the quadrature</span>
+    <span class="c1"># space of the material and the solution is z-independent, so the</span>
+    <span class="c1"># entries sharing a radius are averaged</span>
+    <span class="n">space</span> <span class="o">=</span> <span class="n">material</span><span class="o">.</span><span class="n">getPartialQuadratureSpace</span><span class="p">()</span>
+    <span class="n">radii</span> <span class="o">=</span> <span class="n">mfem_mgis</span><span class="o">.</span><span class="n">getCoordinates</span><span class="p">(</span><span class="n">space</span><span class="p">)</span><span class="o">.</span><span class="n">asNumpy</span><span class="p">()[:,</span> <span class="mi">0</span><span class="p">]</span>
+    <span class="n">stress</span> <span class="o">=</span> <span class="n">mfem_mgis</span><span class="o">.</span><span class="n">getThermodynamicForce</span><span class="p">(</span><span class="n">material</span><span class="p">,</span> <span class="s2">"Stress"</span><span class="p">)</span><span class="o">.</span><span class="n">asNumpy</span><span class="p">()</span>
+    <span class="n">profile</span> <span class="o">=</span> <span class="n">grouped_profile</span><span class="p">(</span><span class="n">radii</span><span class="p">,</span> <span class="n">stress</span><span class="p">)</span>
+</pre></div>
+</div>
+</section>
+<section id="tolerances">
+<h3><a class="toc-backref" href="#id16" role="doc-backlink">Tolerances</a><a class="headerlink" href="#tolerances" title="Link to this heading"></a></h3>
+<p>The tolerances of the axisymmetrical models are those of the mtest function
+and profile tests. The tridimensional discretization of the sector wedge is
+much less accurate than the axisymmetrical one, since the curved boundaries
+are approximated by straight faces on the first-order mesh: the tolerances
+are dominated by the geometric error of the wedge mesh and are larger than
+those of the mtest cases. They are documented in each script, together with
+the measured errors. The stress and strain profile checks are not carried out
+in three dimensions: the Gauss points of the unstructured wedge mesh do not
+align with any reference profile.</p>
+</section>
+</section>
+<section id="run-the-models">
+<h2><a class="toc-backref" href="#id17" role="doc-backlink">Run the models</a><a class="headerlink" href="#run-the-models" title="Link to this heading"></a></h2>
+<p>The behaviours are compiled with MFront and the models are run with
+tfel-check:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">cd</span><span class="w"> </span>&lt;prefix&gt;/share/mfem-mgis/test-suite/ptest
+tfel-check<span class="w"> </span><span class="s2">"--@python@=python3"</span>
+</pre></div>
+</div>
+<p>Each sub-directory is a self-contained model: it contains the MFront
+behaviour, the mesh generator (<code class="docutils literal notranslate"><span class="pre">make_mesh.py</span></code>), the mesh (<code class="docutils literal notranslate"><span class="pre">mesh.msh</span></code>),
+the analysis script and a <code class="docutils literal notranslate"><span class="pre">.check</span></code> file. The mtest reference profiles and
+the reference displacements are stored in the <code class="docutils literal notranslate"><span class="pre">reference</span></code> sub-directory.
+See the <code class="docutils literal notranslate"><span class="pre">README.md</span></code> file at the root of the test-suite for the details.</p>
+</section>
+<section id="remaining-cases">
+<h2><a class="toc-backref" href="#id18" role="doc-backlink">Remaining cases</a><a class="headerlink" href="#remaining-cases" title="Link to this heading"></a></h2>
+<p>The audit commented on issue #622 lists the remaining mtest cases and the
+prerequisites that block them: the orthotropic cases with an imposed axial
+force require the <code class="docutils literal notranslate"><span class="pre">AxisymmetricalGeneralisedPlaneStrain</span></code> hypothesis, whose
+behaviour integrator factory is still commented out; the thermoelastic cases
+require small thermoelastic behaviours and a way to refresh an external state
+variable field between time steps; the cases with an imposed inner radius
+require an evolving normal displacement, which cannot cross the python
+boundary yet; the cases with a mandrel require an evolving rigid mandrel,
+which is not available; the <code class="docutils literal notranslate"><span class="pre">norton*</span></code> cases are broken upstream.</p>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="fiber_reinforced_matrix.html" class="btn btn-neutral float-left" title="Damage Evolution in a Fiber Reinforced Matrix" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="../mfem_mgis_examples.html" class="btn btn-neutral float-right" title="mfem-mgis-examples" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2020-present, CEA.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>
