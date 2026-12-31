@@ -15,6 +15,7 @@
 
 #include <array>
 #include <algorithm>
+#include <memory>
 #include <stdexcept>
 
 #include <pybind11/pybind11.h>
@@ -22,6 +23,7 @@
 
 #include "MFEMMGIS/AbstractBehaviourIntegrator.hxx"
 #include "MFEMMGIS/Material.hxx"
+#include "MFEMMGIS/PartialQuadratureFunction.hxx"
 #include "MFEMMGIS/PythonBindings.hxx"
 
 namespace py = pybind11;
@@ -62,6 +64,19 @@ namespace mfem_mgis::python {
             py::return_value_policy::reference_internal,
             "state of the material at the end of the time step")
         .def(
+            "getPartialQuadratureSpace",
+            [](Material& self) -> const PartialQuadratureSpace& {
+              return self.getPartialQuadratureSpace();
+            },
+            py::return_value_policy::reference_internal,
+            "returns the partial quadrature space on which the behaviour "
+            "integrators of the material are defined.\n"
+            "\n"
+            "The returned space is kept alive by the material. It is passed "
+            "to the constructor of the partial quadrature functions and to "
+            "the `getCoordinates` function.");
+    material
+        .def(
             "setRotationMatrix",
             [](Material& self,
                const py::array_t<real, py::array::c_style |
@@ -86,6 +101,38 @@ namespace mfem_mgis::python {
             "orthotropy of the material in the global frame. The matrix is the "
             "same at each integration point. It must be set before the first "
             "resolution.");
+    // the rotation matrix of a 2D material can also be defined by the first
+    // material axis, given as a field over the quadrature space of the
+    // material: the second material axis is then the orthogonal of the first
+    // one. The material shares ownership of the field with the caller, so
+    // the field can be filled after being passed to this method
+    material.def(
+        "setRotationMatrix",
+        [](Material& self,
+           const std::shared_ptr<PartialQuadratureFunction>& field) {
+          if (mgis::behaviour::getSpaceDimension(self.b.hypothesis) != 2u) {
+            throw std::invalid_argument(
+                "setRotationMatrix: a partial quadrature function field is "
+                "only supported for two-dimensional hypotheses");
+          }
+          if (field->getNumberOfComponents() != 2) {
+            throw std::invalid_argument(
+                "setRotationMatrix: the field must have two components: the "
+                "coordinates of the first material axis");
+          }
+          self.setRotationMatrix(RotationMatrix2D{field});
+        },
+        py::arg("field"),
+        "sets the rotation matrix of a 2D orthotropic material from the "
+        "first material axis.\n"
+        "\n"
+        "The argument is a partial quadrature function built on the "
+        "quadrature space of the material, with two components: the values "
+        "at an integration point are the coordinates of the first material "
+        "axis in the local frame. The second material axis is the orthogonal "
+        "of the first one. The material shares ownership of the field with "
+        "the caller: the field can be filled after being passed to this "
+        "method. It must be set before the first resolution.");
 
     py::class_<AbstractBehaviourIntegrator> cls{m,
                                                 "AbstractBehaviourIntegrator"};
