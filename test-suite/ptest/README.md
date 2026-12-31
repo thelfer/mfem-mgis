@@ -39,3 +39,50 @@ python path.
   tolerances of the ptest function tests. The stress profile checks of the
   ptest cases are not reproduced yet: the coordinates of the integration
   points are not exposed to python.
+- `pressurized-pipe-end-cap`: the end cap effect test cases of the ptest
+  suite (`castemisotropic-elastic2-linear` and
+  `castemisotropic-elastic2-quadratic`): the same pipe and the same
+  pressures, but the pipe is closed by the end caps, so that the resultant
+  axial force is `Pi pi Ri^2 - Pe pi Re^2`. For an isotropic material the
+  axial stress is uniform, which is exact: the end cap effect is
+  reproduced by a uniform pressure `Q = -sigma_zz` over the top boundary.
+  The radial displacements are compared to the Lamé solution under the end
+  cap effect, with the tolerance of the ptest function tests (1e-10 m).
+- `pressurized-pipe-tightpipe`: the tight pipe test cases of the ptest
+  suite (`castemtightpipe-linear`, `castemtightpipe-quadratic`,
+  `castemtightpipe-gd-linear` and `castemtightpipe-gd-quadratic`): the pipe
+  is closed and filled with an ideal gas which is heated up: at constant
+  volume the ideal gas law reduces the inner pressure to
+  `Pi(t) = P0 T(t) / T0`, a plain loading evolution. The small strain runs
+  use the castem `Elasticity` behaviour and the finite strain runs (`gd`)
+  the castem `LogarithmicStrainElasticity` behaviour, the multidimensional
+  counterpart of the `LogarithmicStrain1D` wrapper of the ptest cases: the
+  same Hencky strain measure. The finite strain corrections are of the
+  order of the strains and are absorbed by the tolerance of the ptest
+  function tests (5e-10 m).
+
+## Remaining cases
+
+The audit commented on issue #622 lists the remaining ptest cases and the
+prerequisites that block them:
+
+- the orthotropic elastic cases (`castemorthotropic-elastic-linear` and
+  `castemorthotropic-elastic-quadratic`) are portable: their ptest checks
+  are stress and strain profile comparisons against the mtest reference
+  profiles, which require new reference values, as for the elasticity
+  cases: the coordinates of the integration points are not exposed to
+  python;
+- the orthotropic cases with an imposed axial force
+  (`castemorthotropic-elastic2-*`) are exact only under the
+  `AxisymmetricalGeneralisedPlaneStrain` hypothesis, whose behaviour
+  integrator factory is still commented out;
+- the thermoelastic cases (`castemisotropic-thermoelastic-*` and
+  `castemorthotropic-thermoelastic-*`) require small thermoelastic
+  behaviours and a way to refresh an external state variable field between
+  time steps;
+- the cases with an imposed inner radius
+  (`castemelasticity-imposedinnerradius-linear`) require an evolving normal
+  displacement, which cannot cross the python boundary yet;
+- the cases with a mandrel (`castemelasticity-imposedmandrelradius-*`)
+  require an evolving rigid mandrel, which is not available;
+- the `norton*` cases are broken upstream (see the audit).
