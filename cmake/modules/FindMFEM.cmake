@@ -119,6 +119,28 @@ if(MFEM_USE_MUMPS)
   set (CMAKE_C_FLAGS "${CMAKE_C_FLAGS} ${OpenMP_C_FLAGS}")
   set (CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${OpenMP_CXX_FLAGS}")
   set (CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} ${OpenMP_EXE_LINKER_FLAGS}")
+  # the interior point contact condensation calls the LAPACK routines dgetrf_
+  # and dgetrs_ directly: MUMPS requires LAPACK, but MFEM does not always
+  # record it in its link interface, as in the Spack builds, else every
+  # executable linking the static mfem-mgis library fails with an undefined
+  # reference to dgetrf_ and "DSO missing from command line". The LAPACK
+  # library is found here, CMAKE_PREFIX_PATH carrying the Spack prefixes, and
+  # added to the interface of MFEM, so that every consumer inherits it
+  if(NOT MFEM_USE_SINGLE)
+    find_library(MFEM_MGIS_LAPACK_LIBRARY
+      NAMES openblas lapack
+      DOC "The LAPACK library required by MUMPS")
+    mark_as_advanced(FORCE MFEM_MGIS_LAPACK_LIBRARY)
+    if(MFEM_MGIS_LAPACK_LIBRARY)
+      set_property(TARGET MFEM::mfem APPEND
+        PROPERTY INTERFACE_LINK_LIBRARIES ${MFEM_MGIS_LAPACK_LIBRARY})
+    else(MFEM_MGIS_LAPACK_LIBRARY)
+      message(WARNING
+        "MFEM is built with MUMPS, but no LAPACK library (openblas or lapack) "
+        "has been found: the executables linking the interior point contact "
+        "condensation may fail with an undefined reference to dgetrf_")
+    endif(MFEM_MGIS_LAPACK_LIBRARY)
+  endif(NOT MFEM_USE_SINGLE)
 endif(MFEM_USE_MUMPS)
 
 if (NOT MFEM_USE_SUITESPARSE)
