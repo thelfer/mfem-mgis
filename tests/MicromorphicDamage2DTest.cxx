@@ -3,6 +3,9 @@
  * \brief  Tests of the bidimensional micromorphic damage behaviour integrator
  * \author Thomas Helfer
  * \date   07/12/2021
+ * \copyright Copyright (C) 2020-present CEA.
+ * Use, modification and distribution are subject to the GNU Lesser General
+ * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  *
  * This test compares the solution obtained with the MicromorphicDamage
  * behaviour integrator in 2D on a bar with an analytical solution using

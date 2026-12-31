@@ -29,6 +29,12 @@
  * Some examples of MFEM/MGIS use are stored in
  * [mfem-mgis-examples](https://github.com/latug0/mfem-mgis-examples) and
  * [mm-opera-hpc](https://github.com/rprat-pro/mm-opera-hpc).
+ *
+ * # License
+ *
+ * MFEM/MGIS is distributed under the LGPL-3.0 license.
+ *
+ * Copyright (C) 2020-present CEA.
  */
 
 /*!

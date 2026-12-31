@@ -3,6 +3,9 @@
  * \brief  This file declares the `FBarBehaviourIntegratorCRTPBase` class
  * \author Thomas Helfer
  * \date   14/12/2020
+ * \copyright Copyright (C) 2020-present CEA.
+ * Use, modification and distribution are subject to the GNU Lesser General
+ * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
 #ifndef LIB_MFEM_MGIS_ISOTROPICFBARBEHAVIOURINTEGRATORCRTPBASE_HXX
@@ -29,12 +32,31 @@ namespace mfem_mgis {
    * - a method called `rotateGradients`
    * - a method called `rotateThermodynamicForces`
    * - a method called `rotateTangentOperatorBlocks`
+   *
+   * The signatures of the methods called by this class depend on the
+   * specialisation of the `BehaviourIntegratorTraits` class for the `Child`
+   * class:
+   *
+   * - if `BehaviourIntegratorTraits<Child>::requiresRadius` is true, the
+   *   methods `updateGradients`, `updateInnerForces` and
+   *   `updateStiffnessMatrix` are given the radius of the integration point
+   *   as their last argument. The radius is computed by the function
+   *   `getRadius` of `MFEMMGIS/AxisymmetricalUtilities.hxx`. It is required
+   *   by the behaviour laws defined under the axisymmetrical modelling
+   *   hypotheses, which depend on the circumferential strain
+   *   \f$ u_r / r \f$, where \f$ u_r \f$ is the radial displacement of the
+   *   integration point and \f$ r \f$ its radius;
+   * - if
+   *   `BehaviourIntegratorTraits<Child>::innerForcesComputationRequiresShapeFunctions`
+   *   is true, the method `updateInnerForces` is also given the values of the
+   *   shape functions, before their derivatives.
    */
   template <typename Child, Hypothesis H>
   struct FBarBehaviourIntegratorCRTPBase : BehaviourIntegratorBase {
    protected:
     static_assert(((H == Hypothesis::PLANESTRAIN) ||
-                   (H == Hypothesis::TRIDIMENSIONAL)),
+                   (H == Hypothesis::TRIDIMENSIONAL) ||
+                   (H == Hypothesis::AXISYMMETRICAL)),
                   "invalid modelling hypothesis");
     /*!
      * \brief constructor

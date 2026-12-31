@@ -28,3 +28,5 @@ The goal and features of MFEM/MGIS are described in its
 ## License
 
 MFEM/MGIS is distributed under the [LGPL-3.0](LICENSE) license.
+
+Copyright (C) 2020-present CEA.

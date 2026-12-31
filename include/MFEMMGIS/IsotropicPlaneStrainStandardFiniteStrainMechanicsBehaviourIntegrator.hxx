@@ -2,6 +2,9 @@
  * \file
  * \brief  This file declares the
  * `IsotropicPlaneStrainStandardFiniteStrainMechanicsBehaviourIntegrator` class
+ * \copyright Copyright (C) 2020-present CEA.
+ * Use, modification and distribution are subject to the GNU Lesser General
+ * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
 #ifndef LIB_MFEM_MGIS_ISOTROPICPLANESTRAINSTANDARDFINITESTRAINMECHANICSBEHAVIOURINTEGRATOR_HXX
@@ -43,6 +46,13 @@ namespace mfem_mgis {
     //! \brief if the external state variables are updated from the unknowns
     static constexpr bool updateExternalStateVariablesFromUnknownsValues =
         false;
+    //! \brief if the radius of the integration points is required
+    static constexpr bool requiresRadius = false;
+    /*!
+     * \brief if the inner forces computation requires the shape functions
+     */
+    static constexpr bool
+        innerForcesComputationRequiresShapeFunctions = false;
   };  // end of struct BehaviourIntegratorTraits<>
 
   /*!

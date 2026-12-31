@@ -4,6 +4,9 @@
  * `MFEMMGIS/Faltus2026RegularizedBehaviourIntegrators.hxx`
  * \author Thomas Helfer
  * \date   17/03/2026
+ * \copyright Copyright (C) 2020-present CEA.
+ * Use, modification and distribution are subject to the GNU Lesser General
+ * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
 #include <array>
@@ -91,5 +94,31 @@ namespace mfem_mgis {
     return bi;
   }  // end of
      // generateTridimensionalFaltus2026RegularizedMechanicalBehaviourIntegrators
+
+  [[nodiscard]] std::unique_ptr<AbstractBehaviourIntegrator>
+  generateAxisymmetricalFaltus2026RegularizedMechanicalBehaviourIntegrators(
+      Context& ctx,
+      const FiniteElementDiscretization& fed,
+      const size_type m,
+      std::unique_ptr<const Behaviour> b,
+      const Parameters& params) noexcept {
+    if (b->btype != Behaviour::STANDARDFINITESTRAINBEHAVIOUR) {
+      return ctx.registerErrorMessage("invalid behaviour type");
+    }
+    if (b->symmetry != Behaviour::ISOTROPIC) {
+      return ctx.registerErrorMessage(
+          "only isotropic behaviours are supported");
+    }
+    auto bi = make_unique<Faltus2026RegularizedIsotropicBehaviourIntegrator<
+        Hypothesis::AXISYMMETRICAL>>(ctx, fed, m, std::move(b), params);
+    if (isInvalid(bi)) {
+      return {};
+    }
+    const auto F = std::array<real, 5u>{1, 1, 1, 0, 0};
+    // getMaterial can't fail here
+    bi->getMaterial(ctx)->setMacroscopicGradients(F);
+    return bi;
+  }  // end of
+     // generateAxisymmetricalFaltus2026RegularizedMechanicalBehaviourIntegrators
 
 }  // end of namespace mfem_mgis

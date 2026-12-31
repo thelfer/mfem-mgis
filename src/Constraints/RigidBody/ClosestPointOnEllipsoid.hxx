@@ -3,6 +3,9 @@
  * \brief  closest point of an ellipse (2D) or of an ellipsoid (3D)
  * \author Tristan Chenaille
  * \date   20/12/2026
+ * \copyright Copyright (C) 2020-present CEA.
+ * Use, modification and distribution are subject to the GNU Lesser General
+ * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
 #ifndef LIB_MFEM_MGIS_CONSTRAINTS_RIGIDBODY_CLOSESTPOINTONELLIPSOID_HXX

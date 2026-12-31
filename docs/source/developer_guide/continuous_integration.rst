@@ -71,7 +71,7 @@ Workflows
 -------------
 
 The ``run_tests`` job runs once per build type, on Ubuntu 24.04, which
-provides GCC 12. It uses Spack 1.2.2 and the ``develop`` branch of the Spack
+provides GCC 12. It uses Spack 1.2.3 and the ``develop`` branch of the Spack
 packages. The compilers are restricted to GCC 12.4. TFEL and MGIS are built
 from their ``master`` branches, without Python. The ``Debug`` job also uses a
 debug build of MFEM.
@@ -102,7 +102,7 @@ reused, so that both modules are built with the same pybind11 version.
 ``spack.yml``
 -------------
 
-The ``build`` job covers Spack 1.2.2 with the ``develop`` packages, which
+The ``build`` job covers Spack 1.2.3 with the ``develop`` packages, which
 provide mfem-mgis, with and without MPI, on the latest Ubuntu. The older
 package releases are not tested anymore: the mfem of ``releases/v2025.11``,
 which was the last package release usable with an older Spack version, stops at

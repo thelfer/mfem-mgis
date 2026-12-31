@@ -34,6 +34,9 @@
  * The values -28.5 mm and -25.65 mm which the manual gives for `A` are the
  * displacements of the punch at the end of the stroke and at 90 % of it: they
  * do not check the sheet, which leaves the punch at `A` during the bending.
+ * \copyright Copyright (C) 2020-present CEA.
+ * Use, modification and distribution are subject to the GNU Lesser General
+ * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
 #include <cmath>

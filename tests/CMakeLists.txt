@@ -576,6 +576,21 @@ if(MFEM_MGIS_HAVE_TFEL)
 
   add_axisymmetrical_calculations_test()
 
+  # BehaviourIntegratorCRTPBaseTest executable
+  add_tfel_test_executable(BehaviourIntegratorCRTPBaseTest)
+
+  # Helper function for BehaviourIntegratorCRTPBaseTest cases
+  function(add_behaviour_integrator_crtp_base_test)
+    set(test "BehaviourIntegratorCRTPBaseTest")
+    set(params "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/annulus2d.msh"
+               "--library" "$<TARGET_FILE:BehaviourTest>")
+    add_test(NAME ${test}
+             COMMAND ./BehaviourIntegratorCRTPBaseTest ${params})
+    set_property(TEST ${test} PROPERTY DEPENDS BehaviourTest)
+  endfunction()
+
+  add_behaviour_integrator_crtp_base_test()
+
   # BehaviourIntegratorsSelectionTest executable
   add_test_executable(BehaviourIntegratorsSelectionTest)
 

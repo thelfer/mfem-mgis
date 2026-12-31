@@ -8,6 +8,9 @@
  * restricted to one of them. A process which does not take the same decision
  * as the other ones makes the test hang: a timeout is thus associated with it.
  * \date   25/12/2026
+ * \copyright Copyright (C) 2020-present CEA.
+ * Use, modification and distribution are subject to the GNU Lesser General
+ * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
 #include <algorithm>

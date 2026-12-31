@@ -4,6 +4,9 @@
  * the behaviour integrators and the boundary conditions
  * \author Thomas Helfer
  * \date   28/12/2026
+ * \copyright Copyright (C) 2020-present CEA.
+ * Use, modification and distribution are subject to the GNU Lesser General
+ * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
 #ifdef NDEBUG
@@ -52,6 +55,9 @@
 #include "MFEMMGIS/PartialQuadratureFunction.hxx"
 #include "MFEMMGIS/AbstractBehaviourIntegrator.hxx"
 #include "MFEMMGIS/BehaviourIntegratorBase.hxx"
+#include "MFEMMGIS/IsotropicAxisymmetricalStandardSmallStrainMechanicsBehaviourIntegrator.hxx"
+#include "MFEMMGIS/AxisymmetricalUtilities.hxx"
+#include "MGIS/Behaviour/MaterialStateManager.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
 #include "MFEMMGIS/BoundaryConditions/UniformImposedPressureBoundaryCondition.hxx"
 #include "MFEMMGIS/BoundaryConditions/UniformHeatSourceBoundaryCondition.hxx"
@@ -145,6 +151,7 @@ struct AxisymmetricalCalculationsTest final : public tfel::tests::TestCase {
       this->testImposedPressureSmallStrain();
       this->testOneDimensionalProblem();
       this->testMixedHypotheses();
+      this->testBehaviourIntegrators();
     }
     return this->result;
   }
@@ -1032,6 +1039,73 @@ struct AxisymmetricalCalculationsTest final : public tfel::tests::TestCase {
 #endif /* MFEM_USE_MPI */
     this->testProjectionOfAnAffineFunction_impl<false>();
   }  // end of testProjectionOfAnAffineFunction
+  /*!
+   * \brief the behaviour integrators generated under the axisymmetrical
+   * hypothesis compute the circumferential strain: for a uniform radial
+   * displacement u_r = 1 and u_z = 0, the strain is (0, 0, 1/r, 0) in the
+   * (rr, zz, thta, rz) basis, where r is the radius of the integration point
+   */
+  void testBehaviourIntegrators() {
+    using namespace mfem_mgis;
+    using namespace mgis::behaviour;
+    auto ctx = Context{};
+    auto or_die = ctx.getThrowingFailureHandler();
+    const auto ofed = this->buildDiscretization(ctx);
+    TFEL_TESTS_ASSERT(isValid(ofed));
+    const auto& fed = *ofed;
+    // axisymmetrical behaviour
+    const auto b = load(parameters.library, "IsotropicLinearElasticity",
+                        Hypothesis::AXISYMMETRICAL);
+    IsotropicAxisymmetricalStandardSmallStrainMechanicsBehaviourIntegrator bi(
+        fed, 1, std::make_unique<Behaviour>(b));
+    mgis::behaviour::setMaterialProperty(ctx, bi.s1, "FirstLameCoefficient",
+                                         1.0) |
+        or_die;
+    mgis::behaviour::setMaterialProperty(ctx, bi.s1, "ShearModulus", 1.0) |
+        or_die;
+    mgis::behaviour::setExternalStateVariable(ctx, bi.s0, "Temperature",
+                                              293.15) |
+        or_die;
+    mgis::behaviour::setExternalStateVariable(ctx, bi.s1, "Temperature",
+                                              293.15) |
+        or_die;
+    TFEL_TESTS_ASSERT(bi.setup(ctx, 0.0, 1.0));
+    bi.setTimeIncrement(1.0);
+    auto& mat = *bi.getMaterial(ctx);
+    const auto& fes = fed.getFiniteElementSpace<false>();
+    const auto ne = static_cast<size_type>(fes.GetNE());
+    const auto gsize = static_cast<size_type>(mat.s1.gradients_stride);
+    TFEL_TESTS_ASSERT(gsize == 4u);
+    for (size_type i = 0; i != ne; ++i) {
+      const auto& e = *(fes.GetFE(static_cast<int>(i)));
+      auto& tr = *(fes.GetElementTransformation(static_cast<int>(i)));
+      auto vdofs = mfem::Array<int>{};
+      fes.GetElementVDofs(static_cast<int>(i), vdofs);
+      // u_r = 1, u_z = 0: the dofs of an element are ordered component by
+      // component
+      auto u = mfem::Vector(vdofs.Size());
+      const auto nnodes = e.GetDof();
+      for (int k = 0; k != u.Size(); ++k) {
+        u[k] = (k < nnodes) ? 1.0 : 0.0;
+      }
+      TFEL_TESTS_CHECK(bi.integrate(
+          e, tr, u, IntegrationType::INTEGRATION_TANGENT_OPERATOR));
+      // the strain is (0, 0, 1/r, 0) in the (rr, zz, thta, rz) basis
+      const auto& ir = bi.getIntegrationRule(e, tr);
+      const auto eoffset =
+          bi.getPartialQuadratureSpace().getOffset(tr.ElementNo);
+      for (int j = 0; j != ir.GetNPoints(); ++j) {
+        const auto& ip = ir.IntPoint(j);
+        tr.SetIntPoint(&ip);
+        const auto r = getRadius(tr, ip);
+        const auto& g = mat.s1.gradients.subspan((eoffset + j) * gsize, gsize);
+        TFEL_TESTS_CHECK(std::abs(g[0]) < 1e-12);            // eps_rr
+        TFEL_TESTS_CHECK(std::abs(g[1]) < 1e-12);            // eps_zz
+        TFEL_TESTS_CHECK(std::abs(g[2] - 1.0 / r) < 1e-12);  // eps_thta
+        TFEL_TESTS_CHECK(std::abs(g[3]) < 1e-12);            // eps_rz
+      }
+    }
+  }  // end of testBehaviourIntegrators
 };  // end of struct AxisymmetricalCalculationsTest
 
 TFEL_TESTS_GENERATE_PROXY(AxisymmetricalCalculationsTest,

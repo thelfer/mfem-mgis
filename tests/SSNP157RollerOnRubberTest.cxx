@@ -26,6 +26,9 @@
  * of Code_Aster has 120 x 10 quadrangles, with a reduced integration instead of
  * the FBar method. A coarser mesh, e.g. 60 x 5, gives a quick verification: the
  * error is then about 1%, hence a tolerance of 1.5%.
+ * \copyright Copyright (C) 2020-present CEA.
+ * Use, modification and distribution are subject to the GNU Lesser General
+ * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
 #include <cmath>
