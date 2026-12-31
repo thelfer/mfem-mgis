@@ -36,10 +36,12 @@ python path.
   orders 1, 2 and 3, following the `Linear`, `Quadratic` and `Cubic`
   element types of the ptest cases. The radial displacements at the inner
   and outer boundaries are compared to the Lamé solution, with the
-  tolerances of the ptest function tests. The stress profile checks of the
-  ptest cases are not reproduced yet: they can now be reproduced with the
-  `getCoordinates` function, which returns the coordinates of the
-  integration points, as shown by the `pressurized-pipe-orthotropic` case.
+  tolerances of the ptest function tests, and the stress profiles computed
+  at the Gauss points, whose coordinates are returned by the
+  `getCoordinates` function, are compared to the reference profiles shipped
+  with mtest, with the tolerances of the ptest profile tests (1e-4 Pa for
+  the linear order, 1e-3 Pa for the quadratic order). The cubic order has
+  no reference profile and the ptest cases do not check strain profiles.
 - `pressurized-pipe-end-cap`: the end cap effect test cases of the ptest
   suite (`castemisotropic-elastic2-linear` and
   `castemisotropic-elastic2-quadratic`): the same pipe and the same
@@ -48,7 +50,10 @@ python path.
   axial stress is uniform, which is exact: the end cap effect is
   reproduced by a uniform pressure `Q = -sigma_zz` over the top boundary.
   The radial displacements are compared to the Lamé solution under the end
-  cap effect, with the tolerance of the ptest function tests (1e-10 m).
+  cap effect, with the tolerance of the ptest function tests (1e-10 m),
+  and the stress profile of the quadratic run is compared to the reference
+  profile shipped with mtest, with the tolerance of the ptest profile test
+  (1e-3 Pa). The linear and cubic orders have no reference profile.
 - `pressurized-pipe-tightpipe`: the tight pipe test cases of the ptest
   suite (`castemtightpipe-linear`, `castemtightpipe-quadratic`,
   `castemtightpipe-gd-linear` and `castemtightpipe-gd-quadratic`): the pipe
@@ -60,7 +65,8 @@ python path.
   counterpart of the `LogarithmicStrain1D` wrapper of the ptest cases: the
   same Hencky strain measure. The finite strain corrections are of the
   order of the strains and are absorbed by the tolerance of the ptest
-  function tests (5e-10 m).
+  function tests (5e-10 m). The ptest tight pipe cases check displacements
+  only: there is no profile check to reproduce.
 - `pressurized-pipe-orthotropic`: the orthotropic elastic test cases of the
   ptest suite (`castemorthotropic-elastic-linear` and
   `castemorthotropic-elastic-quadratic`): the same pipe made of an
@@ -70,12 +76,11 @@ python path.
   `getCoordinates` function applied to the quadrature space of the
   material, and compared row by row with the reference profiles shipped
   with mtest, with the tolerances of the ptest profile tests (1e-3 Pa for
-  the stresses and 1e-14 for the strains). The first material axis is
-  built as a field over the quadrature space of the material with the
-  `getPartialQuadratureSpace`, `getCoordinates` and
-  `PartialQuadratureFunction` functions: the radial alignment of the
-  material corresponds to a constant field, but the mechanism supports
-  position-dependent axes. The `ShearModulus12` property, which the ptest
+  the stresses and 1e-14 for the strains). The material axes are aligned
+  with the cylindrical directions: the rotation matrix is the uniform
+  identity matrix (the field mechanism, which supports position-dependent
+  material axes, is not required by the axisymmetrical cases: see the note
+  commented on issue #622). The `ShearModulus12` property, which the ptest
   cases do not declare, has no influence on the solution by symmetry of
   the axisymmetrical solution: a fake value is computed with the isotropic
   formula. The original ptest cases are shipped alongside the script for

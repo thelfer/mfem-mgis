@@ -43,16 +43,12 @@ revolution. A fake value is computed with the isotropic formula
 ``G12 = E1 / (2 (1 + nu12))``.
 
 The material axes are aligned with the cylindrical directions ``(r, theta,
-z)``: the mtest 1D pipe model does not apply any rotation either. The
-first material axis is built as a field over the quadrature space of the
-material, with the ``getPartialQuadratureSpace``, ``getCoordinates`` and
-``PartialQuadratureFunction`` functions: at each integration point of the
-meridian section the first material axis is the radial direction, which
-reads ``(1, 0)`` in the local ``(r, z)`` frame. The second material axis is
-the orthogonal of the first one and the third one is the hoop direction, so
-the rotation matrix is the identity, as expected for a cylindrical
-alignment. This field mechanism supports position-dependent axes, which are
-not required by the ptest cases.
+z)``: the rotation matrix is the uniform identity matrix. The mtest 1D
+pipe model does not apply any rotation either. The field mechanism, which
+supports position-dependent material axes built over the quadrature space
+of the material, is not required by the axisymmetrical cases: it will be
+useful in the tridimensional reproduction, see the note commented on issue
+#622.
 
 The ptest cases are small strain analyses
 (``@PerformSmallStrainAnalysis true``): the pressure boundary conditions
@@ -170,26 +166,19 @@ def run_case(order, mesh_file):
         mgis.behaviour.setMaterialProperty(s, "PoissonRatio23", POISSON23)
         mgis.behaviour.setMaterialProperty(s, "ShearModulus12", SHEAR12)
     # the material axes are aligned with the cylindrical directions
-    # (r, theta, z): the mtest 1D pipe model does not apply any rotation
-    # either. The first material axis is given as a field built on the
-    # quadrature space of the material: at each integration point of the
-    # meridian section, whose coordinates are given by getCoordinates, the
-    # first material axis is the radial direction, which reads (1, 0) in the
-    # local (r, z) frame. The second material axis is then the orthogonal of
-    # the first one and the third one is the hoop direction: the rotation
-    # matrix is the identity, as expected for cylindrical alignment. The
-    # field mechanism supports position-dependent axes, which are not
-    # required by the ptest cases
+    # (r, theta, z): the rotation matrix is the uniform identity matrix.
+    # The mtest 1D pipe model does not apply any rotation either. The
+    # field mechanism, which supports position-dependent axes, is not
+    # required by the axisymmetrical cases: it will be useful in the
+    # tridimensional reproduction, see the note commented on issue #622
+    material.setRotationMatrix(np.eye(3))
+    # the coordinates of the integration points are needed to sort the
+    # profiles by radius
     space = material.getPartialQuadratureSpace()
     coords = mfem_mgis.getCoordinates(space).asNumpy()
     rs_ip = coords[:, 0]
     if not (rs_ip.min() > RI and rs_ip.max() < RE):
         raise RuntimeError("the integration points do not span the wall")
-    field = mfem_mgis.PartialQuadratureFunction(space, 2)
-    values = field.asNumpy()
-    values[:, 0] = 1.0
-    values[:, 1] = 0.0
-    material.setRotationMatrix(field)
 
     problem.addLoadingEvolution("Pi", {"Data": {"Times": [0.0, 1.0],
                                                 "Values": [PI0, PI1]}})

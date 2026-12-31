@@ -11,3 +11,15 @@
 @TestType Relative;
 @Precision 1.e-4;
 @Test "reference/pipe-displacements.res" "pipe-displacements.res" 1 2 3;
+
+// the stress profile computed at the Gauss points of the quadratic run is
+// compared to the reference profile shipped with mtest: the first column
+// is the radial position, the second column is the radial stress, the
+// third column is the axial stress and the fourth column is the hoop
+// stress. The script also checks the absolute error against the tolerance
+// of the ptest profile test (1e-3 Pa). The Gauss points are checked to
+// match the reference Gauss points by the script. The linear and cubic
+// orders have no reference profile.
+@TestType Absolute;
+@Precision 1.e-3;
+@Test "reference/isotropic-elastic2-quadratic.ref" "pipe-profile-quadratic.res" 2 3 4;
