@@ -8,8 +8,8 @@
  * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
-#ifndef LIB_MFEMMGIS_BEHAVIOURINTEGRATORFACTORY_HXX
-#define LIB_MFEMMGIS_BEHAVIOURINTEGRATORFACTORY_HXX
+#ifndef LIB_MFEM_MGIS_BEHAVIOURINTEGRATORFACTORY_HXX
+#define LIB_MFEM_MGIS_BEHAVIOURINTEGRATORFACTORY_HXX
 
 #include <map>
 #include <memory>
@@ -66,10 +66,17 @@ namespace mfem_mgis {
         Context& ctx, const Hypothesis h) noexcept;
     /*!
      * \brief return the unique instance of this class for the given hypothesis
+     * \param[in] may_throw: dummy attribute to indicate that this function
+     * may throw
      * \param[in] h: modelling hypothesis
      * \return the factory associated with the given hypothesis
+     * \warning an exception is thrown if no factory is registered for the
+     * given hypothesis: this overload exists for the callers which do not
+     * have an execution context at hand; the other callers shall use the
+     * overload taking an execution context
      */
-    static BehaviourIntegratorFactory& get(const Hypothesis h);
+    static BehaviourIntegratorFactory& get(attributes::Throwing,
+                                           const Hypothesis h);
     /*!
      * \brief register a new behaviour integrator
      * \param[in, out] ctx: execution context
@@ -99,6 +106,8 @@ namespace mfem_mgis {
              const Parameters& params = Parameters{}) const noexcept;
     /*!
      * \brief create a new behaviour integrator
+     * \param[in] may_throw: dummy attribute to indicate that this function
+     * may throw
      * \param[in] n: name
      * \param[in] fed: finite element discretization.
      * \param[in] m: material attribute.
@@ -106,7 +115,8 @@ namespace mfem_mgis {
      * \return a newly created behaviour integrator
      */
     [[nodiscard, deprecated]] std::unique_ptr<AbstractBehaviourIntegrator>
-    generate(std::string_view n,
+    generate(attributes::Throwing,
+             std::string_view n,
              const FiniteElementDiscretization& fed,
              const size_type m,
              std::unique_ptr<const Behaviour> b) const;
@@ -170,4 +180,4 @@ namespace mfem_mgis {
 
 }  // end of namespace mfem_mgis
 
-#endif /* LIB_MFEMMGIS_BEHAVIOURINTEGRATORFACTORY_HXX */
+#endif /* LIB_MFEM_MGIS_BEHAVIOURINTEGRATORFACTORY_HXX */

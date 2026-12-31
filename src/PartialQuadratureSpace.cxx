@@ -460,6 +460,11 @@ namespace mfem_mgis {
     return this->pimpl->getOffset(i);
   }  // end of getOffset
 
+  std::optional<size_type> PartialQuadratureSpace::getOffset(
+      Context& ctx, const size_type i) const noexcept {
+    return this->pimpl->getOffset(ctx, i);
+  }  // end of getOffset
+
   LocationIdentifier PartialQuadratureSpace::getLocation() const noexcept {
     return this->pimpl->getLocation();
   }  // end of getLocation

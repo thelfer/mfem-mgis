@@ -75,9 +75,12 @@ namespace mfem_mgis {
     const real theta = initial_angle + angular_velocity * t;
     const real c = std::cos(theta);
     const real s = std::sin(theta);
-    const real r0[2] = {c, -s};
-    const real r1[2] = {s, c};
-    return RigidBodyOrientation2D{r0, r1};
+    RigidBodyOrientation2D r{};
+    r(0, 0) = c;
+    r(0, 1) = -s;
+    r(1, 0) = s;
+    r(1, 1) = c;
+    return r;
   }
 
   Point<2> RigidBodyMotion2D::toGlobal(const Point<2>& local,

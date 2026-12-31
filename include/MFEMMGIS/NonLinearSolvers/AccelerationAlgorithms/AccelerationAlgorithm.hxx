@@ -63,9 +63,8 @@ namespace mfem_mgis {
  * \see CrossSecantAcceleration and UAndersonAcceleration
  */
 struct AccelerationAlgorithm {
-  virtual ~AccelerationAlgorithm() = default;
+  virtual ~AccelerationAlgorithm() noexcept = default;
   /*!
-   * \brief the name of the acceleration algorithm
    * \return the name
    */
   [[nodiscard]] virtual std::string get_name() const = 0;

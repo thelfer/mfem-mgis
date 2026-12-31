@@ -25,7 +25,7 @@
 
 namespace mfem_mgis {
 
-  AbstractBehaviourIntegrator::~AbstractBehaviourIntegrator() = default;
+  AbstractBehaviourIntegrator::~AbstractBehaviourIntegrator()  noexcept = default;
 
   template <bool parallel, typename Functor>
   static void performLoopOverIntegrationPoints(

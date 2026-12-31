@@ -12,6 +12,6 @@
 
 namespace mfem_mgis {
 
-  AbstractQPEvaluatorGenerator::~AbstractQPEvaluatorGenerator() = default;
+  AbstractQPEvaluatorGenerator::~AbstractQPEvaluatorGenerator()  noexcept = default;
 
 }  // end of namespace mfem_mgis

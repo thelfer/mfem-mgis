@@ -60,6 +60,14 @@ namespace mfem_mgis {
     void Mult(const mfem::Vector& b, mfem::Vector& x) const override;
     //! \brief destructor
     ~NewtonSolverBase() override;
+    //! \brief deleted copy constructor
+    NewtonSolverBase(const NewtonSolverBase&) = delete;
+    //! \brief deleted copy assignment
+    NewtonSolverBase& operator=(const NewtonSolverBase&) = delete;
+    //! \brief deleted move constructor
+    NewtonSolverBase(NewtonSolverBase&&) = delete;
+    //! \brief deleted move assignment
+    NewtonSolverBase& operator=(NewtonSolverBase&&) = delete;
 
    protected:
     /*!

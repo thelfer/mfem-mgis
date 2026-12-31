@@ -92,6 +92,8 @@ namespace mfem_mgis {
     //! \brief set the rigid body motion
     bool addMotion(Context& ctx,
                    const RigidBodyMotion2D& motion) noexcept override;
+
+   private:
     //! \brief the center of the circle, in the body frame
     Point<2> center;
     //! \brief the radius of the circle

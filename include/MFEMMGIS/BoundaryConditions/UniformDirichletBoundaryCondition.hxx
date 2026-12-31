@@ -33,6 +33,7 @@ namespace mfem_mgis {
       : DirichletBoundaryConditionBase {
     /*!
      * \brief constructor
+     * \param[in, out] ctx: execution context
      * \param[in] p: non linear evolution problem
      * \param[in] params: parameters defining the boundary condition:
      * `Boundary` or `Boundaries`, `Component` and, optionally,
@@ -40,7 +41,8 @@ namespace mfem_mgis {
      * registered in `p` or a function returning the imposed values. The
      * default value is zero
      */
-    UniformDirichletBoundaryCondition(AbstractNonLinearEvolutionProblem& p,
+    UniformDirichletBoundaryCondition(Context& ctx,
+                                      AbstractNonLinearEvolutionProblem& p,
                                       const Parameters& params);
     /*!
      * \brief constructor

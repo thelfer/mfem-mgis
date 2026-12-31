@@ -7,8 +7,8 @@
  * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
-#ifndef LIB_MFEMMGIS_POSTPROCESSING_GRIDFUNCTIONVALUESCURVES_HXX
-#define LIB_MFEMMGIS_POSTPROCESSING_GRIDFUNCTIONVALUESCURVES_HXX
+#ifndef LIB_MFEM_MGIS_POSTPROCESSING_GRIDFUNCTIONVALUESCURVE_HXX
+#define LIB_MFEM_MGIS_POSTPROCESSING_GRIDFUNCTIONVALUESCURVE_HXX
 
 #include <map>
 #include <string>
@@ -20,7 +20,7 @@
 #ifdef MFEMMGIS_HAVE_GSLIBGRIDFUNCTIONINTERPOLATOR
 #include "MFEMMGIS/Geometry.hxx"
 #include "MFEMMGIS/GridFunctionInterpolator.hxx"
-#endif /* MFEMMGIS_HAVE_GSLIBGRIDFUNCTIONINTERPOLATOR */
+#endif /* LIB_MFEM_MGIS_POSTPROCESSING_GRIDFUNCTIONVALUESCURVE_HXX */
 #include "MFEMMGIS/PostProcessing/AbstractCurve.hxx"
 
 namespace mfem_mgis {
@@ -94,6 +94,14 @@ namespace mfem_mgis {
         Context &ctx, const TimeStepStage ts) const noexcept override;
     //! \brief destructor
     ~GridFunctionValuesCurve() noexcept override;
+    //! \brief deleted copy constructor
+    GridFunctionValuesCurve(const GridFunctionValuesCurve&) = delete;
+    //! \brief deleted copy assignment
+    GridFunctionValuesCurve& operator=(const GridFunctionValuesCurve&) = delete;
+    //! \brief deleted move constructor
+    GridFunctionValuesCurve(GridFunctionValuesCurve&&) = delete;
+    //! \brief deleted move assignment
+    GridFunctionValuesCurve& operator=(GridFunctionValuesCurve&&) = delete;
 
    private:
     //! \return if the points are defined

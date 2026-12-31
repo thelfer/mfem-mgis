@@ -99,7 +99,6 @@ namespace mfem_mgis {
    */
   MFEM_MGIS_EXPORT void clearHypreErrors() noexcept;
   /*!
-   * \brief check if the linear solver has converged
    * \param[in] ls: linear solver
    * \return if the linear solver has converged
    */

@@ -44,6 +44,7 @@ namespace mfem_mgis {
       : public BoundaryConditionBase {
     /*!
      * \brief constructor
+     * \param[in, out] ctx: execution context
      * \param[in] p: non linear evolution problem
      * \param[in] params: parameters defining the boundary condition:
      * `Material` or `Materials` and `LoadingEvolution`, which is either a
@@ -52,7 +53,8 @@ namespace mfem_mgis {
      * \warning an exception is thrown if `LoadingEvolution` is missing or
      * invalid
      */
-    UniformHeatSourceBoundaryCondition(AbstractNonLinearEvolutionProblem& p,
+    UniformHeatSourceBoundaryCondition(Context& ctx,
+                                       AbstractNonLinearEvolutionProblem& p,
                                        const Parameters& params);
     /*!
      * \brief constructor

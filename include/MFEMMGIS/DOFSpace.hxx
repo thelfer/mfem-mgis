@@ -8,8 +8,8 @@
  * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
-#ifndef LIB_MFEM_MGIS_DOF_SPACE_HXX
-#define LIB_MFEM_MGIS_DOF_SPACE_HXX
+#ifndef LIB_MFEM_MGIS_DOFSPACE_HXX
+#define LIB_MFEM_MGIS_DOFSPACE_HXX
 
 #include <cstddef>
 #include <optional>
@@ -63,7 +63,6 @@ namespace mfem_mgis {
     //! \return if the space is defined on a boundary
     [[nodiscard]] bool isDefinedOnABoundary() const noexcept;
     /*!
-     * \brief return the number of cells of the space
      * \return the number of cells
      * \note for a space defined on a material, this is the number of
      * elements belonging to the material; for a space defined on a boundary,
@@ -78,7 +77,6 @@ namespace mfem_mgis {
      */
     [[nodiscard]] size_type getNumberOfPoints(const size_type c) const;
     /*!
-     * \brief return the total number of points
      * \return the total number of points
      * \note this is a requirement of mgis::function::SpaceConcept
      */
@@ -130,7 +128,6 @@ namespace mfem_mgis {
   };
 
   /*!
-   * \brief return the number of points of a dof space
    * \param[in] s: dof space
    * \return the number of points
    * \note this is a requirement of mgis::function::SpaceConcept
@@ -145,7 +142,6 @@ namespace mfem_mgis {
    */
   [[nodiscard]] bool areEquivalent(const DOFSpace &s1, const DOFSpace &s2);
   /*!
-   * \brief return the number of cells of a dof space
    * \param[in] s: dof space
    * \return the number of cells
    * \note this is a requirement of mgis::function::QuadratureSpaceConcept
@@ -206,6 +202,6 @@ namespace mgis::function {
 
 }  // end of namespace mgis::function
 
-#endif /* MGIS_FUNCTION_SUPPORT */
+#endif /* LIB_MFEM_MGIS_DOFSPACE_HXX */
 
 #endif /* LIB_MFEM_MGIS_DOF_SPACE_HXX */

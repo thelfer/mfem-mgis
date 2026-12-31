@@ -179,10 +179,12 @@ namespace mfem_mgis {
   };   // end of UniformHeatSourceNonlinearFormIntegrator
 
   UniformHeatSourceBoundaryCondition::UniformHeatSourceBoundaryCondition(
-      AbstractNonLinearEvolutionProblem &p, const Parameters &params)
+      Context& ctx,
+      AbstractNonLinearEvolutionProblem &p,
+      const Parameters &params)
       : finiteElementDiscretization(p.getFiniteElementDiscretization()),
         mids(getMaterialsIdentifiers(throwing, p, params, false)),
-        loading_evolution(p, params, "LoadingEvolution"),
+        loading_evolution(ctx, p, params, "LoadingEvolution"),
         nfi(new UniformHeatSourceNonlinearFormIntegrator) {
     this->axisymmetrical = isAxisymmetrical(p.getHypothesis());
     this->nfi->setAxisymmetricalHypothesis(this->axisymmetrical);

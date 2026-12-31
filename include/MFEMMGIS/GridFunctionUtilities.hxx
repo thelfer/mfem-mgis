@@ -8,8 +8,8 @@
  * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
-#ifndef LIB_MFEMMGIS_GRIDFUNCTIONUTILITIES_HXX
-#define LIB_MFEMMGIS_GRIDFUNCTIONUTILITIES_HXX
+#ifndef LIB_MFEM_MGIS_GRIDFUNCTIONUTILITIES_HXX
+#define LIB_MFEM_MGIS_GRIDFUNCTIONUTILITIES_HXX
 
 #include <memory>
 #include <optional>
@@ -17,7 +17,7 @@
 #include "mfem/fem/gridfunc.hpp"
 #ifdef MFEM_USE_MPI
 #include "mfem/fem/pgridfunc.hpp"
-#endif /* MFEM_USE_MPI */
+#endif /* LIB_MFEM_MGIS_GRIDFUNCTIONUTILITIES_HXX */
 
 #include "MFEMMGIS/Config.hxx"
 #include "MFEMMGIS/MFEMForward.hxx"
@@ -30,7 +30,6 @@ namespace mfem_mgis {
 #ifdef MFEM_USE_MPI
 
   /*!
-   * \brief return the number of components of a parallel grid function
    * \param[in] f: grid function
    * \return the number of components
    */
@@ -66,7 +65,6 @@ namespace mfem_mgis {
   getFiniteElementSpace(const GridFunction<false>& f) noexcept;
 
   /*!
-   * \brief return the number of components of a sequential grid function
    * \param[in] f: grid function
    * \return the number of components
    */

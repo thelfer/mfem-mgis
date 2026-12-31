@@ -134,12 +134,12 @@ namespace mfem_mgis {
     ~Parameter();
   };  // end of struct Parameter
 
-  //! \brief Type alias for result type
+  //! \brief type alias for result type
   template <typename ResultType>
   using GetResultType = std::conditional_t<std::is_same_v<ResultType, double>,
                                            ResultType,
                                            const ResultType&>;
-  //! \brief Type alias for optional result type
+  //! \brief type alias for optional result type
   template <typename ResultType>
   using OptionalGetResultType =
       std::conditional_t<std::is_same_v<ResultType, double>,
@@ -162,8 +162,6 @@ namespace mfem_mgis {
   template <>
   [[nodiscard]] bool is<double>(const Parameter&) noexcept;
   /*!
-   * \brief get the value of the parameter if it has the expected type
-   * \tparam ResultType: expected type of the parameter
    * \param[in, out] ctx: execution context
    * \param[in] p: parameter
    * \return the value of the parameter if it has the expected type
@@ -238,9 +236,6 @@ namespace mfem_mgis {
                         const Parameters& p,
                         std::string_view n);
   /*!
-   * \brief get the value of the parameter if it exists and has the expected
-   * type
-   * \tparam ResultType: expected type of the parameter
    * \param[in, out] ctx: execution context
    * \param[in] p: parameters
    * \param[in] n: name
@@ -250,7 +245,6 @@ namespace mfem_mgis {
   [[nodiscard]] OptionalGetResultType<ResultType> get(
       Context& ctx, const Parameters& p, std::string_view n) noexcept;
   /*!
-   * \brief get the value of the parameter if it exists
    * \param[in, out] ctx: execution context
    * \param[in] p: parameters
    * \param[in] n: name
@@ -259,7 +253,6 @@ namespace mfem_mgis {
   MFEM_MGIS_EXPORT [[nodiscard]] OptionalReference<const Parameter> get(
       Context& ctx, const Parameters& p, std::string_view n) noexcept;
   /*!
-   * \brief get the value of the parameter if it exists and is a number
    * \param[in, out] ctx: execution context
    * \param[in] p: parameters
    * \param[in] n: name
@@ -352,7 +345,6 @@ namespace mfem_mgis {
                                   std::string_view n,
                                   const ResultType& v);
   /*!
-   * \brief get the value of the parameter if present, a default value otherwise
    * \return the value of the parameter if present, a default value otherwise
    *
    * \param[in] p: parameters

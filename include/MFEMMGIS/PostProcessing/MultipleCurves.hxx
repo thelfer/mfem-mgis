@@ -13,8 +13,8 @@
 #include "MFEMMGIS/Config.hxx"
 #include "MFEMMGIS/PostProcessing/AbstractCurve.hxx"
 
-#ifndef LIB_MFEMMGIS_POSTPROCESSING_CURVE_HXX
-#define LIB_MFEMMGIS_POSTPROCESSING_CURVE_HXX
+#ifndef LIB_MFEM_MGIS_POSTPROCESSING_MULTIPLECURVES_HXX
+#define LIB_MFEM_MGIS_POSTPROCESSING_MULTIPLECURVES_HXX
 
 namespace mfem_mgis {
 
@@ -50,6 +50,14 @@ namespace mfem_mgis {
         Context &ctx, const TimeStepStage ts) const noexcept override;
     //! \brief destructor
     ~MultipleCurves() noexcept override;
+    //! \brief deleted copy constructor
+    MultipleCurves(const MultipleCurves&) = delete;
+    //! \brief deleted copy assignment
+    MultipleCurves& operator=(const MultipleCurves&) = delete;
+    //! \brief deleted move constructor
+    MultipleCurves(MultipleCurves&&) = delete;
+    //! \brief deleted move assignment
+    MultipleCurves& operator=(MultipleCurves&&) = delete;
 
    private:
     //! \brief underlying curves
@@ -58,4 +66,4 @@ namespace mfem_mgis {
 
 }  // end of namespace mfem_mgis
 
-#endif /* LIB_MFEMMGIS_POSTPROCESSING_CURVE_HXX */
+#endif /* LIB_MFEM_MGIS_POSTPROCESSING_MULTIPLECURVES_HXX */

@@ -21,7 +21,7 @@ namespace mfem_mgis {
   struct PartialQuadratureSpace;
 
   /*!
-   * \brief This class manages similar finite element spaces, denoted as
+   * \brief this class manages similar finite element spaces, denoted as
    * siblings. They share the same finite element collection and are defined on
    * the same mesh or on one of its submeshes, but may have different vectorial
    * dimensions. The degrees of freedom of all those finite element spaces are
@@ -94,6 +94,12 @@ namespace mfem_mgis {
     FiniteElementSpacesManager(FiniteElementSpacesManager&&) noexcept;
     //! \brief copy constructor
     FiniteElementSpacesManager(const FiniteElementSpacesManager&) noexcept;
+    //! \brief destructor
+    ~FiniteElementSpacesManager();
+    //! \brief move assignment
+    FiniteElementSpacesManager& operator=(FiniteElementSpacesManager&&) noexcept;
+    //! \brief copy assignment
+    FiniteElementSpacesManager& operator=(const FiniteElementSpacesManager&) noexcept;
     //! \return the mesh discretization
     MeshDiscretization getMeshDiscretization() const noexcept;
     //! \return the finite element collection

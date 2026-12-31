@@ -18,7 +18,7 @@ namespace mfem_mgis {
   const std::string AbstractCouplingItem::logFileParameter = "LogFile";
   const std::string AbstractCouplingItem::nameParameter = "Name";
 
-  AbstractCouplingItem::~AbstractCouplingItem() = default;
+  AbstractCouplingItem::~AbstractCouplingItem()  noexcept = default;
 
   std::string getShortDescription(const AbstractCouplingItem &i) noexcept {
     auto id = i.getName();

@@ -246,6 +246,10 @@ namespace mfem_mgis {
     MeshDiscretization(MeshDiscretization&&) noexcept;
     //! \brief copy constructor
     MeshDiscretization(const MeshDiscretization&) noexcept;
+    //! \brief move assignment
+    MeshDiscretization& operator=(MeshDiscretization&&) noexcept;
+    //! \brief copy assignment
+    MeshDiscretization& operator=(const MeshDiscretization&) noexcept;
     /*!
      * \brief check if a mesh is managed by this mesh discretization
      * \return if the given mesh is managed by this mesh discretization
@@ -1001,7 +1005,6 @@ namespace mfem_mgis {
 
 #ifdef MGIS_HAVE_TFEL
     /*!
-     * \brief get the registered points in 2D
      * \return the registered points in 2D
      * \param[in, out] ctx: execution context
      */
@@ -1009,7 +1012,6 @@ namespace mfem_mgis {
         const std::map<std::string, Point<2>, std::less<>>>
     getPoints2D(Context& ctx) const noexcept;
     /*!
-     * \brief get the registered points in 3D
      * \return the registered points in 3D
      * \param[in, out] ctx: execution context
      */
@@ -1017,7 +1019,6 @@ namespace mfem_mgis {
         const std::map<std::string, Point<3>, std::less<>>>
     getPoints3D(Context& ctx) const noexcept;
     /*!
-     * \brief get the registered points sets in 2D
      * \return the registered points sets in 2D
      * \param[in, out] ctx: execution context
      */
@@ -1025,7 +1026,6 @@ namespace mfem_mgis {
         const std::map<std::string, std::vector<Point<2>>, std::less<>>>
     getPointsSets2D(Context& ctx) const noexcept;
     /*!
-     * \brief get the registered points sets in 3D
      * \return the registered points sets in 3D
      * \param[in, out] ctx: execution context
      */
@@ -1145,7 +1145,6 @@ namespace mfem_mgis {
   MFEM_MGIS_EXPORT [[nodiscard]] bool operator!=(
       const MeshDiscretization& lhs, const MeshDiscretization& rhs) noexcept;
   /*!
-   * \brief get the space dimension of the mesh
    * \return the space dimension
    * \param[in] m: mesh discretization
    */

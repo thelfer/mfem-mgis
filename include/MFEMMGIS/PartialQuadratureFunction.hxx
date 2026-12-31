@@ -365,7 +365,6 @@ namespace mfem_mgis {
      */
     real* data(const size_type e, const size_type i);
     /*!
-     * \brief return the value associated with an integration point
      * \param[in] o: offset associated with the integration point
      * \return the value
      * \note this method is only meaningful when the quadrature function is
@@ -373,7 +372,6 @@ namespace mfem_mgis {
      */
     real& getIntegrationPointValue(const size_type o);
     /*!
-     * \brief return the value associated with an integration point
      * \param[in] e: element number, see `PartialQuadratureSpace::getOffsets`
      * \param[in] i: integration point number in the element
      * \return the value
@@ -556,6 +554,17 @@ namespace mfem_mgis {
      * take ownership of the memory
      */
     PartialQuadratureFunction(PartialQuadratureFunction&& f);
+    //! \brief deleted copy constructor: values are copied with the copy
+    //! factory method, see `copy`
+    PartialQuadratureFunction(const PartialQuadratureFunction&) = delete;
+    //! \brief deleted copy assignment: values are copied with the copy
+    //! factory method, see `copy`
+    PartialQuadratureFunction& operator=(const PartialQuadratureFunction&) =
+        delete;
+    //! \brief deleted move assignment: the view base holds a span over the
+    //! local storage which cannot be safely re-pointed by an assignment; use
+    //! the move constructor
+    PartialQuadratureFunction& operator=(PartialQuadratureFunction&&) = delete;
     //! \return a view of the function
     PartialQuadratureFunctionView view();
     //! \return an immutable view of the function
@@ -795,7 +804,6 @@ namespace mfem_mgis {
              const PartialQuadratureFunction&) noexcept = delete;
 
   /*!
-   * \brief return the number of components
    * \param[in] f: function
    * \return the number of components
    */
@@ -803,7 +811,6 @@ namespace mfem_mgis {
       const ImmutablePartialQuadratureFunctionView& f) noexcept;
 
   /*!
-   * \brief return the quadrature space of a view
    * \param[in] f: view
    * \return the quadrature space
    */
@@ -811,7 +818,6 @@ namespace mfem_mgis {
       const ImmutablePartialQuadratureFunctionView& f);
 
   /*!
-   * \brief return the quadrature space of a function
    * \param[in] f: function
    * \return the quadrature space
    */

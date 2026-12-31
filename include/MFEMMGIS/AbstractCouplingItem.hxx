@@ -7,8 +7,8 @@
  * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
-#ifndef LIB_MFEM_MGIS_ABSTRACT_COUPLING_ITEM_HXX
-#define LIB_MFEM_MGIS_ABSTRACT_COUPLING_ITEM_HXX
+#ifndef LIB_MFEM_MGIS_ABSTRACTCOUPLINGITEM_HXX
+#define LIB_MFEM_MGIS_ABSTRACTCOUPLINGITEM_HXX
 
 #include <map>
 #include <vector>
@@ -51,7 +51,6 @@ namespace mfem_mgis {
     //! \return a name describing the coupling item
     [[nodiscard]] virtual std::string getName() const noexcept = 0;
     /*!
-     * \brief return the mesh discretization
      * \return the mesh discretization
      * \note this method is not noexcept: an implementation may throw, e.g.
      * a python override raising an exception. The noexcept callers of this
@@ -170,7 +169,7 @@ namespace mfem_mgis {
     performInitializationTasksAtTheBeginningOfTheTimeStep(
         Context& ctx, const TimeStep& ts) noexcept = 0;
     /*!
-     * \brief This method is called at the beginning of a time step to determine
+     * \brief this method is called at the beginning of a time step to determine
      * a suitable time increment.
      *
      * \return the next time increment.
@@ -279,7 +278,15 @@ namespace mfem_mgis {
      */
     [[nodiscard]] virtual bool revert(Context& ctx) noexcept = 0;
     //! \brief destructor
-    virtual ~AbstractCouplingItem();
+    virtual ~AbstractCouplingItem() noexcept;
+    //! \brief deleted copy constructor
+    AbstractCouplingItem(const AbstractCouplingItem&) = delete;
+    //! \brief deleted copy assignment
+    AbstractCouplingItem& operator=(const AbstractCouplingItem&) = delete;
+    //! \brief deleted move constructor
+    AbstractCouplingItem(AbstractCouplingItem&&) = delete;
+    //! \brief deleted move assignment
+    AbstractCouplingItem& operator=(AbstractCouplingItem&&) = delete;
   };
 
   /*!
@@ -311,4 +318,4 @@ namespace mfem_mgis {
 
 }  // end of namespace mfem_mgis
 
-#endif /* LIB_MFEM_MGIS_ABSTRACT_COUPLING_ITEM_HXX */
+#endif /* LIB_MFEM_MGIS_ABSTRACTCOUPLINGITEM_HXX */

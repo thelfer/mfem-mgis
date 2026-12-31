@@ -7,8 +7,8 @@
  * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
-#ifndef LIB_MFEM_MGIS_ITERATIVE_COUPLING_SCHEME_HXX
-#define LIB_MFEM_MGIS_ITERATIVE_COUPLING_SCHEME_HXX
+#ifndef LIB_MFEM_MGIS_ITERATIVECOUPLINGSCHEME_HXX
+#define LIB_MFEM_MGIS_ITERATIVECOUPLINGSCHEME_HXX
 
 #include <map>
 #include <string>
@@ -109,6 +109,14 @@ namespace mfem_mgis {
     [[nodiscard]] bool revert(Context &ctx) noexcept override;
     //! \brief destructor
     ~IterativeCouplingScheme() noexcept override;
+    //! \brief deleted copy constructor
+    IterativeCouplingScheme(const IterativeCouplingScheme&) = delete;
+    //! \brief deleted copy assignment
+    IterativeCouplingScheme& operator=(const IterativeCouplingScheme&) = delete;
+    //! \brief deleted move constructor
+    IterativeCouplingScheme(IterativeCouplingScheme&&) = delete;
+    //! \brief deleted move assignment
+    IterativeCouplingScheme& operator=(IterativeCouplingScheme&&) = delete;
 
    private:
     //! \brief list of convergence criteria
@@ -120,4 +128,4 @@ namespace mfem_mgis {
 
 }  // end of namespace mfem_mgis
 
-#endif /* LIB_MFEM_MGIS_ITERATIVE_COUPLING_SCHEME_HXX */
+#endif /* LIB_MFEM_MGIS_ITERATIVECOUPLINGSCHEME_HXX */

@@ -7,8 +7,8 @@
  * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
-#ifndef LIB_MFEM_MGIS_COUPLING_SCHEME_BASE_HXX
-#define LIB_MFEM_MGIS_COUPLING_SCHEME_BASE_HXX
+#ifndef LIB_MFEM_MGIS_COUPLINGSCHEMEBASE_HXX
+#define LIB_MFEM_MGIS_COUPLINGSCHEMEBASE_HXX
 
 #include <map>
 #include <vector>
@@ -165,6 +165,14 @@ namespace mfem_mgis {
     [[nodiscard]] bool revert(Context &ctx) noexcept override;
     //! \brief destructor
     ~CouplingSchemeBase() noexcept override;
+    //! \brief deleted copy constructor
+    CouplingSchemeBase(const CouplingSchemeBase&) = delete;
+    //! \brief deleted copy assignment
+    CouplingSchemeBase& operator=(const CouplingSchemeBase&) = delete;
+    //! \brief deleted move constructor
+    CouplingSchemeBase(CouplingSchemeBase&&) = delete;
+    //! \brief deleted move assignment
+    CouplingSchemeBase& operator=(CouplingSchemeBase&&) = delete;
 
    protected:
     /*!
@@ -208,4 +216,4 @@ namespace mfem_mgis {
 
 }  // namespace mfem_mgis
 
-#endif /* LIB_MFEM_MGIS_COUPLING_SCHEME_BASE_HXX */
+#endif /* LIB_MFEM_MGIS_COUPLINGSCHEMEBASE_HXX */

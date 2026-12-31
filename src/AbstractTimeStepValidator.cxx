@@ -11,6 +11,6 @@
 
 namespace mfem_mgis {
 
-  AbstractTimeStepValidator::~AbstractTimeStepValidator() = default;
+  AbstractTimeStepValidator::~AbstractTimeStepValidator()  noexcept = default;
 
 }  // end of namespace mfem_mgis

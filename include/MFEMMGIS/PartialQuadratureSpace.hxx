@@ -190,16 +190,12 @@ namespace mfem_mgis::internals {
     //! \return the number of integration points
     [[nodiscard]] size_type getNumberOfIntegrationPoints() const noexcept;
     /*!
-     * \brief return the number of quadrature points for the given finite
-     * element
      * \param[in] e: index of the finite element
      * \return the number of quadrature points
      */
     [[nodiscard]] size_type getNumberOfQuadraturePoints(
         const size_type e) const;
     /*!
-     * \brief return the number of quadrature points for the given finite
-     * element
      * \param[in, out] ctx: execution context
      * \param[in] e: index of the finite element
      * \return the number of quadrature points
@@ -216,11 +212,22 @@ namespace mfem_mgis::internals {
     [[nodiscard]] const std::unordered_map<size_type, size_type> &getOffsets()
         const noexcept;
     /*!
-     * \brief return the offset associated with an element
      * \param[in] i: element number, see `getOffsets`
      * \return the offset
+     * \note the element index shall be one of the keys of `getOffsets`: an
+     * invalid index is an internal error and leads to the termination of the
+     * program; callers which do not control the index shall use the overload
+     * taking an execution context
      */
     [[nodiscard]] size_type getOffset(const size_type i) const;
+    /*!
+     * \brief return the offset associated with an element
+     * \param[in, out] ctx: execution context
+     * \param[in] i: element number, see `getOffsets`
+     * \return the offset, empty if the element index is invalid
+     */
+    [[nodiscard]] std::optional<size_type> getOffset(
+        Context& ctx, const size_type i) const noexcept;
     //! \return the material or boundary identifier
     [[nodiscard]] LocationIdentifier getLocation() const noexcept;
     /*!
@@ -440,16 +447,12 @@ namespace mfem_mgis {
     //! \return the number of integration points
     [[nodiscard]] size_type getNumberOfIntegrationPoints() const noexcept;
     /*!
-     * \brief return the number of quadrature points for the given finite
-     * element
      * \param[in] e: index of the finite element
      * \return the number of quadrature points
      */
     [[nodiscard]] size_type getNumberOfQuadraturePoints(
         const size_type e) const;
     /*!
-     * \brief return the number of quadrature points for the given finite
-     * element
      * \param[in, out] ctx: execution context
      * \param[in] e: index of the finite element
      * \return the number of quadrature points
@@ -466,11 +469,22 @@ namespace mfem_mgis {
     [[nodiscard]] const std::unordered_map<size_type, size_type> &getOffsets()
         const noexcept;
     /*!
-     * \brief return the offset associated with an element
      * \param[in] i: element number, see `getOffsets`
      * \return the offset
+     * \note the element index shall be one of the keys of `getOffsets`: an
+     * invalid index is an internal error and leads to the termination of the
+     * program; callers which do not control the index shall use the overload
+     * taking an execution context
      */
     [[nodiscard]] size_type getOffset(const size_type i) const;
+    /*!
+     * \brief return the offset associated with an element
+     * \param[in, out] ctx: execution context
+     * \param[in] i: element number, see `getOffsets`
+     * \return the offset, empty if the element index is invalid
+     */
+    [[nodiscard]] std::optional<size_type> getOffset(
+        Context& ctx, const size_type i) const noexcept;
     //! \return the material or boundary identifier
     [[nodiscard]] LocationIdentifier getLocation() const noexcept;
     //! \return the internal implementation
@@ -497,17 +511,6 @@ namespace mfem_mgis {
      */
     [[nodiscard]] std::optional<Hypothesis> getHypothesis() const noexcept;
     /*!
-     * \brief return the weight of the given integration point, taking the
-     * modelling hypothesis into account
-     *
-     * Under the axisymmetrical hypotheses, the domain of definition of the
-     * behaviour is a solid of revolution whose axis is the z axis: the volume
-     * measure is \f$ \mathrm{d}V = 2\pi r\,\mathrm{d}S \f$, where \f$ r \f$ is
-     * the radius of the integration point, i.e. the first coordinate of its
-     * physical position. Under the other hypotheses, the weight is the product
-     * of the weight of the integration point and of the jacobian of the
-     * element transformation.
-     *
      * \param[in] tr: element transformation
      * \param[in] ip: integration point
      * \return the weight of the integration point
@@ -557,7 +560,6 @@ namespace mfem_mgis {
       const PartialQuadratureSpace &s2) noexcept;
 
   /*!
-   * \brief return the number of integration points
    * \param[in] s: partial quadrature space
    * \return the number of integration points
    *
@@ -566,7 +568,6 @@ namespace mfem_mgis {
    */
   [[nodiscard]] size_type getSpaceSize(const PartialQuadratureSpace &s);
   /*!
-   * \brief return the number of quadrature points
    * \param[in] s: partial quadrature space
    * \return the number of quadrature points
    *
@@ -577,7 +578,6 @@ namespace mfem_mgis {
    */
   [[nodiscard]] size_type getNumberOfElements(const PartialQuadratureSpace &s);
   /*!
-   * \brief return the number of finite elements of the space
    * \param[in] s: partial quadrature space
    * \return the number of finite elements
    *
@@ -587,8 +587,6 @@ namespace mfem_mgis {
    */
   [[nodiscard]] size_type getNumberOfCells(const PartialQuadratureSpace &s);
   /*!
-   * \brief return the number of quadrature points for the given finite
-   * element
    * \param[in] s: partial quadrature space
    * \param[in] e: index of the finite element
    * \return the number of quadrature points

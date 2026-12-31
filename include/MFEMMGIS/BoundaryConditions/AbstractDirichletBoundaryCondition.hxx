@@ -68,7 +68,7 @@ namespace mfem_mgis {
     [[nodiscard]] virtual OptionalReference<const LoadingEvolutionManager>
     getLoadingEvolutionManager() const noexcept = 0;
     //! \brief destructor
-    virtual ~AbstractDirichletBoundaryCondition();
+    virtual ~AbstractDirichletBoundaryCondition() noexcept;
   };  // end of struct AbstractDirichletBoundaryCondition
 
 }  // end of namespace mfem_mgis

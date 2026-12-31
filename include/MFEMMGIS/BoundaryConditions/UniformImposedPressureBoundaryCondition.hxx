@@ -79,7 +79,8 @@ namespace mfem_mgis {
      * modelling hypothesis of `p` is `PlaneStress`
      */
     UniformImposedPressureBoundaryCondition(
-        AbstractNonLinearEvolutionProblem& p, const Parameters& params);
+        Context& ctx, AbstractNonLinearEvolutionProblem& p,
+        const Parameters& params);
     /*!
      * \brief constructor
      * \param[in] fed: finite element discretization

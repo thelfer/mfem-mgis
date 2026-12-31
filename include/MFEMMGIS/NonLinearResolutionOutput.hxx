@@ -8,8 +8,8 @@
  * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
-#ifndef LIB_MFEMMGIS_NONLINEARRESOLUTIONOUTPUT_HXX
-#define LIB_MFEMMGIS_NONLINEARRESOLUTIONOUTPUT_HXX
+#ifndef LIB_MFEM_MGIS_NONLINEARRESOLUTIONOUTPUT_HXX
+#define LIB_MFEM_MGIS_NONLINEARRESOLUTIONOUTPUT_HXX
 
 #include <limits>
 #include <optional>
@@ -80,7 +80,6 @@ namespace mfem_mgis {
       const NonLinearResolutionOutput& output) noexcept;
 
   /*!
-   * \brief check if the given non linear resolution output is invalid
    * \param[in] r: non linear resolution output
    * \return if the given non linear resolution output is invalid
    */
@@ -106,4 +105,4 @@ namespace mgis::internal {
 
 }  // end of namespace mgis::internal
 
-#endif /* LIB_MFEMMGIS_NONLINEARRESOLUTIONOUTPUT_HXX */
+#endif /* LIB_MFEM_MGIS_NONLINEARRESOLUTIONOUTPUT_HXX */

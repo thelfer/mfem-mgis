@@ -7,8 +7,8 @@
  * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
-#ifndef LIB_MFEMMGIS_ABSTRACTCONVERGENCEFAILUREHANDLER_HXX
-#define LIB_MFEMMGIS_ABSTRACTCONVERGENCEFAILUREHANDLER_HXX
+#ifndef LIB_MFEM_MGIS_ABSTRACTCONVERGENCEFAILUREHANDLER_HXX
+#define LIB_MFEM_MGIS_ABSTRACTCONVERGENCEFAILUREHANDLER_HXX
 
 #include <optional>
 #include "MFEMMGIS/Config.hxx"
@@ -29,9 +29,9 @@ namespace mfem_mgis {
     virtual std::optional<real> getNewTimeIncrement(
         Context& ctx, const real dt) const noexcept = 0;
     //! \brief destructor
-    virtual ~AbstractConvergenceFailureHandler();
+    virtual ~AbstractConvergenceFailureHandler() noexcept;
   };
 
 }  // namespace mfem_mgis
 
-#endif /* LIB_MFEMMGIS_ABSTRACTCONVERGENCEFAILUREHANDLER_HXX */
+#endif /* LIB_MFEM_MGIS_ABSTRACTCONVERGENCEFAILUREHANDLER_HXX */

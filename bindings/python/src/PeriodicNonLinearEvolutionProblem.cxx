@@ -41,6 +41,8 @@ namespace mfem_mgis::python {
    * \brief builds the finite element discretization and the periodic
    * problem from the two opposite corners of the computation domain
    * \param[in, out] ctx: execution context
+   * \param[in] may_throw: dummy attribute to indicate that this function
+   * may throw
    * \param[in] p: parameters used to initialize the finite element
    * discretization
    * \param[in] corner1: one corner of the computation domain
@@ -49,6 +51,7 @@ namespace mfem_mgis::python {
    */
   static std::shared_ptr<PeriodicNonLinearEvolutionProblem>
   makePeriodicProblem(
+      attributes::MayThrow,
       mgis::Context& ctx,
       const Parameters& p,
       const std::vector<real>& corner1,
@@ -73,6 +76,8 @@ namespace mfem_mgis::python {
   /*!
    * \brief same as the overload above, the periodic boundary conditions
    * being set from the type of the boundary condition
+   * \param[in] may_throw: dummy attribute to indicate that this function
+   * may throw
    * \param[in, out] ctx: execution context
    * \param[in] p: parameters used to initialize the finite element
    * discretization
@@ -80,8 +85,8 @@ namespace mfem_mgis::python {
    * \return the problem
    */
   static std::shared_ptr<PeriodicNonLinearEvolutionProblem>
-  makePeriodicProblem(mgis::Context& ctx, const Parameters& p,
-                      BoundaryConditionType bct) {
+  makePeriodicProblem(attributes::MayThrow, mgis::Context& ctx,
+                      const Parameters& p, BoundaryConditionType bct) {
     auto fed = FiniteElementDiscretization(ctx, p);
     return std::make_shared<PeriodicNonLinearEvolutionProblem>(ctx, fed, bct);
   }  // end of makePeriodicProblem
@@ -128,7 +133,7 @@ namespace mfem_mgis::python {
     cls.def(py::init([](const Parameters& p, const std::vector<real>& corner1,
                         const std::vector<real>& corner2) {
               mgis::Context ctx;
-              return makePeriodicProblem(ctx, p, corner1, corner2);
+              return makePeriodicProblem(may_throw, ctx, p, corner1, corner2);
             }),
             py::arg("params"), py::arg("corner1"), py::arg("corner2"),
             "initializes the problem from a dictionary of parameters and "
@@ -140,7 +145,7 @@ namespace mfem_mgis::python {
     cls.def(py::init([](mgis::Context& ctx, const Parameters& p,
                         const std::vector<real>& corner1,
                         const std::vector<real>& corner2) {
-              return makePeriodicProblem(ctx, p, corner1, corner2);
+              return makePeriodicProblem(may_throw, ctx, p, corner1, corner2);
             }),
             py::arg("ctx"), py::arg("params"), py::arg("corner1"),
             py::arg("corner2"),
@@ -153,7 +158,7 @@ namespace mfem_mgis::python {
     // displacement field at xmin, ymin or zmin
     cls.def(py::init([](const Parameters& p, BoundaryConditionType bct) {
               mgis::Context ctx;
-              return makePeriodicProblem(ctx, p, bct);
+              return makePeriodicProblem(may_throw, ctx, p, bct);
             }),
             py::arg("params"), py::arg("bct") = BoundaryConditionType::FIX_XMIN,
             "initializes the problem from a dictionary of parameters and from "
@@ -163,7 +168,7 @@ namespace mfem_mgis::python {
     // boundary condition is set from the type of the boundary condition
     cls.def(py::init([](mgis::Context& ctx, const Parameters& p,
                         BoundaryConditionType bct) {
-              return makePeriodicProblem(ctx, p, bct);
+              return makePeriodicProblem(may_throw, ctx, p, bct);
             }),
             py::arg("ctx"), py::arg("params"),
             py::arg("bct") = BoundaryConditionType::FIX_XMIN,

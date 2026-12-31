@@ -7,8 +7,8 @@
  * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
-#ifndef LIB_MFEM_MGIS_PHYSICAL_SYSTEM_HXX
-#define LIB_MFEM_MGIS_PHYSICAL_SYSTEM_HXX
+#ifndef LIB_MFEM_MGIS_PHYSICALSYSTEM_HXX
+#define LIB_MFEM_MGIS_PHYSICALSYSTEM_HXX
 
 #include <memory>
 #include <string>
@@ -49,6 +49,7 @@ namespace mfem_mgis {
     PhysicalSystem(Context &ctx, const Parameters &parameters);
     /*!
      * \brief constructor
+     * \param[in, out] ctx: execution context
      * \param[in] m: mesh discretization the finite element spaces manager is
      * built on
      * \param[in] parameters: finite element collection parameters
@@ -56,7 +57,8 @@ namespace mfem_mgis {
      * \note the finite element spaces manager is built on top of the given
      * mesh discretization
      */
-    PhysicalSystem(const MeshDiscretization &m,
+    PhysicalSystem(Context &ctx,
+                   const MeshDiscretization &m,
                    const Parameters &parameters = Parameters{});
     /*!
      * \return a description of the physical system
@@ -168,7 +170,7 @@ namespace mfem_mgis {
     [[nodiscard]] bool performInitializationTasksAtTheBeginningOfTheTimeStep(
         Context& ctx, const TimeStep& ts) noexcept;
     /*!
-     * \brief This method is called at the beginning of a time step to determine
+     * \brief this method is called at the beginning of a time step to determine
      * a suitable time increment.
      *
      * \return the next time increment.
@@ -260,7 +262,7 @@ namespace mfem_mgis {
   MFEM_MGIS_EXPORT [[nodiscard]] bool isMainProcess(
       const PhysicalSystem& ps) noexcept;
 
-#endif /* MFEM_USE_MPI */
+#endif /* LIB_MFEM_MGIS_PHYSICALSYSTEM_HXX */
 
 }  // end of namespace mfem_mgis
 

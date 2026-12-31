@@ -19,35 +19,33 @@
 
 namespace mfem_mgis {
 
-  namespace {
 
-    /*!
-     * \brief read the boundary attributes from the parameters of the body
-     * \param[in] may_throw: dummy attribute to indicate that this function
-     * may throw an exception
-     * \param[in] params: parameters of the body
-     * \return the identifiers of the boundary elements to extract, empty if
-     * the whole boundary must be extracted
-     * \throws std::runtime_error if the BoundaryAttributes parameter is
-     * invalid
-     */
-    std::vector<size_type> readBoundaryAttributes(attributes::MayThrow,
-                                                  const Parameters& params) {
-      std::vector<size_type> boundary_attributes;
-      if (contains(params, "BoundaryAttributes")) {
-        const auto& p = get(may_throw, params, "BoundaryAttributes");
-        if (is<std::vector<Parameter>>(p)) {
-          for (const auto& e : get<std::vector<Parameter>>(may_throw, p)) {
-            boundary_attributes.push_back(get<size_type>(may_throw, e));
-          }
-        } else {
-          boundary_attributes.push_back(get<size_type>(may_throw, p));
+  /*!
+   * \brief read the boundary attributes from the parameters of the body
+   * \param[in] may_throw: dummy attribute to indicate that this function
+   * may throw an exception
+   * \param[in] params: parameters of the body
+   * \return the identifiers of the boundary elements to extract, empty if
+   * the whole boundary must be extracted
+   * \throws std::runtime_error if the BoundaryAttributes parameter is
+   * invalid
+   */
+  static std::vector<size_type> readBoundaryAttributes(attributes::MayThrow,
+                                                const Parameters& params) {
+    std::vector<size_type> boundary_attributes;
+    if (contains(params, "BoundaryAttributes")) {
+      const auto& p = get(may_throw, params, "BoundaryAttributes");
+      if (is<std::vector<Parameter>>(p)) {
+        for (const auto& e : get<std::vector<Parameter>>(may_throw, p)) {
+          boundary_attributes.push_back(get<size_type>(may_throw, e));
         }
+      } else {
+        boundary_attributes.push_back(get<size_type>(may_throw, p));
       }
-      return boundary_attributes;
     }
+    return boundary_attributes;
+  }
 
-  }  // namespace
 
   static MeshRigidBody3D::Arguments mesh3D_arguments(attributes::MayThrow,
                                                      Context& ctx,

@@ -71,6 +71,18 @@ namespace mfem_mgis::internals {
     return p->second;
   }  // end of getOffset
 
+  inline std::optional<size_type>
+  PartialQuadratureSpaceImplementation::getOffset(Context& ctx,
+                                                  const size_type i)
+      const noexcept {
+    const auto p = this->offsets.find(i);
+    if (p == this->offsets.end()) {
+      return ctx.registerErrorMessage("invalid element index '" +
+                                      std::to_string(i) + "'");
+    }
+    return p->second;
+  }  // end of getOffset
+
   inline size_type
   PartialQuadratureSpaceImplementation::getNumberOfQuadraturePoints(
       const size_type e) const {

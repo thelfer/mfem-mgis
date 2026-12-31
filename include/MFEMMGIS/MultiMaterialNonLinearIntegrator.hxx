@@ -119,7 +119,6 @@ namespace mfem_mgis {
         const std::string& b,
         const Parameters& params = {}) noexcept;
     /*!
-     * \brief return the material with the given id
      * \param[in, out] ctx: execution context
      * \param[in] m: material id
      * \param[in] b: behaviour integrator id
@@ -128,7 +127,6 @@ namespace mfem_mgis {
     [[nodiscard]] OptionalReference<const Material> getMaterial(
         Context& ctx, const size_type m, const size_type b) const noexcept;
     /*!
-     * \brief return the material with the given id
      * \param[in, out] ctx: execution context
      * \param[in] m: material id
      * \param[in] b: behaviour integrator id
@@ -137,9 +135,6 @@ namespace mfem_mgis {
     [[nodiscard]] OptionalReference<Material> getMaterial(
         Context& ctx, const size_type m, const size_type b) noexcept;
     /*!
-     * \brief return the number of behaviour integrators associated with the
-     * given material id
-     *
      * \param[in, out] ctx: execution context
      * \param[in] m: material id
      * \return the number of behaviour integrators
@@ -147,7 +142,6 @@ namespace mfem_mgis {
     [[nodiscard]] std::optional<size_type> getNumberOfBehaviourIntegrators(
         Context& ctx, const size_type m) const noexcept;
     /*!
-     * \brief return the behaviour integrator with the given material id
      * \param[in, out] ctx: execution context
      * \param[in] m: material id
      * \param[in] b: behaviour integrator id
@@ -158,7 +152,6 @@ namespace mfem_mgis {
                            const size_type m,
                            const size_type b) const noexcept;
     /*!
-     * \brief return the behaviour integrator with the given material id
      * \param[in, out] ctx: execution context
      * \param[in] m: material id
      * \param[in] b: behaviour integrator id
@@ -195,7 +188,6 @@ namespace mfem_mgis {
      */
     std::vector<size_type> getAssignedMaterialsIdentifiers() const;
     /*!
-     * \brief return the linearized operators
      * \return linearized operators
      * \param[in] u: current estimate of the unknowns
      * \note those linearized operators use the consistent tangent operators

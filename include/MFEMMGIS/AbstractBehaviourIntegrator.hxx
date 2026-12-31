@@ -49,8 +49,6 @@ namespace mfem_mgis {
     virtual const PartialQuadratureSpace &getPartialQuadratureSpace()
         const noexcept = 0;
     /*!
-     * \brief return the integration rule for the given element and element
-     * transformation
      * \param[in] e: element
      * \param[in] tr: element transformation
      * \return the integration rule
@@ -59,8 +57,6 @@ namespace mfem_mgis {
         const mfem::FiniteElement &e,
         const mfem::ElementTransformation &tr) const = 0;
     /*!
-     * \brief return the weight of the integration point, taking the
-     * modelling hypothesis into account
      * \param[in] tr: element transformation
      * \param[in] ip: integration point
      * \return the weight of the integration point
@@ -259,13 +255,10 @@ namespace mfem_mgis {
         const mfem::FiniteElement &e,
         mfem::ElementTransformation &tr) noexcept = 0;
     //! \brief destructor
-    virtual ~AbstractBehaviourIntegrator();
+    virtual ~AbstractBehaviourIntegrator() noexcept;
   };  // end of struct AbstractBehaviourIntegrator
 
   /*!
-   * \brief return the measure of the mesh on which the behaviour integrator is
-   * built: volume in 3D and axisymmetrical hypotheses, surface in other
-   * bidimensional hypotheses.
    * \param[in] bi: behaviour integrator
    * \return the measure of the mesh
    */

@@ -144,7 +144,6 @@ namespace mfem_mgis {
      */
     void update() override;
     /*!
-     * \brief get the strategy used to enforce the constraint
      * \return the strategy
      */
     [[nodiscard]] Strategy getStrategy() const noexcept override;
@@ -157,7 +156,6 @@ namespace mfem_mgis {
     [[nodiscard]] const std::string& getStrategyMethod()
         const noexcept override;
     /*!
-     * \brief get the method parameters of the strategy
      * \return the method parameters
      * \see StrategySpecifications
      */

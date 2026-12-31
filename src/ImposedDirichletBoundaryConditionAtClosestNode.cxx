@@ -188,7 +188,8 @@ namespace mfem_mgis {
           const FiniteElementDiscretization& fed,
           const std::array<real, 2u> pt,
           const size_type c)
-      : ufct([](const real) noexcept { return 0; }),
+      : DirichletBoundaryConditionBase(fed, {}, c),
+        ufct([](const real) noexcept { return 0; }),
         dof(getDegreeOfFreedomForClosestNode<2u>(fed, pt, c)) {
   }  // end of  ImposedDirichletBoundaryConditionAtClosestNode
 
@@ -198,7 +199,8 @@ namespace mfem_mgis {
           const std::array<real, 2u> pt,
           const size_type c,
           std::function<real(const real)> uvalues)
-      : ufct(uvalues),
+      : DirichletBoundaryConditionBase(fed, {}, c),
+        ufct(uvalues),
         dof(getDegreeOfFreedomForClosestNode<2u>(fed, pt, c)) {
   }  // end of  ImposedDirichletBoundaryConditionAtClosestNode
 
@@ -207,7 +209,8 @@ namespace mfem_mgis {
           const FiniteElementDiscretization& fed,
           const std::array<real, 3u> pt,
           const size_type c)
-      : ufct([](const real) noexcept { return 0; }),
+      : DirichletBoundaryConditionBase(fed, {}, c),
+        ufct([](const real) noexcept { return 0; }),
         dof(getDegreeOfFreedomForClosestNode<3u>(fed, pt, c)) {
   }  // end of  ImposedDirichletBoundaryConditionAtClosestNode
 
@@ -217,14 +220,15 @@ namespace mfem_mgis {
           const std::array<real, 3u> pt,
           const size_type c,
           std::function<real(const real)> uvalues)
-      : ufct(uvalues),
+      : DirichletBoundaryConditionBase(fed, {}, c),
+        ufct(uvalues),
         dof(getDegreeOfFreedomForClosestNode<3u>(fed, pt, c)) {
   }  // end of  ImposedDirichletBoundaryConditionAtClosestNode
 
   std::vector<size_type>
   ImposedDirichletBoundaryConditionAtClosestNode::getHandledDegreesOfFreedom()
       const {
-    if (!this->dof.has_value()) {
+    if (isInvalid(this->dof)) {
       return {};
     }
     return {*(this->dof)};
@@ -233,7 +237,7 @@ namespace mfem_mgis {
   [[nodiscard]] bool
   ImposedDirichletBoundaryConditionAtClosestNode::updateImposedValues(
       Context& ctx, mfem::Vector& u, const real t) const noexcept {
-    if (!this->dof.has_value()) {
+    if (isInvalid(this->dof)) {
       return true;
     }
     // The user-provided function may throw exceptions: they are caught and
@@ -254,7 +258,7 @@ namespace mfem_mgis {
       const real ti,
       const real te,
       const real f) const noexcept {
-    if (!this->dof.has_value()) {
+    if (isInvalid(this->dof)) {
       return true;
     }
     // The user-provided function may throw exceptions: they are caught and

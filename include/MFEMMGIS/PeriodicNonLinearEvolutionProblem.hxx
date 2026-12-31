@@ -29,7 +29,7 @@ namespace mfem_mgis {
   struct AbstractLoadingEvolution;
 
   //! \brief coordinate minimized to select the node whose displacement is fixed
-  enum BoundaryConditionType {
+  enum class BoundaryConditionType {
     FIX_XMIN = 0,  //!< x coordinate
     FIX_YMIN = 1,  //!< y coordinate
     FIX_ZMIN = 2   //!< z coordinate
@@ -60,7 +60,7 @@ namespace mfem_mgis {
   MFEM_MGIS_EXPORT void setPeriodicBoundaryConditions(
       mgis::Context& ctx,
       NonLinearEvolutionProblemImplementation<true>& p,
-      const mfem_mgis::BoundaryConditionType bct = mfem_mgis::FIX_XMIN);
+      const mfem_mgis::BoundaryConditionType bct = mfem_mgis::BoundaryConditionType::FIX_XMIN);
 
 #endif /* MFEM_USE_MPI */
 
@@ -87,12 +87,9 @@ namespace mfem_mgis {
   MFEM_MGIS_EXPORT void setPeriodicBoundaryConditions(
       mgis::Context& ctx,
       NonLinearEvolutionProblemImplementation<false>& p,
-      const mfem_mgis::BoundaryConditionType bct = mfem_mgis::FIX_XMIN);
+      const mfem_mgis::BoundaryConditionType bct = mfem_mgis::BoundaryConditionType::FIX_XMIN);
 
   /*!
-   * \brief compute the squared distance from the node identified in vector
-   * `nodes` at index `index` to the closest corner of the box defined by
-   * `corner1` and `corner2`
    * \param[in] nodes: nodes coordinates
    * \param[in] reorder_space: true if the coordinates are ordered by
    * `mfem::Ordering::byNODES`
@@ -138,7 +135,7 @@ namespace mfem_mgis {
     PeriodicNonLinearEvolutionProblem(
         mgis::Context& ctx,
         const FiniteElementDiscretization& fed,
-        const mfem_mgis::BoundaryConditionType bct = mfem_mgis::FIX_XMIN);
+        const mfem_mgis::BoundaryConditionType bct = mfem_mgis::BoundaryConditionType::FIX_XMIN);
     //! \brief move constructor
     PeriodicNonLinearEvolutionProblem(
         PeriodicNonLinearEvolutionProblem&&) noexcept = default;

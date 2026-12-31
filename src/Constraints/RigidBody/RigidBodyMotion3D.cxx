@@ -79,10 +79,13 @@ namespace mfem_mgis {
     // Rodrigues formula: rotation by the angle |w| t around the axis w/|w|
     const auto theta = s * t;
     const Point<3> k = angular_velocity / s;
-    const real r0[3] = {0.0, -k[2], k[1]};
-    const real r1[3] = {k[2], 0.0, -k[0]};
-    const real r2[3] = {-k[1], k[0], 0.0};
-    const RigidBodyOrientation3D skew{r0, r1, r2};
+    RigidBodyOrientation3D skew{};
+    skew(0, 1) = -k[2];
+    skew(0, 2) = k[1];
+    skew(1, 0) = k[2];
+    skew(1, 2) = -k[0];
+    skew(2, 0) = -k[1];
+    skew(2, 1) = k[0];
     const auto skew2 = skew * skew;
     const RigidBodyOrientation3D r = RigidBodyOrientation3D::Id() +
                                      std::sin(theta) * skew +

@@ -35,6 +35,7 @@ namespace mfem_mgis {
   }  // end of LoadingEvolutionHandle::LoadingEvolutionHandle
 
   LoadingEvolutionHandle::LoadingEvolutionHandle(
+      Context& ctx,
       const AbstractNonLinearEvolutionProblem& p,
       const Parameters& params,
       std::string_view n) {
@@ -69,7 +70,6 @@ namespace mfem_mgis {
     } else if (is<Parameters>(v)) {
       // specification of a loading evolution, as in the `addLoadingEvolution`
       // method
-      Context ctx;
       this->evolution =
           makeLoadingEvolution(ctx, v) | ctx.getThrowingFailureHandler();
     } else {

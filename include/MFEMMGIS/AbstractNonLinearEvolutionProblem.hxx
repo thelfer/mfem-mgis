@@ -8,8 +8,8 @@
  * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
-#ifndef LIB_MFEMMGIS_ABSTRACTNONLINEAREVOLUTIONPROBLEM_HXX
-#define LIB_MFEMMGIS_ABSTRACTNONLINEAREVOLUTIONPROBLEM_HXX
+#ifndef LIB_MFEM_MGIS_ABSTRACTNONLINEAREVOLUTIONPROBLEM_HXX
+#define LIB_MFEM_MGIS_ABSTRACTNONLINEAREVOLUTIONPROBLEM_HXX
 
 #include <map>
 #include <string>
@@ -46,7 +46,7 @@ namespace mfem_mgis {
    */
   enum struct PredictionStrategy {
     /*!
-     * \brief By default, a nonlinear evolution problem uses the solution at the
+     * \brief by default, a nonlinear evolution problem uses the solution at the
      * beginning of the time step, modified by applying Dirichlet boundary
      * conditions, as the initial guess of the solution at the end of the time
      * step.
@@ -119,10 +119,10 @@ namespace mfem_mgis {
    * \brief list of prediction operators available
    */
   enum struct PredictionOperator {
-    //! \brief The elastic operator
+    //! \brief the elastic operator
     ELASTIC,
     /*!
-     * \brief The secant operator is typically defined by the elastic operator
+     * \brief the secant operator is typically defined by the elastic operator
      * affected by damage.
      *
      * \note Most behaviours do not compute the secant operator or simply return
@@ -130,7 +130,7 @@ namespace mfem_mgis {
      */
     SECANT,
     /*!
-     * \brief The tangent operator, defined by the time-continuous derivative of
+     * \brief the tangent operator, defined by the time-continuous derivative of
      * the thermodynamic force with respect to the gradients.
      *
      * \note Most behaviours do not compute the tangent operator.
@@ -149,10 +149,10 @@ namespace mfem_mgis {
    * \brief list of operators available after the behaviour integration
    */
   enum struct IntegrationOperator {
-    //! \brief The elastic operator
+    //! \brief the elastic operator
     ELASTIC,
     /*!
-     * \brief The secant operator is typically defined by the elastic operator
+     * \brief the secant operator is typically defined by the elastic operator
      * affected by damage.
      *
      * \note Most behaviours do not compute the secant operator or simply return
@@ -160,14 +160,14 @@ namespace mfem_mgis {
      */
     SECANT,
     /*!
-     * \brief The tangent operator, defined by the time-continuous derivative of
+     * \brief the tangent operator, defined by the time-continuous derivative of
      * the thermodynamic force with respect to the gradients.
      *
      * \note Most behaviours do not compute the tangent operator.
      */
     TANGENT,
     /*!
-     * \brief The consistent tangent operator, defined by the derivative of
+     * \brief the consistent tangent operator, defined by the derivative of
      * the thermodynamic force with respect to the gradients at the end of the
      * time step. See Simo and Taylor, Consistent tangent operators for
      * rate-independent elastoplasticity, 1985.
@@ -179,7 +179,7 @@ namespace mfem_mgis {
   };
 
   /*!
-   * \brief Prediction policy for estimating the increment of the unknowns over
+   * \brief prediction policy for estimating the increment of the unknowns over
    * a time step.
    */
   struct [[nodiscard]] PredictionPolicy {
@@ -254,14 +254,12 @@ namespace mfem_mgis {
     //! \return the modelling hypothesis
     [[nodiscard]] virtual Hypothesis getHypothesis() const noexcept = 0;
     /*!
-     * \brief return the unknowns at the given time step stage
      * \param[in] ts: time step stage
      * \return the unknowns at the given time step stage
      */
     [[nodiscard]] virtual mfem::Vector &getUnknowns(
         const TimeStepStage ts) noexcept = 0;
     /*!
-     * \brief return the unknowns at the given time step stage
      * \param[in] ts: time step stage
      * \return the unknowns at the given time step stage
      */
@@ -366,7 +364,6 @@ namespace mfem_mgis {
                            const IntegrationType it,
                            const std::optional<real> odt) = 0;
     /*!
-     * \brief return the linearised operators
      * \param[in, out] ctx: execution context
      * \param[in] U: current estimate of the unknowns
      * \return the linearised operators
@@ -447,7 +444,6 @@ namespace mfem_mgis {
     virtual std::vector<size_type> getAssignedMaterialsIdentifiers()
         const noexcept = 0;
     /*!
-     * \brief return the material identifier described by the given parameter
      * \return the material identifier described by the given parameter.
      *
      * \param[in, out] ctx: execution context
@@ -458,7 +454,6 @@ namespace mfem_mgis {
     [[nodiscard]] virtual std::optional<size_type> getMaterialIdentifier(
         Context &ctx, const Parameter &m) const noexcept = 0;
     /*!
-     * \brief return the boundary identifier described by the given parameter
      * \return the boundary identifier described by the given parameter.
      *
      * \param[in, out] ctx: execution context
@@ -770,7 +765,7 @@ namespace mfem_mgis {
      */
     [[nodiscard]] virtual bool update(Context &ctx) noexcept = 0;
     //! \brief destructor
-    virtual ~AbstractNonLinearEvolutionProblem();
+    virtual ~AbstractNonLinearEvolutionProblem() noexcept;
   };  // end of struct AbstractNonLinearEvolutionProblem
 
   /*!
@@ -1024,7 +1019,7 @@ namespace mfem_mgis {
   MFEM_MGIS_EXPORT [[nodiscard]] bool isMainProcess(
       const AbstractNonLinearEvolutionProblem &p) noexcept;
 
-#endif /* MFEM_USE_MPI */
+#endif /* LIB_MFEM_MGIS_ABSTRACTNONLINEAREVOLUTIONPROBLEM_HXX */
 
 }  // end of namespace mfem_mgis
 

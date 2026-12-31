@@ -74,22 +74,18 @@ namespace mfem_mgis {
     //! \brief move assignment
     Parameters& operator=(Parameters&&) noexcept;
     /*!
-     * \brief get an iterator to the first element
      * \return an iterator to the first element
      */
     const_iterator begin() const noexcept;
     /*!
-     * \brief get an iterator to the first element
      * \return an iterator to the first element
      */
     const_iterator cbegin() const noexcept;
     /*!
-     * \brief get an iterator past the last element
      * \return an iterator past the last element
      */
     const_iterator end() const noexcept;
     /*!
-     * \brief get an iterator past the last element
      * \return an iterator past the last element
      */
     const_iterator cend() const noexcept;
@@ -161,7 +157,6 @@ namespace mfem_mgis {
                               std::string_view n,
                               const Parameter& p) noexcept;
     /*!
-     * \brief get the parameter associated with the given name
      * \param[in, out] ctx: execution context
      * \param[in] n: name of the parameter
      * \return the parameter associated with the given name
@@ -290,7 +285,6 @@ namespace mfem_mgis {
           const Parameters& parameters,
           const std::map<std::string, std::string>& descriptions);
   /*!
-   * \brief extract the information required to build an object from a factory
    * \param[in, out] ctx: execution context
    * \param[in] parameters: parameters
    * \return the information required to build an object from a factory

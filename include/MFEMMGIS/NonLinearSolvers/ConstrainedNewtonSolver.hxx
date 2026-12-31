@@ -212,6 +212,14 @@ namespace mfem_mgis {
     void revert() noexcept override;
     //! \brief destructor
     ~ConstrainedNewtonSolver() override;
+    //! \brief deleted copy constructor
+    ConstrainedNewtonSolver(const ConstrainedNewtonSolver&) = delete;
+    //! \brief deleted copy assignment
+    ConstrainedNewtonSolver& operator=(const ConstrainedNewtonSolver&) = delete;
+    //! \brief deleted move constructor
+    ConstrainedNewtonSolver(ConstrainedNewtonSolver&&) = delete;
+    //! \brief deleted move assignment
+    ConstrainedNewtonSolver& operator=(ConstrainedNewtonSolver&&) = delete;
 
    protected:
     /*!

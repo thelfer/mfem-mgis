@@ -7,8 +7,8 @@
  * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
-#ifndef LIB_MFEMMGIS_ABSTRACTTIMEINCREMENTCOMPUTER_HXX
-#define LIB_MFEMMGIS_ABSTRACTTIMEINCREMENTCOMPUTER_HXX
+#ifndef LIB_MFEM_MGIS_ABSTRACTTIMEINCREMENTCOMPUTER_HXX
+#define LIB_MFEM_MGIS_ABSTRACTTIMEINCREMENTCOMPUTER_HXX
 
 #include <optional>
 #include "MFEMMGIS/Config.hxx"
@@ -46,9 +46,9 @@ namespace mfem_mgis {
     [[nodiscard]] virtual std::optional<real> getNextTimeIncrement(
         Context& ctx, const real t, const real te) const noexcept = 0;
     //! \brief destructor
-    virtual ~AbstractTimeIncrementComputer();
+    virtual ~AbstractTimeIncrementComputer() noexcept;
   };
 
 }  // end of namespace mfem_mgis
 
-#endif /* LIB_MFEMMGIS_ABSTRACTTIMEINCREMENTCOMPUTER_HXX */
+#endif /* LIB_MFEM_MGIS_ABSTRACTTIMEINCREMENTCOMPUTER_HXX */

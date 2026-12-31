@@ -9,8 +9,8 @@
  * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
-#ifndef LIB_MFEMMGIS_ABSTRACTNONLINEAREVOLUTIONPROBLEMPOSTPROCESSING_HXX
-#define LIB_MFEMMGIS_ABSTRACTNONLINEAREVOLUTIONPROBLEMPOSTPROCESSING_HXX
+#ifndef LIB_MFEM_MGIS_ABSTRACTNONLINEAREVOLUTIONPROBLEMPOSTPROCESSING_HXX
+#define LIB_MFEM_MGIS_ABSTRACTNONLINEAREVOLUTIONPROBLEMPOSTPROCESSING_HXX
 
 #include "MGIS/Context.hxx"
 #include "MFEMMGIS/Config.hxx"
@@ -63,10 +63,10 @@ namespace mfem_mgis {
         const real t,
         const real dt) noexcept = 0;
     //! \brief destructor
-    virtual ~AbstractNonLinearEvolutionProblemPostProcessing();
+    virtual ~AbstractNonLinearEvolutionProblemPostProcessing() noexcept;
   };  // end of struct AbstractNonLinearEvolutionProblemPostProcessing
 
-#endif /* MFEM_USE_MPI */
+#endif /* LIB_MFEM_MGIS_ABSTRACTNONLINEAREVOLUTIONPROBLEMPOSTPROCESSING_HXX */
 
   //! \brief specialisation for sequential post-processings
   template <>
@@ -101,7 +101,7 @@ namespace mfem_mgis {
         const real t,
         const real dt) noexcept = 0;
     //! \brief destructor
-    virtual ~AbstractNonLinearEvolutionProblemPostProcessing();
+    virtual ~AbstractNonLinearEvolutionProblemPostProcessing() noexcept;
   };  // end of struct AbstractNonLinearEvolutionProblemPostProcessing
 
 }  // end of namespace mfem_mgis

@@ -8,8 +8,8 @@
  * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
-#ifndef LIB_MFEMMGIS_POSTPROCESSING_POINTSSETCURVES_HXX
-#define LIB_MFEMMGIS_POSTPROCESSING_POINTSSETCURVES_HXX
+#ifndef LIB_MFEM_MGIS_POSTPROCESSING_POINTSSETCURVES_HXX
+#define LIB_MFEM_MGIS_POSTPROCESSING_POINTSSETCURVES_HXX
 
 #include <map>
 #include <vector>
@@ -21,7 +21,7 @@
 #include "MFEMMGIS/TimeStepStage.hxx"
 #ifdef MGIS_HAVE_TFEL
 #include "MFEMMGIS/Geometry.hxx"
-#endif /* MGIS_HAVE_TFEL */
+#endif /* LIB_MFEM_MGIS_POSTPROCESSING_POINTSSETCURVES_HXX */
 #include "MFEMMGIS/FiniteElementSpacesManager.hxx"
 #ifdef MFEMMGIS_HAVE_GSLIBGRIDFUNCTIONINTERPOLATOR
 #include "MFEMMGIS/GridFunctionInterpolator.hxx"
@@ -101,6 +101,14 @@ namespace mfem_mgis {
         Context& ctx, const TimeStepStage ts) const noexcept;
     //! \brief destructor
     ~PointsSetCurves() noexcept;
+    //! \brief deleted copy constructor
+    PointsSetCurves(const PointsSetCurves&) = delete;
+    //! \brief deleted copy assignment
+    PointsSetCurves& operator=(const PointsSetCurves&) = delete;
+    //! \brief deleted move constructor
+    PointsSetCurves(PointsSetCurves&&) = delete;
+    //! \brief deleted move assignment
+    PointsSetCurves& operator=(PointsSetCurves&&) = delete;
 
    private:
     //! \brief underlying finite element space manager

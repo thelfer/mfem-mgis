@@ -41,8 +41,12 @@ namespace mfem_mgis::python {
    * a material, they are the scalar degrees of freedom of the elements of
    * the material, which are the true degrees of freedom if the finite
    * element space of the unknowns has no throwaway degree of freedom.
+   *
+   * \param[in] may_throw: dummy attribute to indicate that this function
+   * may throw
    */
-  static void reduce_on_same_mesh(Context& ctx,
+  static void reduce_on_same_mesh(attributes::MayThrow,
+                           Context& ctx,
                            DOFFunction& f,
                            const UnknownsFunction& u) {
     auto or_raise = ctx.getThrowingFailureHandler();
@@ -120,8 +124,12 @@ namespace mfem_mgis::python {
    * `MeshDiscretization::getElementsMapping`, as `assign_values` does for
    * partial quadrature functions. The degrees of freedom of matching
    * elements are mapped by their local index.
+   *
+   * \param[in] may_throw: dummy attribute to indicate that this function
+   * may throw
    */
-  static void reduce_with_elts_mapping(Context& ctx,
+  static void reduce_with_elts_mapping(attributes::MayThrow,
+                                Context& ctx,
                                 DOFFunction& f,
                                 const UnknownsFunction& u) {
     auto or_raise = ctx.getThrowingFailureHandler();
@@ -288,12 +296,12 @@ namespace mfem_mgis::python {
           if (&getMesh(src_fespace) == &getMesh(dst_fespace)) {
             // the underlying meshes are the same: the points of the dof space
             // index the degrees of freedom of the unknowns
-            reduce_on_same_mesh(ctx, f, u);
+            reduce_on_same_mesh(may_throw, ctx, f, u);
           } else {
             // the meshes are different meshes of the same mesh discretization
             // (the whole mesh or a submesh of materials or of boundaries):
             // the values are copied element by element
-            reduce_with_elts_mapping(ctx, f, u);
+            reduce_with_elts_mapping(may_throw, ctx, f, u);
           }
         },
         py::arg("ctx"), py::arg("dof_function"), py::arg("unknowns_function"),

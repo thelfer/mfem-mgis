@@ -12,6 +12,6 @@
 
 namespace mfem_mgis {
 
-  AbstractBoundaryCondition::~AbstractBoundaryCondition() = default;
+  AbstractBoundaryCondition::~AbstractBoundaryCondition()  noexcept = default;
 
 }  // end of namespace mfem_mgis

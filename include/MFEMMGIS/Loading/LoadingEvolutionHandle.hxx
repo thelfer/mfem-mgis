@@ -46,6 +46,7 @@ namespace mfem_mgis {
     LoadingEvolutionHandle(std::shared_ptr<AbstractLoadingEvolution> loading);
     /*!
      * \brief constructor from parameters
+     * \param[in, out] ctx: execution context
      * \param[in] p: non linear evolution problem
      * \param[in] params: parameters
      * \param[in] n: name of the parameter holding the loading evolution
@@ -60,7 +61,8 @@ namespace mfem_mgis {
      * handle is bound to the loading evolution manager of `p`, see
      * `getLoadingEvolutionManager`.
      */
-    LoadingEvolutionHandle(const AbstractNonLinearEvolutionProblem& p,
+    LoadingEvolutionHandle(Context& ctx,
+                           const AbstractNonLinearEvolutionProblem& p,
                            const Parameters& params,
                            std::string_view n);
     /*!

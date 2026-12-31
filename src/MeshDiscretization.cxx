@@ -54,7 +54,7 @@ namespace mfem_mgis {
 #ifdef MFEM_USE_MED
 
   /*!
-   * \brief Extract the file extension
+   * \brief extract the file extension
    * \param[in] s: string corresponding to a file name
    * \return the file extension, an empty string if none
    */
@@ -408,8 +408,6 @@ namespace mfem_mgis {
   }  // end of makeMesh
 
   /*!
-   * \brief build the sequential mesh either from a mesh file or from the mesh
-   * generator
    * \param[in] throwing: dummy attribute to indicate that this function may
    * throw
    * \param[in, out] ctx: execution context
@@ -473,7 +471,7 @@ namespace mfem_mgis {
                                         " identifier");
       }
       auto oa = key(ids, n);
-      if (oa.has_value()) {
+      if (isValid(oa)) {
         if (*oa != a) {
           return ctx.registerErrorMessage(
               m + ": name " + n + " is already associated to another " + t);
@@ -734,7 +732,7 @@ namespace mfem_mgis {
     return selectMeshObjectsIdentifiers(ctx, attributes, names, ids, t, m);
   }  // end of selectMeshObjectsIdentifiers
 
-  //! \brief Implementation class for MeshDiscretization using the PIMPL idiom
+  //! \brief implementation class for MeshDiscretization using the PIMPL idiom
   struct MeshDiscretization::Implementation {
     /*!
      * \brief report an error when no parallel mesh is defined
@@ -757,7 +755,6 @@ namespace mfem_mgis {
     }  // end of reportInvalidSequentialMesh
 
     /*!
-     * \brief return the space dimension of the mesh
      * \param[in] m: mesh discretization implementation
      * \return the space dimension
      */
@@ -774,7 +771,6 @@ namespace mfem_mgis {
     }
 
     /*!
-     * \brief return the materials attributes
      * \param[in] m: mesh discretization implementation
      * \return the materials attributes
      */
@@ -793,7 +789,6 @@ namespace mfem_mgis {
     }  // end of getMaterialsAttributes
 
     /*!
-     * \brief return the boundaries attributes
      * \param[in] m: mesh discretization implementation
      * \return the boundaries attributes
      */
@@ -1293,7 +1288,7 @@ namespace mfem_mgis {
       auto tree2 = getMeshFamilyTree(m2);
       //
       if (tree1.back() != tree2.back()) {
-        mfem_mgis::abort("both tree shall end by the main mesh");
+        return ctx.registerErrorMessage("both tree shall end by the main mesh");
       }
       cut(tree1, tree2);
       //
@@ -1999,8 +1994,6 @@ namespace mfem_mgis {
     }  // end of getLocationDescription
 
     /*!
-     * \brief return the list of materials identifiers described by the given
-     * parameter.
      * \param[in, out] ctx: execution context
      * \param[in] p: parameter
      * \return the list of materials identifiers
@@ -2020,8 +2013,6 @@ namespace mfem_mgis {
     }  // end of getMaterialsIdentifiers
 
     /*!
-     * \brief return the list of boundaries identifiers described by the given
-     * parameter.
      * \param[in, out] ctx: execution context
      * \param[in] p: parameter
      * \return the list of boundaries identifiers
@@ -2041,7 +2032,6 @@ namespace mfem_mgis {
     }  // end of getBoundariesIdentifiers
 
     /*!
-     * \brief return the material identifier described by the given parameter.
      * \param[in, out] ctx: execution context
      * \param[in] p: parameter
      * \return the material identifier
@@ -2075,7 +2065,6 @@ namespace mfem_mgis {
     }  // end of getMaterialIdentifier
 
     /*!
-     * \brief return the boundary identifier described by the given parameter.
      * \param[in, out] ctx: execution context
      * \param[in] p: parameter
      * \return the boundary identifier
@@ -2632,6 +2621,12 @@ namespace mfem_mgis {
   MeshDiscretization::MeshDiscretization(const MeshDiscretization&) noexcept =
       default;
 
+  MeshDiscretization& MeshDiscretization::operator=(MeshDiscretization&&) noexcept =
+      default;
+
+  MeshDiscretization& MeshDiscretization::operator=(
+      const MeshDiscretization&) noexcept = default;
+
   bool MeshDiscretization::manages(const Mesh<true>& m) const noexcept {
     return this->pimpl->manages(m);
   }  // end of manages
@@ -2825,7 +2820,7 @@ namespace mfem_mgis {
     if (isInvalid(id)) {
       return ctx.registerErrorMessage("invalid location identifier");
     }
-    if (id.material_identifier.has_value()) {
+    if (isValid(id.material_identifier)) {
       return this->getMaterialName(ctx, id.material_identifier->id);
     }
     return this->getBoundaryName(ctx, id.boundary_identifier->id);

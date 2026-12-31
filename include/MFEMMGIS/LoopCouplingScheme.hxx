@@ -7,8 +7,8 @@
  * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
-#ifndef LIB_MFEM_MGIS_LOOP_COUPLING_SCHEME_HXX
-#define LIB_MFEM_MGIS_LOOP_COUPLING_SCHEME_HXX
+#ifndef LIB_MFEM_MGIS_LOOPCOUPLINGSCHEME_HXX
+#define LIB_MFEM_MGIS_LOOPCOUPLINGSCHEME_HXX
 
 #include <map>
 #include <string>
@@ -89,6 +89,14 @@ namespace mfem_mgis {
     computeNextState(Context &ctx, const TimeStep &ts) noexcept override;
     //! \brief destructor
     ~LoopCouplingScheme() noexcept override;
+    //! \brief deleted copy constructor
+    LoopCouplingScheme(const LoopCouplingScheme&) = delete;
+    //! \brief deleted copy assignment
+    LoopCouplingScheme& operator=(const LoopCouplingScheme&) = delete;
+    //! \brief deleted move constructor
+    LoopCouplingScheme(LoopCouplingScheme&&) = delete;
+    //! \brief deleted move assignment
+    LoopCouplingScheme& operator=(LoopCouplingScheme&&) = delete;
 
    private:
     //! \brief number of iterations
@@ -97,4 +105,4 @@ namespace mfem_mgis {
 
 }  // namespace mfem_mgis
 
-#endif /* LIB_MFEM_MGIS_LOOP_COUPLING_SCHEME_HXX */
+#endif /* LIB_MFEM_MGIS_LOOPCOUPLINGSCHEME_HXX */

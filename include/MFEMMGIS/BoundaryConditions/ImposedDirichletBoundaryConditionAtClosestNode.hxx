@@ -17,7 +17,7 @@
 #include <optional>
 #include <functional>
 #include "MFEMMGIS/Config.hxx"
-#include "MFEMMGIS/BoundaryConditions/AbstractDirichletBoundaryCondition.hxx"
+#include "MFEMMGIS/BoundaryConditions/DirichletBoundaryConditionBase.hxx"
 
 namespace mfem_mgis {
 
@@ -31,7 +31,7 @@ namespace mfem_mgis {
    * of the unknowns at the node closest to the given position.
    */
   struct MFEM_MGIS_EXPORT ImposedDirichletBoundaryConditionAtClosestNode
-      : public AbstractDirichletBoundaryCondition {
+      : DirichletBoundaryConditionBase {
     /*!
      * \brief constructor
      * \param[in] fed: finite element discretisation

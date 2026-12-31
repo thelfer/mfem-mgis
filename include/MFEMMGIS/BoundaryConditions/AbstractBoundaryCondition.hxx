@@ -133,7 +133,7 @@ namespace mfem_mgis {
     [[nodiscard]] virtual bool checkCompatibility(
         const Hypothesis h) const noexcept = 0;
     //! \brief destructor
-    virtual ~AbstractBoundaryCondition();
+    virtual ~AbstractBoundaryCondition() noexcept;
   };
 
 }  // namespace mfem_mgis

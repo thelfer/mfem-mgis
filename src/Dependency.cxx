@@ -27,7 +27,7 @@ namespace mfem_mgis {
   std::string DependencyBase::getSpecificationsAsString() const noexcept {
     const auto nc = this->getNumberOfComponents();
     auto s = std::string{"("};
-    if (nc.has_value()) {
+    if (isValid(nc)) {
       s += std::to_string(*nc);
     } else {
       s += "unspecified number of components";
@@ -37,12 +37,12 @@ namespace mfem_mgis {
   }  // end of getSpecificationsAsString
 
   bool DependencyBase::hasConcreteSpecifications() const noexcept {
-    return this->number_of_components.has_value();
+    return isValid(this->number_of_components);
   }  // end of hasConcreteSpecifications
 
   bool DependencyBase::matchesSpecifications(
       Context &ctx, const size_type nc) const noexcept {
-    if (this->number_of_components.has_value()) {
+    if (isValid(this->number_of_components)) {
       if (*(this->number_of_components) != nc) {
         return ctx.registerErrorMessage(
             "inconsistent number of components for " + this->getDescription());
@@ -104,8 +104,8 @@ namespace mfem_mgis {
 
   bool DependencyBase::checkAndUpdate(Context &ctx,
                                       const DependencyBase &d) noexcept {
-    if (d.number_of_components.has_value()) {
-      if (this->number_of_components.has_value()) {
+    if (isValid(d.number_of_components)) {
+      if (isValid(this->number_of_components)) {
         if (*(this->number_of_components) != *(d.number_of_components)) {
           return ctx.registerErrorMessage("inconsistent number of components");
         }
@@ -118,7 +118,7 @@ namespace mfem_mgis {
 
   bool DependencyBase::checkAndUpdate(Context &ctx,
                                       const size_type nc) noexcept {
-    if (this->number_of_components.has_value()) {
+    if (isValid(this->number_of_components)) {
       if (*(this->number_of_components) != nc) {
         return ctx.registerErrorMessage("inconsistent number of rows");
       }

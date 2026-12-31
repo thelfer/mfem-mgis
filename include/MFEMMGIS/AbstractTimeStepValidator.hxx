@@ -7,8 +7,8 @@
  * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
-#ifndef LIB_MFEMMGIS_ABSTRACTTIMESTEPVALIDATOR_HXX
-#define LIB_MFEMMGIS_ABSTRACTTIMESTEPVALIDATOR_HXX
+#ifndef LIB_MFEM_MGIS_ABSTRACTTIMESTEPVALIDATOR_HXX
+#define LIB_MFEM_MGIS_ABSTRACTTIMESTEPVALIDATOR_HXX
 
 #include <vector>
 #include <limits>
@@ -67,9 +67,9 @@ namespace mfem_mgis {
     [[nodiscard]] virtual std::optional<Result> validate(
         Context& ctx) const noexcept = 0;
     //! \brief destructor
-    virtual ~AbstractTimeStepValidator();
+    virtual ~AbstractTimeStepValidator() noexcept;
   };
 
 }  // end of namespace mfem_mgis
 
-#endif /* LIB_MFEMMGIS_ABSTRACTTIMESTEPVALIDATOR_HXX */
+#endif /* LIB_MFEM_MGIS_ABSTRACTTIMESTEPVALIDATOR_HXX */

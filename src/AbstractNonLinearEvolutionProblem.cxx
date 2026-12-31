@@ -25,7 +25,7 @@ namespace mfem_mgis {
       AbstractNonLinearEvolutionProblem::SolverMaximumNumberOfIterations =
           "MaximumNumberOfIterations";
 
-  AbstractNonLinearEvolutionProblem::~AbstractNonLinearEvolutionProblem() =
+  AbstractNonLinearEvolutionProblem::~AbstractNonLinearEvolutionProblem()  noexcept =
       default;
 
   std::optional<size_type> getMaterialIdentifier(
@@ -156,7 +156,7 @@ namespace mfem_mgis {
     if (s.all) {
       return std::pair<size_type, size_type>{0, *on};
     }
-    if (s.index.has_value()) {
+    if (isValid(s.index)) {
       if (*(s.index) >= *on) {
         return ctx.registerErrorMessage(
             "getSelectedBehaviourIntegrators: no behaviour integrator of index "

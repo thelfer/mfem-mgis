@@ -11,6 +11,6 @@
 
 namespace mfem_mgis {
 
-  AbstractTimeIncrementComputer::~AbstractTimeIncrementComputer() = default;
+  AbstractTimeIncrementComputer::~AbstractTimeIncrementComputer()  noexcept = default;
 
 }  // end of namespace mfem_mgis

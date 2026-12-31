@@ -524,11 +524,6 @@ namespace mfem_mgis {
      */
     void prepareProjector(const mfem::Operator& oper) noexcept;
     /*!
-     * \brief the projection matrix of the elimination, assembled and cached:
-     * it depends on the eliminators built by `build` and on the operator
-     * given to `prepareProjector` only, not on the current estimate of the
-     * unknowns, so the coupled assemblies reuse it instead of assembling it
-     * at each Newton iteration
      * \return the projection matrix
      * \note the matrix is assembled on the first call and is reset by
      * `build`, together with the projector
@@ -726,7 +721,7 @@ namespace mfem_mgis {
      */
     [[nodiscard]] LinearSolver& getLinearSolver(
         LinearSolver& ls) const noexcept {
-      return this->method_linear_solver.has_value()
+      return isValid(this->method_linear_solver)
                  ? *(this->method_linear_solver->linear_solver)
                  : ls;
     }

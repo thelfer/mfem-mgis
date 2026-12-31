@@ -8,8 +8,8 @@
  * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
-#ifndef LIB_MFEMMGIS_NONLINEARSOLVERS_NONLINEARSOLVERBASE_HXX
-#define LIB_MFEMMGIS_NONLINEARSOLVERS_NONLINEARSOLVERBASE_HXX
+#ifndef LIB_MFEM_MGIS_NONLINEARSOLVERS_NONLINEARSOLVERBASE_HXX
+#define LIB_MFEM_MGIS_NONLINEARSOLVERS_NONLINEARSOLVERBASE_HXX
 
 #include <optional>
 #include "mfem/linalg/solvers.hpp"
@@ -30,7 +30,7 @@ namespace mfem_mgis {
      * \param[in] p: non linear evolution problem
      */
     NonLinearSolverBase(NonLinearEvolutionProblemImplementation<true> &p);
-#endif /* MFEM_USE_MPI */
+#endif /* LIB_MFEM_MGIS_NONLINEARSOLVERS_NONLINEARSOLVERBASE_HXX */
     /*!
      * \brief constructor
      * \param[in] p: non linear evolution problem
@@ -149,6 +149,14 @@ namespace mfem_mgis {
         Context &ctx, const real t, const real dt) noexcept override;
     //! \brief destructor
     ~NonLinearSolverBase() noexcept;
+    //! \brief deleted copy constructor
+    NonLinearSolverBase(const NonLinearSolverBase&) = delete;
+    //! \brief deleted copy assignment
+    NonLinearSolverBase& operator=(const NonLinearSolverBase&) = delete;
+    //! \brief deleted move constructor
+    NonLinearSolverBase(NonLinearSolverBase&&) = delete;
+    //! \brief deleted move assignment
+    NonLinearSolverBase& operator=(NonLinearSolverBase&&) = delete;
 
    protected:
     /*!
@@ -177,7 +185,6 @@ namespace mfem_mgis {
      */
     virtual void computeResidual(mfem::Vector &r, const mfem::Vector &u) const;
     /*!
-     * \brief return the jacobian of the system
      * \param[in] u: current estimate of the unknowns
      * \return the jacobian of the system
      */

@@ -8,8 +8,8 @@
  * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
-#ifndef LIB_MFEMMGIS_QPEVALUATOR_ABSTRACTQPEVALUATORGENERATOR_HXX
-#define LIB_MFEMMGIS_QPEVALUATOR_ABSTRACTQPEVALUATORGENERATOR_HXX
+#ifndef LIB_MFEM_MGIS_QPEVALUATOR_ABSTRACTQPEVALUATORGENERATOR_HXX
+#define LIB_MFEM_MGIS_QPEVALUATOR_ABSTRACTQPEVALUATORGENERATOR_HXX
 
 #include <memory>
 #include <vector>
@@ -56,9 +56,9 @@ namespace mfem_mgis {
         const PartialQuadratureSpace& qspace,
         const TimeStepStage s) const = 0;
     //! \brief destructor
-    virtual ~AbstractQPEvaluatorGenerator();
+    virtual ~AbstractQPEvaluatorGenerator() noexcept;
   };
 
 }  // namespace mfem_mgis
 
-#endif /* LIB_MFEMMGIS_QPEVALUATOR_ABSTRACTQPEVALUATORGENERATOR_HXX */
+#endif /* LIB_MFEM_MGIS_QPEVALUATOR_ABSTRACTQPEVALUATORGENERATOR_HXX */

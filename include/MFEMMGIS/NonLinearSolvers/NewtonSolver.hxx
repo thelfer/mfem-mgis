@@ -96,6 +96,14 @@ namespace mfem_mgis {
     void revert() noexcept override;
     //! \brief destructor
     ~NewtonSolver() override;
+    //! \brief deleted copy constructor
+    NewtonSolver(const NewtonSolver&) = delete;
+    //! \brief deleted copy assignment
+    NewtonSolver& operator=(const NewtonSolver&) = delete;
+    //! \brief deleted move constructor
+    NewtonSolver(NewtonSolver&&) = delete;
+    //! \brief deleted move assignment
+    NewtonSolver& operator=(NewtonSolver&&) = delete;
 
     /*!
      * \brief set the parameters of both inner solvers

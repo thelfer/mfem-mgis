@@ -756,7 +756,7 @@ namespace mfem_mgis {
   }  // end of BehaviourIntegratorFactory::get
 
   BehaviourIntegratorFactory& BehaviourIntegratorFactory::get(
-      const Hypothesis h) {
+      attributes::Throwing, const Hypothesis h) {
     auto ctx = Context{};
     auto or_raise = ctx.getThrowingFailureHandler();
     return BehaviourIntegratorFactory::get(ctx, h) | or_raise;
@@ -845,6 +845,7 @@ namespace mfem_mgis {
 
   std::unique_ptr<AbstractBehaviourIntegrator>
   BehaviourIntegratorFactory::generate(
+      attributes::Throwing,
       std::string_view n,
       const FiniteElementDiscretization& fed,
       const size_type m,
