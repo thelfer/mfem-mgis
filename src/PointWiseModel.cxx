@@ -13,8 +13,30 @@
 #include "MFEMMGIS/TimeStep.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
 #include "MFEMMGIS/PointWiseModel.hxx"
+#include "MFEMMGIS/Utilities/ParametersValidator.hxx"
 
 namespace mfem_mgis {
+
+  //! \brief validate the parameters and return them: this allows the
+  //! constructors to validate the parameters before those are consumed by the
+  //! member initializers
+  template <typename AllowedKeys>
+  static const Parameters& validatedParameters(
+      attributes::Throwing may_throw, const Parameters& params,
+      const AllowedKeys& allowed) {
+    auto validator = ParametersValidator{};
+    if constexpr (requires { allowed.begin()->second; }) {
+      for (const auto& [k, d] : allowed) {
+        validator.add(k, d);
+      }
+    } else {
+      for (const auto& k : allowed) {
+        validator.add(k);
+      }
+    }
+    validator.validate(may_throw, params);
+    return params;
+  }  // end of validatedParameters
 
   static std::unique_ptr<mgis::model::Model> loadModel(
       attributes::Throwing, const Parameters& parameters) {
@@ -41,9 +63,11 @@ namespace mfem_mgis {
                                  const Parameters& parameters)
       : ModelBase(ctx, qspace.getFiniteElementDiscretization()
                                .getFiniteElementSpacesManager()),
-        Material(qspace, loadModel(throwing, parameters)) {
-    checkParameters(throwing, parameters,
-                    PointWiseModel::getParametersDescription());
+        Material(qspace,
+                 loadModel(throwing,
+                           validatedParameters(
+                               throwing, parameters,
+                               PointWiseModel::getParametersDescription()))) {
   }  // end of PointWiseModel
 
   std::string PointWiseModel::getName() const noexcept {

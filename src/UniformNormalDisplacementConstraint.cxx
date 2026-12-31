@@ -29,124 +29,123 @@
 #include "MFEMMGIS/MPI.hxx"
 #include "MFEMMGIS/Constraints/NormalConstraints.hxx"
 #include "MFEMMGIS/Constraints/UniformNormalDisplacementConstraint.hxx"
+#include "MFEMMGIS/Utilities/ParametersValidator.hxx"
 
 namespace mfem_mgis {
 
-  namespace {
 
-    /*!
-     * \brief check that each boundary attribute matches at least one boundary
-     * element of the mesh
-     * \param[in] may_throw: dummy attribute to indicate that this function
-     * may throw an exception
-     * \param[in] fed: finite element discretization
-     * \param[in] atts: identifiers of the constrained boundaries
-     */
-    template <bool parallel>
-    void checkBoundaryAttributes(attributes::MayThrow,
-                                 const FiniteElementDiscretization& fed,
-                                 const std::vector<size_type>& atts) {
-      auto& mesh = fed.getMesh<parallel>();
-      // local presence of each attribute
-      auto local_found = std::vector<int>(atts.size(), 0);
-      for (std::size_t i = 0; i != atts.size(); ++i) {
-        for (int b = 0; b != mesh.GetNBE(); ++b) {
-          if (mesh.GetBdrAttribute(b) == static_cast<int>(atts[i])) {
-            local_found[i] = 1;
-            break;
-          }
+  /*!
+   * \brief check that each boundary attribute matches at least one boundary
+   * element of the mesh
+   * \param[in] may_throw: dummy attribute to indicate that this function
+   * may throw an exception
+   * \param[in] fed: finite element discretization
+   * \param[in] atts: identifiers of the constrained boundaries
+   */
+  template <bool parallel>
+  static void checkBoundaryAttributes(attributes::MayThrow,
+                               const FiniteElementDiscretization& fed,
+                               const std::vector<size_type>& atts) {
+    auto& mesh = fed.getMesh<parallel>();
+    // local presence of each attribute
+    auto local_found = std::vector<int>(atts.size(), 0);
+    for (std::size_t i = 0; i != atts.size(); ++i) {
+      for (int b = 0; b != mesh.GetNBE(); ++b) {
+        if (mesh.GetBdrAttribute(b) == static_cast<int>(atts[i])) {
+          local_found[i] = 1;
+          break;
         }
       }
+    }
 #ifdef MFEM_USE_MPI
-      if constexpr (parallel) {
-        // in parallel computations, the mesh is partitioned, hence an
-        // attribute may be absent from a given process while being present
-        // elsewhere. The check is therefore done globally
-        auto& fespace = fed.getFiniteElementSpace<parallel>();
-        const auto comm = fespace.GetComm();
-        auto global_found = std::vector<int>(atts.size(), 0);
-        MPI_Allreduce(local_found.data(), global_found.data(),
-                      local_found.size(), MPI_INT, MPI_MAX, comm);
-        local_found = std::move(global_found);
-      }
+    if constexpr (parallel) {
+      // in parallel computations, the mesh is partitioned, hence an
+      // attribute may be absent from a given process while being present
+      // elsewhere. The check is therefore done globally
+      auto& fespace = fed.getFiniteElementSpace<parallel>();
+      const auto comm = fespace.GetComm();
+      auto global_found = std::vector<int>(atts.size(), 0);
+      MPI_Allreduce(local_found.data(), global_found.data(),
+                    local_found.size(), MPI_INT, MPI_MAX, comm);
+      local_found = std::move(global_found);
+    }
 #endif /* MFEM_USE_MPI */
-      for (std::size_t i = 0; i != atts.size(); ++i) {
-        if (local_found[i] == 0) {
-          raise(
-              "UniformNormalDisplacementConstraint::"
-              "UniformNormalDisplacementConstraint: boundary "
-              "attribute " +
-              std::to_string(atts[i]) + " does not match any boundary element");
-        }
-      }
-    }  // end of checkBoundaryAttributes
-
-    /*!
-     * \brief check that the vector dimension of the finite element space is
-     * equal to the spatial dimension of the mesh
-     * \param[in] may_throw: dummy attribute to indicate that this function
-     * may throw an exception
-     * \param[in] fed: finite element discretization
-     * \throws std::runtime_error if the vector dimension differs from the
-     * spatial dimension of the mesh
-     * \note the normal displacement constraints rely on
-     * buildNormalConstraints, which computes the normals with
-     * mfem::CalcOrtho; the latter requires the number of components of the
-     * unknowns, i.e. the vector dimension of the finite element space, to be
-     * equal to the spatial dimension of the mesh
-     */
-    template <bool parallel>
-    void checkNormalDisplacementDimensions(
-        attributes::MayThrow, const FiniteElementDiscretization& fed) {
-      const auto vdim = fed.getFiniteElementSpace<parallel>().GetVDim();
-      const auto dimension = fed.getMesh<parallel>().Dimension();
-      if (vdim != dimension) {
+    for (std::size_t i = 0; i != atts.size(); ++i) {
+      if (local_found[i] == 0) {
         raise(
             "UniformNormalDisplacementConstraint::"
-            "UniformNormalDisplacementConstraint: the vector dimension "
-            "of the finite element space (" +
-            std::to_string(vdim) +
-            ") must be equal to the spatial "
-            "dimension of the mesh (" +
-            std::to_string(dimension) + ")");
+            "UniformNormalDisplacementConstraint: boundary "
+            "attribute " +
+            std::to_string(atts[i]) + " does not match any boundary element");
       }
-    }  // end of checkNormalDisplacementDimensions
+    }
+  }  // end of checkBoundaryAttributes
 
-    /*!
-     * \brief extract the identifiers of the constrained boundaries from the
-     * parameters of the constraint
-     * \param[in] may_throw: dummy attribute to indicate that this function
-     * may throw an exception
-     * \param[in] fed: finite element discretization
-     * \param[in] params: parameters of the constraint
-     * \return the identifiers of the constrained boundaries
-     * \throws std::runtime_error if no boundary is selected or if the
-     * parameters are invalid
-     */
-    std::vector<size_type> getBoundaryIdentifiers(
-        attributes::Throwing may_throw,
-        const FiniteElementDiscretization& fed,
-        const Parameters& params) {
-      checkParameters(
-          may_throw, params,
-          std::vector<std::string>{"Boundary", "Boundaries", "Strategy"});
-      if (contains(params, "Boundary") && contains(params, "Boundaries")) {
-        raise(
-            "UniformNormalDisplacementConstraint: both Boundary and "
-            "Boundaries parameters specified");
-      }
-      if (!contains(params, "Boundary") && !contains(params, "Boundaries")) {
-        raise(
-            "UniformNormalDisplacementConstraint: no parameter named "
-            "Boundary nor Boundaries given");
-      }
-      const auto& p = contains(params, "Boundary")
-                          ? get(may_throw, params, "Boundary")
-                          : get(may_throw, params, "Boundaries");
-      return getBoundariesIdentifiers(may_throw, fed, p);
-    }  // end of getBoundaryIdentifiers
+  /*!
+   * \brief check that the vector dimension of the finite element space is
+   * equal to the spatial dimension of the mesh
+   * \param[in] may_throw: dummy attribute to indicate that this function
+   * may throw an exception
+   * \param[in] fed: finite element discretization
+   * \throws std::runtime_error if the vector dimension differs from the
+   * spatial dimension of the mesh
+   * \note the normal displacement constraints rely on
+   * buildNormalConstraints, which computes the normals with
+   * mfem::CalcOrtho; the latter requires the number of components of the
+   * unknowns, i.e. the vector dimension of the finite element space, to be
+   * equal to the spatial dimension of the mesh
+   */
+  template <bool parallel>
+  static void checkNormalDisplacementDimensions(
+      attributes::MayThrow, const FiniteElementDiscretization& fed) {
+    const auto vdim = fed.getFiniteElementSpace<parallel>().GetVDim();
+    const auto dimension = fed.getMesh<parallel>().Dimension();
+    if (vdim != dimension) {
+      raise(
+          "UniformNormalDisplacementConstraint::"
+          "UniformNormalDisplacementConstraint: the vector dimension "
+          "of the finite element space (" +
+          std::to_string(vdim) +
+          ") must be equal to the spatial "
+          "dimension of the mesh (" +
+          std::to_string(dimension) + ")");
+    }
+  }  // end of checkNormalDisplacementDimensions
 
-  }  // end of anonymous namespace
+  /*!
+   * \brief extract the identifiers of the constrained boundaries from the
+   * parameters of the constraint
+   * \param[in] may_throw: dummy attribute to indicate that this function
+   * may throw an exception
+   * \param[in] fed: finite element discretization
+   * \param[in] params: parameters of the constraint
+   * \return the identifiers of the constrained boundaries
+   * \throws std::runtime_error if no boundary is selected or if the
+   * parameters are invalid
+   */
+  static std::vector<size_type> getBoundaryIdentifiers(
+      attributes::Throwing may_throw,
+      const FiniteElementDiscretization& fed,
+      const Parameters& params) {
+    auto validator = ParametersValidator{}.add(
+        std::vector<std::string>{"Boundary", "Boundaries", "Strategy"});
+    validator.validate(may_throw, params);
+    if (contains(params, "Boundary") && contains(params, "Boundaries")) {
+      raise(
+          "UniformNormalDisplacementConstraint: both Boundary and "
+          "Boundaries parameters specified");
+    }
+    if (!contains(params, "Boundary") && !contains(params, "Boundaries")) {
+      raise(
+          "UniformNormalDisplacementConstraint: no parameter named "
+          "Boundary nor Boundaries given");
+    }
+    const auto& p = contains(params, "Boundary")
+                        ? get(may_throw, params, "Boundary")
+                        : get(may_throw, params, "Boundaries");
+    return getBoundariesIdentifiers(may_throw, fed, p);
+  }  // end of getBoundaryIdentifiers
+
 
   UniformNormalDisplacementConstraint::UniformNormalDisplacementConstraint(
       const FiniteElementDiscretization& fed, std::vector<size_type> atts)

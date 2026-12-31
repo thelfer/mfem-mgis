@@ -20,6 +20,7 @@
 #include "MFEMMGIS/DefaultTimeIncrementComputer.hxx"
 #include "MFEMMGIS/DefaultConvergenceFailureHandler.hxx"
 #include "MFEMMGIS/Simulation.hxx"
+#include "MFEMMGIS/Utilities/ParametersValidator.hxx"
 
 namespace mfem_mgis {
 
@@ -259,8 +260,11 @@ namespace mfem_mgis {
   }  // end of Simulation
 
   void Simulation::treatParameters(Context &ctx, const Parameters &parameters) {
-    checkParameters(throwing, parameters,
-                    Simulation::getParametersDescription());
+    auto validator = ParametersValidator{};
+    for (const auto& [k, d] : Simulation::getParametersDescription()) {
+      validator.add(k, d);
+    }
+    validator.validate(throwing, parameters);
     this->allowSubstepping =
         get_if<bool>(throwing, parameters, "AllowSubStepping", true);
     this->stopOnPostProcessingFailure = get_if<bool>(
@@ -374,7 +378,8 @@ namespace mfem_mgis {
            "the product of the proposed time step by an integer"},
           {"MaximalRelativeRemainder",
            "value used to decide if it is worth to balance the time steps"}};
-      checkParameters(throwing, tbparams, validParameters);
+      auto validator = ParametersValidator{}.add(validParameters);
+      validator.validate(throwing, tbparams);
       if (contains(tbparams, "MinimalRelativeRemainder")) {
         this->minimalRelativeRemainder =
             get<real>(throwing, tbparams, "MinimalRelativeRemainder");

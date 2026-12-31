@@ -14,8 +14,30 @@
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblemImplementation.hxx"
 #include "MFEMMGIS/ComputeResultantForceOnBoundary.hxx"
+#include "MFEMMGIS/Utilities/ParametersValidator.hxx"
 
 namespace mfem_mgis {
+
+  //! \brief validate the parameters and return them: this allows the
+  //! constructors to validate the parameters before those are consumed by the
+  //! member initializers
+  template <typename AllowedKeys>
+  static const Parameters& validatedParameters(
+      attributes::Throwing may_throw, const Parameters& params,
+      const AllowedKeys& allowed) {
+    auto validator = ParametersValidator{};
+    if constexpr (requires { allowed.begin()->second; }) {
+      for (const auto& [k, d] : allowed) {
+        validator.add(k, d);
+      }
+    } else {
+      for (const auto& k : allowed) {
+        validator.add(k);
+      }
+    }
+    validator.validate(may_throw, params);
+    return params;
+  }  // end of validatedParameters
 
   static void writeOuputFileHeader(std::ofstream& out,
                                    const size_type bid,
@@ -55,12 +77,25 @@ namespace mfem_mgis {
       const Parameters& params)
       : ComputeResultantForceOnBoundaryCommon(
             getElementsDegreesOfFreedomOnBoundary<true>(
-                p, getBoundaryIdentifier(throwing, p, params)),
-            getBoundaryIdentifier(throwing, p, params),
-            getBehaviourIntegratorsSelection(throwing, params)) {
-    checkParameters(throwing, params,
-                    std::vector<std::string>{"Boundary", "OutputFileName",
-                                             "BehaviourIntegrator"});
+                p,
+                getBoundaryIdentifier(throwing, p,
+                                      validatedParameters(
+                                          throwing, params,
+                                          std::vector<std::string>{
+                                              "Boundary", "OutputFileName",
+                                              "BehaviourIntegrator"}))),
+            getBoundaryIdentifier(throwing, p,
+                                  validatedParameters(
+                                      throwing, params,
+                                      std::vector<std::string>{
+                                              "Boundary", "OutputFileName",
+                                              "BehaviourIntegrator"})),
+            getBehaviourIntegratorsSelection(
+                throwing,
+                validatedParameters(throwing, params,
+                                    std::vector<std::string>{
+                                              "Boundary", "OutputFileName",
+                                              "BehaviourIntegrator"}))) {
     int rank;
     MPI_Comm_rank(getMPICommunicator(p), &rank);
     if (rank == 0) {
@@ -114,12 +149,25 @@ namespace mfem_mgis {
       const Parameters& params)
       : ComputeResultantForceOnBoundaryCommon(
             getElementsDegreesOfFreedomOnBoundary<false>(
-                p, getBoundaryIdentifier(throwing, p, params)),
-            getBoundaryIdentifier(throwing, p, params),
-            getBehaviourIntegratorsSelection(throwing, params)) {
-    checkParameters(throwing, params,
-                    std::vector<std::string>{"Boundary", "OutputFileName",
-                                             "BehaviourIntegrator"});
+                p,
+                getBoundaryIdentifier(throwing, p,
+                                      validatedParameters(
+                                          throwing, params,
+                                          std::vector<std::string>{
+                                              "Boundary", "OutputFileName",
+                                              "BehaviourIntegrator"}))),
+            getBoundaryIdentifier(throwing, p,
+                                  validatedParameters(
+                                      throwing, params,
+                                      std::vector<std::string>{
+                                              "Boundary", "OutputFileName",
+                                              "BehaviourIntegrator"})),
+            getBehaviourIntegratorsSelection(
+                throwing,
+                validatedParameters(throwing, params,
+                                    std::vector<std::string>{
+                                              "Boundary", "OutputFileName",
+                                              "BehaviourIntegrator"}))) {
     const auto& f = get<std::string>(throwing, params, "OutputFileName");
     this->out.open(f);
     if (!this->out) {

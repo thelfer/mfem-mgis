@@ -44,6 +44,7 @@
 #include "MFEMMGIS/NonLinearSolvers/AbstractNonLinearSolverConvergenceCriterion.hxx"
 #include "MFEMMGIS/NonLinearSolvers/NonLinearSolverConvergenceCriterionFactory.hxx"
 #include "MFEMMGIS/NonLinearSolvers/NonLinearSolverBase.hxx"
+#include "MFEMMGIS/Utilities/ParametersValidator.hxx"
 
 namespace mfem_mgis {
 
@@ -110,7 +111,8 @@ namespace mfem_mgis {
     allowed_parameters.push_back("DiscardLinearSolverFailure");
     allowed_parameters.push_back("ConvergenceCriterion");
     allowed_parameters.push_back("ConvergenceCriteria");
-    if (!checkParameters(ctx, params, allowed_parameters)) {
+    auto validator = ParametersValidator{}.add(allowed_parameters);
+    if (!validator.validate(ctx, params)) {
       return false;
     }
     if (contains(params, "ConvergenceCriterion") &&

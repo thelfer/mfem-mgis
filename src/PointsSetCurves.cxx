@@ -18,8 +18,30 @@
 #include "MFEMMGIS/GridFunctionInterpolator.hxx"
 #endif /* MFEMMGIS_HAVE_GSLIBGRIDFUNCTIONINTERPOLATOR */
 #include "MFEMMGIS/PostProcessing/PointsSetCurves.hxx"
+#include "MFEMMGIS/Utilities/ParametersValidator.hxx"
 
 namespace mfem_mgis {
+
+  //! \brief validate the parameters and return them: this allows the
+  //! constructors to validate the parameters before those are consumed by the
+  //! member initializers
+  template <typename AllowedKeys>
+  static const Parameters& validatedParameters(
+      attributes::Throwing may_throw, const Parameters& params,
+      const AllowedKeys& allowed) {
+    auto validator = ParametersValidator{};
+    if constexpr (requires { allowed.begin()->second; }) {
+      for (const auto& [k, d] : allowed) {
+        validator.add(k, d);
+      }
+    } else {
+      for (const auto& k : allowed) {
+        validator.add(k);
+      }
+    }
+    validator.validate(may_throw, params);
+    return params;
+  }  // end of validatedParameters
 
   std::map<std::string, std::string>
   PointsSetCurves::getParametersDescription() noexcept {
@@ -35,12 +57,16 @@ namespace mfem_mgis {
   PointsSetCurves::PointsSetCurves(const FiniteElementSpacesManager &manager,
                                    const Parameters &params)
       : fespaces_manager(manager),
-        shallExportCurvilinearAbscissa(
-            get_if<bool>(throwing, params, "ExportCurvilinearAbscissa", true)),
-        shallExportCoordinates(
-            get_if<bool>(throwing, params, "ExportCoordinates", true)) {
-    checkParameters(throwing, params,
-                    PointsSetCurves::getParametersDescription());
+        shallExportCurvilinearAbscissa(get_if<bool>(
+            throwing,
+            validatedParameters(throwing, params,
+                                PointsSetCurves::getParametersDescription()),
+            "ExportCurvilinearAbscissa", true)),
+        shallExportCoordinates(get_if<bool>(
+            throwing,
+            validatedParameters(throwing, params,
+                                PointsSetCurves::getParametersDescription()),
+            "ExportCoordinates", true)) {
     if (!contains(params, "PointsSet")) {
       raise("no points set defined");
     }
@@ -240,7 +266,7 @@ namespace mfem_mgis {
       }
     };
     //
-    if (!this->interpolator.has_value()) {
+    if (isInvalid(this->interpolator)) {
       auto new_interpolator = GridFunctionInterpolator(this->fespaces_manager);
       if (std::holds_alternative<std::vector<Point<2>>>(points)) {
         const auto &pts = std::get<std::vector<Point<2>>>(points);

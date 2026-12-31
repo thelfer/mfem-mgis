@@ -8,8 +8,8 @@
  * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
-#ifndef LIB_MFEMMGIS_UTILITIES_PARAMETERSVALIDATOR_HXX
-#define LIB_MFEMMGIS_UTILITIES_PARAMETERSVALIDATOR_HXX
+#ifndef LIB_MFEM_MGIS_UTILITIES_PARAMETERSVALIDATOR_HXX
+#define LIB_MFEM_MGIS_UTILITIES_PARAMETERSVALIDATOR_HXX
 
 #include <set>
 #include <map>
@@ -72,7 +72,7 @@ namespace mfem_mgis {
     ParametersValidator(const ParametersValidator&);
     //! \brief move assignment
     ParametersValidator& operator=(ParametersValidator&&) noexcept;
-    //! \brief Standard assignment
+    //! \brief standard assignment
     ParametersValidator& operator=(const ParametersValidator&);
     /*!
      * \brief add a new allowed key without description.
@@ -312,8 +312,6 @@ namespace mfem_mgis {
     [[nodiscard]] bool validate(Context& ctx,
                                 const Parameters& m) const noexcept;
     /*!
-     * \brief get the list of allowed parameters and their associated
-     * documentation
      * \return the list of allowed parameters and their associated
      * documentation
      */
@@ -359,4 +357,4 @@ namespace mfem_mgis {
 
 #include "MFEMMGIS/Utilities/ParametersValidator.ixx"
 
-#endif /* LIB_MFEMMGIS_UTILITIES_PARAMETERSVALIDATOR_HXX */
+#endif /* LIB_MFEM_MGIS_UTILITIES_PARAMETERSVALIDATOR_HXX */

@@ -25,6 +25,7 @@
 #include "MFEMMGIS/Profiler.hxx"
 #include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
+#include "MFEMMGIS/Utilities/ParametersValidator.hxx"
 
 namespace mfem_mgis {
 
@@ -66,9 +67,9 @@ namespace mfem_mgis {
       const Parameters& params)
       : MeshDiscretization(m.getMeshDiscretization()), fespaces_manager(m) {
     CatchTimeSection(ctx, "FED::Constructor");
-    checkParameters(
-        throwing, params,
+    auto validator = ParametersValidator{}.add(
         std::vector<std::string>{FiniteElementDiscretization::UnknownsSize});
+    validator.validate(throwing, params);
     auto or_raise = ctx.getThrowingFailureHandler();
     const auto usize =
         get<int>(throwing, params, FiniteElementDiscretization::UnknownsSize);
@@ -98,8 +99,9 @@ namespace mfem_mgis {
             extract(throwing,
                     params,
                     getFiniteElementDiscretizationParametersList())) {
-    checkParameters(throwing, params,
-                    FiniteElementDiscretization::getParametersList());
+    auto validator = ParametersValidator{}.add(
+        FiniteElementDiscretization::getParametersList());
+    validator.validate(throwing, params);
   }  // end of FiniteElementDiscretization
 
   FiniteElementDiscretization::FiniteElementDiscretization(
@@ -121,7 +123,8 @@ namespace mfem_mgis {
         FiniteElementSpacesManager::getFiniteElementCollectionParametersList();
     valid_parameters.insert(valid_parameters.end(), parameters.begin(),
                             parameters.end());
-    checkParameters(throwing, params, valid_parameters);
+    auto validator = ParametersValidator{}.add(valid_parameters);
+    validator.validate(throwing, params);
   }  // end of FiniteElementDiscretization
 
   FiniteElementDiscretization::FiniteElementDiscretization(
@@ -132,8 +135,9 @@ namespace mfem_mgis {
             extract(throwing,
                     params,
                     getFiniteElementDiscretizationParametersList())) {
-    checkParameters(throwing, params,
-                    getFiniteElementDiscretizationParametersList());
+    auto validator = ParametersValidator{}.add(
+        getFiniteElementDiscretizationParametersList());
+    validator.validate(throwing, params);
   }  // end of FiniteElementDiscretization
 
   FiniteElementDiscretization::FiniteElementDiscretization(
@@ -144,8 +148,9 @@ namespace mfem_mgis {
             extract(throwing,
                     params,
                     getFiniteElementDiscretizationParametersList())) {
-    checkParameters(throwing, params,
-                    getFiniteElementDiscretizationParametersList());
+    auto validator = ParametersValidator{}.add(
+        getFiniteElementDiscretizationParametersList());
+    validator.validate(throwing, params);
   }  // end of FiniteElementDiscretization
 
   FiniteElementDiscretization::FiniteElementDiscretization(

@@ -15,19 +15,42 @@
 #include "MFEMMGIS/Material.hxx"
 #include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblemImplementation.hxx"
+#include "MFEMMGIS/Utilities/ParametersValidator.hxx"
 
 namespace mfem_mgis {
+
+  //! \brief validate the parameters and return them: this allows the
+  //! constructors to validate the parameters before those are consumed by the
+  //! member initializers
+  template <typename AllowedKeys>
+  static const Parameters& validatedMeanThermodynamicForcesParameters(
+      attributes::Throwing may_throw, const Parameters& params,
+      const AllowedKeys& allowed) {
+    auto validator = ParametersValidator{};
+    if constexpr (requires { allowed.begin()->second; }) {
+      for (const auto& [k, d] : allowed) {
+        validator.add(k, d);
+      }
+    } else {
+      for (const auto& k : allowed) {
+        validator.add(k);
+      }
+    }
+    validator.validate(may_throw, params);
+    return params;
+  }  // end of validatedMeanThermodynamicForcesParameters
 
   template <bool parallel>
   MeanThermodynamicForces<parallel>::MeanThermodynamicForces(
       Context &ctx,
       NonLinearEvolutionProblemImplementation<parallel> &p,
       const Parameters &params)
-      : behaviour_integrators(
-            getBehaviourIntegratorsSelection(throwing, params)) {
-    checkParameters(
-        throwing, params,
-        std::vector<std::string>{"OutputFileName", "BehaviourIntegrator"});
+      : behaviour_integrators(getBehaviourIntegratorsSelection(
+            throwing,
+            validatedMeanThermodynamicForcesParameters(
+                throwing, params,
+                std::vector<std::string>{"OutputFileName",
+                                         "BehaviourIntegrator"}))) {
     auto or_raise = ctx.getThrowingFailureHandler();
     if constexpr (parallel) {
 #ifdef MFEM_USE_MPI

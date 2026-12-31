@@ -13,6 +13,7 @@
 #include "MFEMMGIS/PhysicalSystem.hxx"
 #include "MFEMMGIS/MeshDiscretization.hxx"
 #include "MFEMMGIS/PostProcessing/CurvesWriter.hxx"
+#include "MFEMMGIS/Utilities/ParametersValidator.hxx"
 
 namespace mfem_mgis {
 
@@ -38,8 +39,12 @@ namespace mfem_mgis {
                              const MeshDiscretization &m,
                              const Parameters &parameters)
       : isMainProcess(::mfem_mgis::isMainProcess(m)) {
-    checkParameters(throwing, parameters,
-                    CurvesWriter::getParametersDescription());
+    auto validator = ParametersValidator{};
+    for (const auto& [k, d] : CurvesWriter::getParametersDescription()) {
+      validator.add(k, d);
+    }
+    validator.validate(throwing, parameters);
+
     if (!contains(parameters, "File")) {
       raise("no parameter 'File' specified");
     }

@@ -12,6 +12,7 @@
 #include "MFEMMGIS/MeshDiscretization.hxx"
 #include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/LoopCouplingScheme.hxx"
+#include "MFEMMGIS/Utilities/ParametersValidator.hxx"
 
 namespace mfem_mgis {
 
@@ -41,8 +42,12 @@ namespace mfem_mgis {
             extract(throwing,
                     params,
                     CouplingSchemeBase::getParametersDescription())) {
-    checkParameters(throwing, params,
-                    LoopCouplingScheme::getParametersDescription());
+    auto validator = ParametersValidator{};
+    for (const auto& [k, d] : LoopCouplingScheme::getParametersDescription()) {
+      validator.add(k, d);
+    }
+    validator.validate(throwing, params);
+
     if (contains(params, "NumberOfIterations")) {
       if (!is<int>(throwing, params, "NumberOfIterations")) {
         raise("invalid parameter 'NumberOfIterations', must be an integer");
@@ -85,13 +90,12 @@ namespace mfem_mgis {
 
   std::optional<std::string> LoopCouplingScheme::describe(
       Context &ctx, const bool b, const Parameters &parameters) const noexcept {
-    if (!checkParameters(
-            ctx,
-            parameters,  //
-            std::map<std::string, std::string>{
-                {"ShortDescription", "short description"},
-                {"NumericalParameters", "list of numerical parameters"},
-                {"CouplingItems", "list of coupling items"}})) {
+    auto validator = ParametersValidator{}
+                         .add("ShortDescription", "short description")
+                         .add("NumericalParameters",
+                              "list of numerical parameters")
+                         .add("CouplingItems", "list of coupling items");
+    if (!validator.validate(ctx, parameters)) {
       return {};
     }
     const auto osd = get_if<bool>(ctx, parameters, "ShortDescription", true);

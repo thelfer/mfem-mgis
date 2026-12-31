@@ -13,6 +13,7 @@
 #include "MFEMMGIS/MeshDiscretization.hxx"
 #include "MFEMMGIS/AbstractCouplingSchemeConvergenceCriterion.hxx"
 #include "MFEMMGIS/IterativeCouplingScheme.hxx"
+#include "MFEMMGIS/Utilities/ParametersValidator.hxx"
 
 namespace mfem_mgis {
 
@@ -57,13 +58,12 @@ namespace mfem_mgis {
 
   std::optional<std::string> IterativeCouplingScheme::describe(
       Context &ctx, const bool b, const Parameters &parameters) const noexcept {
-    if (!checkParameters(
-            ctx,
-            parameters,  //
-            std::map<std::string, std::string>{
-                {"ShortDescription", "short description"},
-                {"NumericalParameters", "list of numerical parameters"},
-                {"CouplingItems", "list of coupling items"}})) {
+    auto validator = ParametersValidator{}
+                         .add("ShortDescription", "short description")
+                         .add("NumericalParameters",
+                              "list of numerical parameters")
+                         .add("CouplingItems", "list of coupling items");
+    if (!validator.validate(ctx, parameters)) {
       return {};
     }
     const auto osd = get_if<bool>(ctx, parameters, "ShortDescription", true);

@@ -15,8 +15,30 @@
 #include "MFEMMGIS/PhysicalSystem.hxx"
 #include "MFEMMGIS/PostProcessing/AbstractCurve.hxx"
 #include "MFEMMGIS/PostProcessing/PointsSetCurvesPostProcessing.hxx"
+#include "MFEMMGIS/Utilities/ParametersValidator.hxx"
 
 namespace mfem_mgis {
+
+  //! \brief validate the parameters and return them: this allows the
+  //! constructors to validate the parameters before those are consumed by the
+  //! member initializers
+  template <typename AllowedKeys>
+  static const Parameters& validatedParameters(
+      attributes::Throwing may_throw, const Parameters& params,
+      const AllowedKeys& allowed) {
+    auto validator = ParametersValidator{};
+    if constexpr (requires { allowed.begin()->second; }) {
+      for (const auto& [k, d] : allowed) {
+        validator.add(k, d);
+      }
+    } else {
+      for (const auto& k : allowed) {
+        validator.add(k);
+      }
+    }
+    validator.validate(may_throw, params);
+    return params;
+  }  // end of validatedParameters
 
   std::map<std::string, std::string>
   PointsSetCurvesPostProcessing::getParametersDescription() noexcept {
@@ -40,12 +62,15 @@ namespace mfem_mgis {
       : PostProcessingBase(ps, params, true),
         writer(manager,
                extract(throwing,
-                       params,
+                       validatedParameters(
+                           throwing, params,
+                           PointsSetCurvesPostProcessing::getParametersDescription()),
                        PointsSetCurvesWriter::getParametersDescription())),
         executeInitialPostProcessing(get_if<bool>(
-            throwing, params, "ExecuteInitialPostProcessing", true)) {
-    checkParameters(throwing, params,
-                    PointsSetCurvesPostProcessing::getParametersDescription());
+            throwing,
+            validatedParameters(throwing, params,
+                                PointsSetCurvesPostProcessing::getParametersDescription()),
+            "ExecuteInitialPostProcessing", true)) {
 #pragma message("shall check that ps and manager are compatible")
   }  // end of PointsSetCurvesPostProcessing
 

@@ -13,8 +13,30 @@
 #include "MFEMMGIS/PhysicalSystem.hxx"
 #include "MFEMMGIS/MeshDiscretization.hxx"
 #include "MFEMMGIS/PostProcessing/PointsSetCurvesWriter.hxx"
+#include "MFEMMGIS/Utilities/ParametersValidator.hxx"
 
 namespace mfem_mgis {
+
+  //! \brief validate the parameters and return them: this allows the
+  //! constructors to validate the parameters before those are consumed by the
+  //! member initializers
+  template <typename AllowedKeys>
+  static const Parameters& validatedParameters(
+      attributes::Throwing may_throw, const Parameters& params,
+      const AllowedKeys& allowed) {
+    auto validator = ParametersValidator{};
+    if constexpr (requires { allowed.begin()->second; }) {
+      for (const auto& [k, d] : allowed) {
+        validator.add(k, d);
+      }
+    } else {
+      for (const auto& k : allowed) {
+        validator.add(k);
+      }
+    }
+    validator.validate(may_throw, params);
+    return params;
+  }  // end of validatedParameters
 
   std::map<std::string, std::string>
   PointsSetCurvesWriter::getParametersDescription() noexcept {
@@ -39,10 +61,10 @@ namespace mfem_mgis {
       : fespaces_manager(manager),
         curves(manager,
                extract(throwing,
-                       parameters,
+                       validatedParameters(
+                           throwing, parameters,
+                           PointsSetCurvesWriter::getParametersDescription()),
                        PointsSetCurves::getParametersDescription())) {
-    checkParameters(throwing, parameters,
-                    PointsSetCurvesWriter::getParametersDescription());
     const auto mesh = this->fespaces_manager.getMeshDiscretization();
     if (!contains(parameters, "File")) {
       raise("no parameter 'file' specified");

@@ -9,20 +9,51 @@
  * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
-#ifndef LIB_MFEMMGIS_PARAVIEWEXPORTINTEGRATIONPOINTRESULTSATNODES_IXX
-#define LIB_MFEMMGIS_PARAVIEWEXPORTINTEGRATIONPOINTRESULTSATNODES_IXX
+#ifndef LIB_MFEM_MGIS_PARAVIEWEXPORTINTEGRATIONPOINTRESULTSATNODES_IXX
+#define LIB_MFEM_MGIS_PARAVIEWEXPORTINTEGRATIONPOINTRESULTSATNODES_IXX
 
 #include "mfem/mesh/submesh/submesh.hpp"
 #ifdef MFEM_USE_MPI
 #include "mfem/mesh/submesh/psubmesh.hpp"
-#endif /* MFEM_USE_MPI */
+#endif /* LIB_MFEM_MGIS_PARAVIEWEXPORTINTEGRATIONPOINTRESULTSATNODES_IXX */
 
 #include "MFEMMGIS/GridFunctionUtilities.hxx"
 #include "MFEMMGIS/L2Projection.hxx"
 #include "MFEMMGIS/LinearSolverFactory.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblemImplementation.hxx"
+#include "MFEMMGIS/Utilities/ParametersValidator.hxx"
 
 namespace mfem_mgis {
+
+  //! \brief validate the parameters and return them: this allows the
+  //! constructors to validate the parameters before those are consumed by the
+  //! member initializers
+  template <typename AllowedKeys>
+  static const Parameters& validatedParaviewExportIntegrationPointParameters(
+      attributes::Throwing may_throw, const Parameters& params,
+      const AllowedKeys& allowed) {
+    auto validator = ParametersValidator{};
+    if constexpr (requires { allowed.begin()->second; }) {
+      for (const auto& [k, d] : allowed) {
+        validator.add(k, d);
+      }
+    } else {
+      for (const auto& k : allowed) {
+        validator.add(k);
+      }
+    }
+    validator.validate(may_throw, params);
+    return params;
+  }  // end of validatedParaviewExportIntegrationPointParameters
+
+  //! \brief the parameters accepted by the Paraview export post-processing
+  static const std::vector<std::string>& paraviewExportIntegrationPointAllowedParameters() {
+    static const std::vector<std::string> allowed{
+        "OutputFileName", "Materials",            "Results",
+        "ExecuteInitialPostProcessing", "HighOrderOutput", "Method",
+        "LinearSolver", "LinearSolverParameters"};
+    return allowed;
+  }  // end of paraviewExportIntegrationPointAllowedParameters
 
   /*!
    * \brief parse the `Method` parameter of the post-processing
@@ -54,21 +85,21 @@ namespace mfem_mgis {
           NonLinearEvolutionProblemImplementation<parallel>& p,
           const Parameters& params)
       : ParaviewExportIntegrationPointResultsAtNodesBase(
-            get<std::string>(throwing, params, "OutputFileName"),
+            get<std::string>(throwing,
+                             validatedParaviewExportIntegrationPointParameters(throwing, params,
+                                                 paraviewExportIntegrationPointAllowedParameters()),
+                             "OutputFileName"),
             p.getFiniteElementDiscretization()),
-        shallExecuteInitialPostProcessing(get_if<bool>(
-            throwing, params, "ExecuteInitialPostProcessing", true)),
-        use_l2_projection(parse_export_method(throwing, params)) {
+        shallExecuteInitialPostProcessing(
+            get_if<bool>(throwing,
+                         validatedParaviewExportIntegrationPointParameters(throwing, params,
+                                             paraviewExportIntegrationPointAllowedParameters()),
+                         "ExecuteInitialPostProcessing", true)),
+        use_l2_projection(
+            parse_export_method(throwing,
+                                validatedParaviewExportIntegrationPointParameters(throwing, params,
+                                                    paraviewExportIntegrationPointAllowedParameters()))) {
     auto or_raise = ctx.getThrowingFailureHandler();
-    checkParameters(throwing, params,
-                    {"OutputFileName",
-                     "Materials",
-                     "Results",
-                     "ExecuteInitialPostProcessing",
-                     "HighOrderOutput",
-                     "Method",
-                     "LinearSolver",
-                     "LinearSolverParameters"});
     if (contains(params, "HighOrderOutput")) {
       this->exporter.SetHighOrderOutput(
           get<bool>(throwing, params, "HighOrderOutput"));

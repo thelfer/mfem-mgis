@@ -10,6 +10,7 @@
 #include "MFEMMGIS/MPI.hxx"
 #include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/ModelBase.hxx"
+#include "MFEMMGIS/Utilities/ParametersValidator.hxx"
 
 namespace mfem_mgis {
 
@@ -26,8 +27,12 @@ namespace mfem_mgis {
                        const FiniteElementSpacesManager &m,
                        const Parameters &parameters)
       : fespaces_manager(m) {
-    checkParameters(throwing, parameters,
-                    ModelBase::getParametersDescription());
+    auto validator = ParametersValidator{};
+    for (const auto& [k, d] : ModelBase::getParametersDescription()) {
+      validator.add(k, d);
+    }
+    validator.validate(throwing, parameters);
+
 
     auto or_raise = ctx.getThrowingFailureHandler();
     handleCouplingItemParameters(ctx, *this, parameters) | or_raise;
@@ -68,7 +73,11 @@ namespace mfem_mgis {
         {"UnknownFields", "list of unknown fields"},
         {"StateVariables", "list of state variables"},
         {"Dependencies", "list of dependencies"}};
-    if (!checkParameters(ctx, parameters, options)) {
+    auto validator = ParametersValidator{};
+    for (const auto& [k, d] : options) {
+      validator.add(k, d);
+    }
+    if (!validator.validate(ctx, parameters)) {
       return {};
     }
     const auto oho = get_if<bool>(ctx, parameters, "HelpOptions", false);

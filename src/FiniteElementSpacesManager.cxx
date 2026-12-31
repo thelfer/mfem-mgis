@@ -21,6 +21,7 @@
 #include "MFEMMGIS/PartialQuadratureSpace.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
 #include "MFEMMGIS/FiniteElementSpacesManager.hxx"
+#include "MFEMMGIS/Utilities/ParametersValidator.hxx"
 
 namespace mfem_mgis::internals {
 
@@ -137,13 +138,21 @@ namespace mfem_mgis {
     return d;
   }  // end of getParametersList
 
+  FiniteElementSpacesManager::~FiniteElementSpacesManager() = default;
+
+  FiniteElementSpacesManager& FiniteElementSpacesManager::operator=(
+      FiniteElementSpacesManager&&) noexcept = default;
+
+  FiniteElementSpacesManager& FiniteElementSpacesManager::operator=(
+      const FiniteElementSpacesManager&) noexcept = default;
+
   [[nodiscard]] static std::shared_ptr<const FiniteElementCollection>
   buildFiniteElementCollection(attributes::Throwing,
                                MeshDiscretization& m,
                                const Parameters& params) {
-    checkParameters(
-        throwing, params,
+    auto validator = ParametersValidator{}.add(
         FiniteElementSpacesManager::getFiniteElementCollectionParametersList());
+    validator.validate(throwing, params);
     const auto& fe_family = get_if<std::string>(
         throwing, params, FiniteElementSpacesManager::FiniteElementFamily,
         "H1");
@@ -200,8 +209,9 @@ namespace mfem_mgis {
                        parameters,
                        MeshDiscretization::getParametersList())) {
       CatchTimeSection(ctx, "FiniteElementSpacesManager::Constructor");
-      checkParameters(throwing, parameters,
-                      FiniteElementSpacesManager::getParametersList());
+      auto validator = ParametersValidator{}.add(
+          FiniteElementSpacesManager::getParametersList());
+      validator.validate(throwing, parameters);
       this->fec = buildFiniteElementCollection(
           throwing, this->mesh,
           remove(parameters, MeshDiscretization::getParametersList()));
@@ -214,9 +224,10 @@ namespace mfem_mgis {
      */
     Implementation(const MeshDiscretization& m, const Parameters& parameters)
         : mesh(m) {
-      checkParameters(throwing, parameters,
-                      FiniteElementSpacesManager::
-                          getFiniteElementCollectionParametersList());
+      auto validator = ParametersValidator{}.add(
+          FiniteElementSpacesManager::
+              getFiniteElementCollectionParametersList());
+      validator.validate(throwing, parameters);
       this->fec =
           buildFiniteElementCollection(throwing, this->mesh, parameters);
       this->ordering = getFiniteElementSpaceOrdering(throwing, parameters);

@@ -11,6 +11,7 @@
 
 #include "TFEL/Math/Discretization1D.hxx"
 #include "MFEMMGIS/Geometry.hxx"
+#include "MFEMMGIS/Utilities/ParametersValidator.hxx"
 
 namespace mfem_mgis::internals {
 
@@ -44,9 +45,9 @@ namespace mfem_mgis::internals {
 
   static std::optional<std::vector<real>> getUniformDensityWeights(
       Context& ctx, const Parameters& p) noexcept {
-    if (!checkParameters(ctx, p,
-                         std::map<std::string, std::string>{
-                             {"NumberOfPoints", "number of points"}})) {
+    auto validator =
+        ParametersValidator{}.add("NumberOfPoints", "number of points");
+    if (!validator.validate(ctx, p)) {
       return {};
     }
     if (!contains(p, "NumberOfPoints")) {
@@ -74,13 +75,13 @@ namespace mfem_mgis::internals {
   static std::optional<std::vector<real>>
   getDensityWeightsFollowingAGeometricProgression(
       Context& ctx, const Parameters& p) noexcept {
-    if (!checkParameters(ctx, p,
-                         std::map<std::string, std::string>{
-                             {"NormalizedInitialDensity",
-                              "targeted density at the inital point"},
-                             {"NormalizedFinalDensity",
-                              "targeted density at the final point"},
-                             {"NumberOfPoints", "number of points"}})) {
+    auto validator = ParametersValidator{}
+                         .add("NormalizedInitialDensity",
+                              "targeted density at the inital point")
+                         .add("NormalizedFinalDensity",
+                              "targeted density at the final point")
+                         .add("NumberOfPoints", "number of points");
+    if (!validator.validate(ctx, p)) {
       return {};
     }
     if (!contains(p, "NormalizedInitialDensity")) {
@@ -162,13 +163,12 @@ namespace mfem_mgis::internals {
           Context& ctx,
           const std::map<std::string, Point<N>, std::less<>>& pts,
           const Parameters& p) noexcept {
-    if (!checkParameters(
-            ctx, p,
-            std::map<std::string, std::string>{
-                {"InitialPoint", "initial point"},
-                {"FinalPoint", "final point"},
-                {"Discretization",
-                 "description of the discretization of the line"}})) {
+    auto validator = ParametersValidator{}
+                         .add("InitialPoint", "initial point")
+                         .add("FinalPoint", "final point")
+                         .add("Discretization",
+                              "description of the discretization of the line");
+    if (!validator.validate(ctx, p)) {
       return {};
     }
     if (!contains(p, "InitialPoint")) {

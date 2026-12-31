@@ -19,6 +19,7 @@
 #include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/StationaryResultConvergenceCriterion.hxx"
 #include "MFEMMGIS/TimeStep.hxx"
+#include "MFEMMGIS/Utilities/ParametersValidator.hxx"
 
 namespace mfem_mgis {
 
@@ -52,6 +53,9 @@ namespace mfem_mgis {
 
   StationaryResultConvergenceCriterion::StationaryResultConvergenceCriterion(
       Context &, const Parameters &parameters) {
+    auto validator = ParametersValidator{}.add(std::vector<std::string>{
+        ToleranceParameter, ItemParameter, KeyParameter});
+    validator.validate(throwing, parameters);
     this->tolerance = get<real>(throwing, parameters, ToleranceParameter);
     // this comparison also rejects NaN
     if (!((this->tolerance >= 0) && std::isfinite(this->tolerance))) {
@@ -65,11 +69,6 @@ namespace mfem_mgis {
     if (contains(parameters, KeyParameter)) {
       this->key = get<std::string>(throwing, parameters, KeyParameter);
     }
-    checkParameters(throwing,
-                    parameters,
-                    std::vector<std::string>{ToleranceParameter,
-                                             ItemParameter,
-                                             KeyParameter});
   }  // end of StationaryResultConvergenceCriterion
 
   bool StationaryResultConvergenceCriterion::

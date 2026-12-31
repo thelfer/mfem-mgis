@@ -9,15 +9,37 @@
  * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
-#ifndef LIB_MFEMMGIS_FALTUS2026REGULARIZEDBEHAVIOURINTEGRATORS_IXX
-#define LIB_MFEMMGIS_FALTUS2026REGULARIZEDBEHAVIOURINTEGRATORS_IXX
+#ifndef LIB_MFEM_MGIS_FALTUS2026REGULARIZEDBEHAVIOURINTEGRATORS_IXX
+#define LIB_MFEM_MGIS_FALTUS2026REGULARIZEDBEHAVIOURINTEGRATORS_IXX
 
 #include <array>
 #include "mfem/fem/fe.hpp"
 #include "mfem/fem/eltrans.hpp"
 #include "MFEMMGIS/Parameters.hxx"
+#include "MFEMMGIS/Utilities/ParametersValidator.hxx"
 
 namespace mfem_mgis {
+
+  //! \brief validate the parameters and return them: this allows the
+  //! constructors to validate the parameters before those are consumed by the
+  //! member initializers
+  template <typename AllowedKeys>
+  static const Parameters& validatedFaltus2026Parameters(
+      attributes::Throwing may_throw, const Parameters& params,
+      const AllowedKeys& allowed) {
+    auto validator = ParametersValidator{};
+    if constexpr (requires { allowed.begin()->second; }) {
+      for (const auto& [k, d] : allowed) {
+        validator.add(k, d);
+      }
+    } else {
+      for (const auto& k : allowed) {
+        validator.add(k);
+      }
+    }
+    validator.validate(may_throw, params);
+    return params;
+  }  // end of validatedFaltus2026Parameters
 
   template <Hypothesis H>
   Faltus2026RegularizedIsotropicBehaviourIntegrator<H>::
@@ -28,14 +50,16 @@ namespace mfem_mgis {
           const Parameters &params)
       : Faltus2026RegularizedIsotropicBehaviourIntegratorBase<H>(
             fed, m, std::move(b_ptr)),
-        alpha(get<real>(may_throw, params, "PenalizationCoefficient")) {
-    checkParameters(
-        may_throw, params,
-        std::map<std::string, std::string>{
-            {"PenalizationCoefficient",
-             "penalization coefficient of the difference between the "
-             "deformation gradient at the centroid of the element and the "
-             "deformation gradient at integration points"}});
+        alpha(get<real>(
+            may_throw,
+            validatedFaltus2026Parameters(
+                may_throw, params,
+                std::map<std::string, std::string>{
+                    {"PenalizationCoefficient",
+                     "penalization coefficient of the difference between the "
+                     "deformation gradient at the centroid of the element and "
+                     "the deformation gradient at integration points"}}),
+            "PenalizationCoefficient")) {
   }  // end of Faltus2026RegularizedIsotropicBehaviourIntegrator
 
   template <Hypothesis H>
@@ -75,7 +99,7 @@ namespace mfem_mgis {
     this->dshape0.SetSize(e.GetDof(), e.GetDim());
     // this->dshape is updated by
     // Faltus2026RegularizedIsotropicBehaviourIntegratorBase<H>
-#endif
+#endif /* LIB_MFEM_MGIS_FALTUS2026REGULARIZEDBEHAVIOURINTEGRATORS_IXX */
     const auto nnodes = e.GetDof();
     const auto eoffset = this->quadrature_space.getOffset(tr.ElementNo);
     auto F0 = std::array<real, gsize>{};

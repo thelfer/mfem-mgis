@@ -20,6 +20,7 @@
 #include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/AbstractNonLinearEvolutionProblem.hxx"
 #include "MFEMMGIS/Utilities/SolverUtilities.hxx"
+#include "MFEMMGIS/Utilities/ParametersValidator.hxx"
 
 namespace mfem_mgis {
 
@@ -35,7 +36,9 @@ namespace mfem_mgis {
                                                 SolverType& s,
                                                 const Parameters& params) {
     using Problem = AbstractNonLinearEvolutionProblem;
-    checkParameters(throwing, params, getIterativeSolverParametersList());
+    auto validator =
+        ParametersValidator{}.add(getIterativeSolverParametersList());
+    validator.validate(throwing, params);
     if (contains(params, Problem::SolverVerbosityLevel)) {
       s.SetPrintLevel(
           get<int>(throwing, params, Problem::SolverVerbosityLevel));

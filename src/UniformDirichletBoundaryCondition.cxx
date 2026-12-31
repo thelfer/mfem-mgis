@@ -14,8 +14,30 @@
 #include "MFEMMGIS/AbstractNonLinearEvolutionProblem.hxx"
 #include "MFEMMGIS/Loading/FunctionLoadingEvolution.hxx"
 #include "MFEMMGIS/BoundaryConditions/UniformDirichletBoundaryCondition.hxx"
+#include "MFEMMGIS/Utilities/ParametersValidator.hxx"
 
 namespace mfem_mgis {
+
+  //! \brief validate the parameters and return them: this allows the
+  //! constructors to validate the parameters before those are consumed by the
+  //! member initializers
+  template <typename AllowedKeys>
+  static const Parameters& validatedParameters(
+      attributes::Throwing may_throw, const Parameters& params,
+      const AllowedKeys& allowed) {
+    auto validator = ParametersValidator{};
+    if constexpr (requires { allowed.begin()->second; }) {
+      for (const auto& [k, d] : allowed) {
+        validator.add(k, d);
+      }
+    } else {
+      for (const auto& k : allowed) {
+        validator.add(k);
+      }
+    }
+    validator.validate(may_throw, params);
+    return params;
+  }  // end of validatedParameters
 
   //! \brief build a loading evolution whose value is always zero
   [[nodiscard]] static std::shared_ptr<AbstractLoadingEvolution>
@@ -29,23 +51,42 @@ namespace mfem_mgis {
   //! evolution registered in the problem or a function returning the imposed
   //! values. The default value is zero
   [[nodiscard]] static LoadingEvolutionHandle dirichletLoadingEvolution(
-      const AbstractNonLinearEvolutionProblem& p, const Parameters& params) {
+      Context& ctx,
+      const AbstractNonLinearEvolutionProblem& p,
+      const Parameters& params) {
     if (!contains(params, "LoadingEvolution")) {
       return LoadingEvolutionHandle(zeroLoadingEvolution());
     }
-    return LoadingEvolutionHandle(p, params, "LoadingEvolution");
+    return LoadingEvolutionHandle(ctx, p, params, "LoadingEvolution");
   }  // end of dirichletLoadingEvolution
 
   UniformDirichletBoundaryCondition::UniformDirichletBoundaryCondition(
-      AbstractNonLinearEvolutionProblem& p, const Parameters& params)
+      Context& ctx,
+      AbstractNonLinearEvolutionProblem& p,
+      const Parameters& params)
       : DirichletBoundaryConditionBase(
             p.getFiniteElementDiscretization(),
-            getBoundariesIdentifiers(throwing, p, params, false),
-            get<size_type>(throwing, params, "Component")),
-        loading_evolution(dirichletLoadingEvolution(p, params)) {
-    checkParameters(throwing, params,
+            getBoundariesIdentifiers(
+                throwing, p,
+                validatedParameters(
+                    throwing, params,
                     std::vector<std::string>{"Boundary", "Boundaries",
-                                             "Component", "LoadingEvolution"});
+                                             "Component", "LoadingEvolution"}),
+                false),
+            get<size_type>(
+                throwing,
+                validatedParameters(
+                    throwing, params,
+                    std::vector<std::string>{"Boundary", "Boundaries",
+                                             "Component", "LoadingEvolution"}),
+                "Component")),
+        loading_evolution(dirichletLoadingEvolution(
+            ctx,
+            p,
+            validatedParameters(
+                throwing, params,
+                std::vector<std::string>{"Boundary", "Boundaries",
+                                         "Component", "LoadingEvolution"}))) {
   }  // end of UniformDirichletBoundaryCondition
 
   UniformDirichletBoundaryCondition::UniformDirichletBoundaryCondition(

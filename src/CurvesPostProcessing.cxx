@@ -15,8 +15,30 @@
 #include "MFEMMGIS/PhysicalSystem.hxx"
 #include "MFEMMGIS/PostProcessing/AbstractCurve.hxx"
 #include "MFEMMGIS/PostProcessing/CurvesPostProcessing.hxx"
+#include "MFEMMGIS/Utilities/ParametersValidator.hxx"
 
 namespace mfem_mgis {
+
+  //! \brief validate the parameters and return them: this allows the
+  //! constructors to validate the parameters before those are consumed by the
+  //! member initializers
+  template <typename AllowedKeys>
+  static const Parameters& validatedParameters(
+      attributes::Throwing may_throw, const Parameters& params,
+      const AllowedKeys& allowed) {
+    auto validator = ParametersValidator{};
+    if constexpr (requires { allowed.begin()->second; }) {
+      for (const auto& [k, d] : allowed) {
+        validator.add(k, d);
+      }
+    } else {
+      for (const auto& k : allowed) {
+        validator.add(k);
+      }
+    }
+    validator.validate(may_throw, params);
+    return params;
+  }  // end of validatedParameters
 
   std::map<std::string, std::string>
   CurvesPostProcessing::getParametersDescription() noexcept {
@@ -42,11 +64,17 @@ namespace mfem_mgis {
         writer(ctx,
                ps,
                extract(
-                   throwing, params, CurvesWriter::getParametersDescription())),
-        executeInitialPostProcessing(get_if<bool>(
-            throwing, params, "ExecuteInitialPostProcessing", true)) {
-    checkParameters(throwing, params,
-                    CurvesPostProcessing::getParametersDescription());
+                   throwing,
+                   validatedParameters(
+                       throwing, params,
+                       CurvesPostProcessing::getParametersDescription()),
+                   CurvesWriter::getParametersDescription())),
+        executeInitialPostProcessing(
+            get_if<bool>(throwing,
+                         validatedParameters(
+                             throwing, params,
+                             CurvesPostProcessing::getParametersDescription()),
+                         "ExecuteInitialPostProcessing", true)) {
   }  // end of CurvesPostProcessing
 
   std::string CurvesPostProcessing::getName() const noexcept {

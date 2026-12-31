@@ -172,8 +172,9 @@ namespace mfem_mgis {
       const FiniteElementDiscretization& fed,
       const Hypothesis h,
       const Parameters& p) {
-    checkParameters(throwing, p,
-                    NonLinearEvolutionProblem::getParametersList());
+    auto validator = ParametersValidator{}.add(
+        NonLinearEvolutionProblem::getParametersList());
+    validator.validate(throwing, p);
     if (contains(p, NonLinearEvolutionProblem::HypothesisParameter)) {
       raise("parameter '" +
             std::string{NonLinearEvolutionProblem::HypothesisParameter} +

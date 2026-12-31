@@ -12,6 +12,7 @@
 #include "MFEMMGIS/AbstractModel.hxx"
 #include "MFEMMGIS/NonLinearModel.hxx"
 #include "MFEMMGIS/CouplingSchemeBase.hxx"
+#include "MFEMMGIS/Utilities/ParametersValidator.hxx"
 
 namespace mfem_mgis {
 
@@ -53,9 +54,12 @@ namespace mfem_mgis {
                                          const Parameters &parameters)
       : fespaces_manager(m) {
     auto or_raise = ctx.getThrowingFailureHandler();
-    checkParameters(ctx, parameters,
-                    CouplingSchemeBase::getParametersDescription()) |
-        or_raise;
+    auto validator = ParametersValidator{};
+    for (const auto& [k, d] : CouplingSchemeBase::getParametersDescription()) {
+      validator.add(k, d);
+    }
+    validator.validate(ctx, parameters) | or_raise;
+
     handleCouplingItemParameters(ctx, *this, parameters) | or_raise;
   }  // end of CouplingSchemeBase
 

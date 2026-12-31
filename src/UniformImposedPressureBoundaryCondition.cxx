@@ -36,6 +36,38 @@
 
 namespace mfem_mgis {
 
+  //! \brief validate the parameters of the pressure boundary condition and
+  //! return them: this allows the constructor to validate the parameters
+  //! before those are consumed by the member initializers
+  static const Parameters& validatedParameters(attributes::Throwing may_throw,
+                                               const Parameters& params) {
+    auto validator =
+        ParametersValidator{}
+            .addIncompatibleParametersList(
+                std::map<std::string, std::string>{
+                    {"Boundary",
+                     "identifier, name or regular expression selecting the "
+                     "boundary on which the pressure is applied"},
+                    {"Boundaries",
+                     "identifiers, names or regular expressions selecting the "
+                     "boundaries on which the pressure is applied"}},
+                {.required = true})
+            .add<std::string, real, Parameters,
+                 std::function<real(const real)>>(
+                "LoadingEvolution",
+                "name of a loading evolution registered in the problem, "
+                "constant value of the imposed pressure, specification of a "
+                "loading evolution or function returning the imposed pressure",
+                {.required = true})
+            .add<bool>(
+                "SmallStrainHypothesis",
+                "if true, the pressure is applied along the normals of the "
+                "boundary in the initial configuration and it does not follow "
+                "the deformation");
+    validator.validate(may_throw, params);
+    return params;
+  }  // end of validatedParameters
+
   /*!
    * \brief compute the cross product of two three dimensional vectors
    * \param[in] a: first vector
@@ -203,16 +235,6 @@ namespace mfem_mgis {
       }
     }  // end of computeAreaVector
     /*!
-     * \brief compute the radius of the integration point
-     *
-     * The radius is the first coordinate of the physical position of the
-     * integration point. If the small strain hypothesis holds, the boundary
-     * is not deformed: the radius is the first coordinate of the physical
-     * position of the integration point in the initial configuration.
-     * Otherwise, the pressure follows the deformation: the radius is the
-     * first coordinate of the physical position of the integration point in
-     * the deformed configuration.
-     *
      * \param[in] tr: finite element transformation
      * \param[in] ip: integration point
      * \param[in] u: unknowns associated with the element
@@ -636,39 +658,21 @@ namespace mfem_mgis {
 
   UniformImposedPressureBoundaryCondition::
       UniformImposedPressureBoundaryCondition(
+          Context& ctx,
           AbstractNonLinearEvolutionProblem &p, const Parameters &params)
       : finiteElementDiscretization(p.getFiniteElementDiscretization()),
-        bids(getBoundariesIdentifiers(throwing, p, params, false)),
-        loading_evolution(p, params, "LoadingEvolution"),
+        bids(getBoundariesIdentifiers(
+            throwing, p, validatedParameters(may_throw, params), false)),
+        loading_evolution(ctx, p, validatedParameters(may_throw, params),
+                          "LoadingEvolution"),
         small_strain_hypothesis(
-            contains(params, "SmallStrainHypothesis")
-                ? get<bool>(may_throw, params, "SmallStrainHypothesis")
+            contains(validatedParameters(may_throw, params),
+                     "SmallStrainHypothesis")
+                ? get<bool>(may_throw,
+                            validatedParameters(may_throw, params),
+                            "SmallStrainHypothesis")
                 : false),
         nfi(new UniformImposedPressureNonlinearFormIntegrator) {
-    auto validator =
-        ParametersValidator{}
-            .addIncompatibleParametersList(
-                std::map<std::string, std::string>{
-                    {"Boundary",
-                     "identifier, name or regular expression selecting the "
-                     "boundary on which the pressure is applied"},
-                    {"Boundaries",
-                     "identifiers, names or regular expressions selecting the "
-                     "boundaries on which the pressure is applied"}},
-                {.required = true})
-            .add<std::string, real, Parameters,
-                 std::function<real(const real)>>(
-                "LoadingEvolution",
-                "name of a loading evolution registered in the problem, "
-                "constant value of the imposed pressure, specification of a "
-                "loading evolution or function returning the imposed pressure",
-                {.required = true})
-            .add<bool>(
-                "SmallStrainHypothesis",
-                "if true, the pressure is applied along the normals of the "
-                "boundary in the initial configuration and it does not follow "
-                "the deformation");
-    validator.validate(may_throw, params);
     if ((!this->small_strain_hypothesis) &&
         (p.getHypothesis() == Hypothesis::PLANESTRESS)) {
       raise("UniformImposedPressureBoundaryCondition: the finite strain "

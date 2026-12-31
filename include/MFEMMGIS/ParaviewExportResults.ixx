@@ -9,16 +9,62 @@
  * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
-#ifndef LIB_MFEMMGIS_PARAVIEWEXPORTRESULTS_IXX
-#define LIB_MFEMMGIS_PARAVIEWEXPORTRESULTS_IXX
+#ifndef LIB_MFEM_MGIS_PARAVIEWEXPORTRESULTS_IXX
+#define LIB_MFEM_MGIS_PARAVIEWEXPORTRESULTS_IXX
 
 #include "mfem.hpp"
 #include "MGIS/Profiling.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblemImplementation.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
+#include "MFEMMGIS/Utilities/ParametersValidator.hxx"
 #include <MFEMMGIS/Profiler.hxx>
 
 namespace mfem_mgis {
+
+  //! \brief validate the parameters and return them: this allows the
+  //! constructors to validate the parameters before those are consumed by the
+  //! member initializers
+  template <typename AllowedKeys>
+  static const Parameters& validatedParaviewExportParameters(
+      attributes::Throwing may_throw, const Parameters& params,
+      const AllowedKeys& allowed) {
+    auto validator = ParametersValidator{};
+    if constexpr (requires { allowed.begin()->second; }) {
+      for (const auto& [k, d] : allowed) {
+        validator.add(k, d);
+      }
+    } else {
+      for (const auto& k : allowed) {
+        validator.add(k);
+      }
+    }
+    validator.validate(may_throw, params);
+    return params;
+  }  // end of validatedParaviewExportParameters
+
+  //! \brief the parameters accepted by the Paraview export post-processing
+  static const std::map<std::string, std::string>& paraviewExportAllowedParameters() {
+    static const std::map<std::string, std::string> allowed{
+        {"OutputFileName", "name of the output file"},
+        {"OutputFieldName",
+         "name of the exported field (optional, 'u' by default)"},
+        {"Material", "material on which the results are exported (optional)"},
+        {"Materials", "materials on which the results are exported (optional)"},
+        {"Boundary", "boundary on which the results are exported (optional)"},
+        {"Boundaries",
+         "boundaries on which the results are exported (optional)"},
+        {"Verbosity",
+         "verbosity level (optional). If greater than or equal to 1, "
+         "information about the submesh used for the export is "
+         "printed"},
+        {"ExecuteInitialPostProcessing",
+         "boolean stating if the results shall be exported at the "
+         "initial time of the simulation (optional, true by default)"},
+        {"HighOrderOutput",
+         "boolean stating if the results shall be exported using "
+         "high-order elements (optional, false by default)"}};
+    return allowed;
+  }  // end of paraviewExportAllowedParameters
 
   /*!
    * \brief print the number of vertices and elements of the mesh
@@ -46,38 +92,20 @@ namespace mfem_mgis {
       mgis::Context& ctx,
       NonLinearEvolutionProblemImplementation<parallel>& pb,
       const Parameters& params)
-      : exporter(get<std::string>(throwing, params, "OutputFileName")),
+      : exporter(get<std::string>(
+            throwing, validatedParaviewExportParameters(throwing, params,
+                                          paraviewExportAllowedParameters()),
+            "OutputFileName")),
         result(&pb.getFiniteElementSpace()),
         cycle(0),
-        shallExecuteInitialPostProcessing(get_if<bool>(
-            throwing, params, "ExecuteInitialPostProcessing", true)) {
+        shallExecuteInitialPostProcessing(
+            get_if<bool>(throwing,
+                         validatedParaviewExportParameters(throwing, params,
+                                             paraviewExportAllowedParameters()),
+                         "ExecuteInitialPostProcessing", true)) {
     //
     CatchTimeSection(ctx, "ParaviewExportResults::Constructor");
     //
-    checkParameters(
-        throwing, params,
-        std::map<std::string, std::string>{
-            {"OutputFileName", "name of the output file"},
-            {"OutputFieldName",
-             "name of the exported field (optional, 'u' by default)"},
-            {"Material",
-             "material on which the results are exported (optional)"},
-            {"Materials",
-             "materials on which the results are exported (optional)"},
-            {"Boundary",
-             "boundary on which the results are exported (optional)"},
-            {"Boundaries",
-             "boundaries on which the results are exported (optional)"},
-            {"Verbosity",
-             "verbosity level (optional). If greater than or equal to 1, "
-             "information about the submesh used for the export is "
-             "printed"},
-            {"ExecuteInitialPostProcessing",
-             "boolean stating if the results shall be exported at the "
-             "initial time of the simulation (optional, true by default)"},
-            {"HighOrderOutput",
-             "boolean stating if the results shall be exported using "
-             "high-order elements (optional, false by default)"}});
     //
     auto or_raise = ctx.getThrowingFailureHandler();
     //
@@ -243,4 +271,4 @@ namespace mfem_mgis {
 
 }  // end of namespace mfem_mgis
 
-#endif /* LIB_MFEMMGIS_PARAVIEWEXPORTRESULTS_IXX */
+#endif /* LIB_MFEM_MGIS_PARAVIEWEXPORTRESULTS_IXX */

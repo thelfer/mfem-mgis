@@ -14,14 +14,14 @@
 #include "MFEMMGIS/LoopCouplingScheme.hxx"
 #include "MFEMMGIS/PostProcessing/AbstractPostProcessing.hxx"
 #include "MFEMMGIS/PhysicalSystem.hxx"
+#include "MFEMMGIS/Utilities/ParametersValidator.hxx"
 
 namespace mfem_mgis {
 
   //! \brief build a finite element spaces manager on top of a mesh
   //! discretization
   static FiniteElementSpacesManager buildFiniteElementSpacesManager(
-      const MeshDiscretization &m, const Parameters &parameters) {
-    mgis::Context ctx;
+      Context &ctx, const MeshDiscretization &m, const Parameters &parameters) {
     return FiniteElementSpacesManager(
         ctx, m,
         extract(throwing, parameters,
@@ -33,9 +33,10 @@ namespace mfem_mgis {
       : fespaces_manager(FiniteElementSpacesManager(ctx, parameters)) {
   }  // end of PhysicalSystem
 
-  PhysicalSystem::PhysicalSystem(const MeshDiscretization &m,
+  PhysicalSystem::PhysicalSystem(Context &ctx,
+                                 const MeshDiscretization &m,
                                  const Parameters &parameters)
-      : fespaces_manager(buildFiniteElementSpacesManager(m, parameters)) {
+      : fespaces_manager(buildFiniteElementSpacesManager(ctx, m, parameters)) {
   }  // end of PhysicalSystem
 
   std::optional<std::string> PhysicalSystem::describe(
@@ -49,7 +50,11 @@ namespace mfem_mgis {
         {"PostProcessings", "list of post-processings"},
         {"Header", "boolean stating if headers shall be displayed"},
         {"HeaderLevel", "level of headers (integer)"}};
-    if (!checkParameters(ctx, parameters, options)) {
+    auto validator = ParametersValidator{};
+    for (const auto& [k, d] : options) {
+      validator.add(k, d);
+    }
+    if (!validator.validate(ctx, parameters)) {
       return {};
     }
     const auto oho = get_if<bool>(ctx, parameters, "HelpOptions", false);

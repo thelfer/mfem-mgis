@@ -18,6 +18,7 @@
 #include "MFEMMGIS/GridFunctionInterpolator.hxx"
 #endif /* MFEMMGIS_HAVE_GSLIBGRIDFUNCTIONINTERPOLATOR */
 #include "MFEMMGIS/PostProcessing/GridFunctionValuesCurve.hxx"
+#include "MFEMMGIS/Utilities/ParametersValidator.hxx"
 
 namespace mfem_mgis {
 
@@ -41,8 +42,12 @@ namespace mfem_mgis {
 #pragma message("shall check that ps and manager are compatible")
 #ifdef MFEMMGIS_HAVE_GSLIBGRIDFUNCTIONINTERPOLATOR
     auto or_raise = ctx.getThrowingFailureHandler();
-    checkParameters(throwing, parameters,
-                    GridFunctionValuesCurve::getParametersDescription());
+    auto validator = ParametersValidator{};
+    for (const auto& [k, d] : GridFunctionValuesCurve::getParametersDescription()) {
+      validator.add(k, d);
+    }
+    validator.validate(throwing, parameters);
+
     if (contains(parameters, "Points")) {
       const auto &m = this->physicalSystem.getMeshDiscretization();
       const auto d = getSpaceDimension(m);
@@ -168,7 +173,7 @@ namespace mfem_mgis {
 #endif /* MFEMMGIS_HAVE_GSLIBGRIDFUNCTIONINTERPOLATOR */
     }
 #ifdef MFEMMGIS_HAVE_GSLIBGRIDFUNCTIONINTERPOLATOR
-    if (!this->interpolator.has_value()) {
+    if (isInvalid(this->interpolator)) {
       auto ointerpolator = [this, &ctx] {
         if (std::holds_alternative<std::vector<Point<2>>>(this->points)) {
           return construct<GridFunctionInterpolator>(

@@ -23,6 +23,7 @@
 #include "MFEMMGIS/Parameter.hxx"
 #include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/TimeStep.hxx"
+#include "MFEMMGIS/Utilities/ParametersValidator.hxx"
 
 namespace mfem_mgis {
 
@@ -79,6 +80,11 @@ namespace mfem_mgis {
                       .getFiniteElementDiscretization()
                       .getFiniteElementSpacesManager()),
         problem(p) {
+    auto validator = ParametersValidator{}.add(std::vector<std::string>{
+        MaterialParameter, SourceVariableParameter, TargetVariableParameter,
+        CharacteristicLengthParameter, LinearSolverParameter,
+        LinearSolverParametersParameter});
+    validator.validate(throwing, parameters);
     this->material_name =
         get<std::string>(throwing, parameters, MaterialParameter);
     this->source_variable =
@@ -104,15 +110,6 @@ namespace mfem_mgis {
                      {"AbsoluteTolerance", 0.},
                      {"MaximumNumberOfIterations", 1000}};
     }
-    checkParameters(throwing,
-                    parameters,
-                    std::vector<std::string>{
-                        MaterialParameter,
-                        SourceVariableParameter,
-                        TargetVariableParameter,
-                        CharacteristicLengthParameter,
-                        LinearSolverParameter,
-                        LinearSolverParametersParameter});
   }  // end of L2ProjectionModel::L2ProjectionModel
 
   std::string L2ProjectionModel::getName() const noexcept {
