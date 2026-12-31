@@ -37,8 +37,9 @@ python path.
   element types of the ptest cases. The radial displacements at the inner
   and outer boundaries are compared to the Lamé solution, with the
   tolerances of the ptest function tests. The stress profile checks of the
-  ptest cases are not reproduced yet: the coordinates of the integration
-  points are not exposed to python.
+  ptest cases are not reproduced yet: they can now be reproduced with the
+  `getCoordinates` function, which returns the coordinates of the
+  integration points, as shown by the `pressurized-pipe-orthotropic` case.
 - `pressurized-pipe-end-cap`: the end cap effect test cases of the ptest
   suite (`castemisotropic-elastic2-linear` and
   `castemisotropic-elastic2-quadratic`): the same pipe and the same
@@ -60,18 +61,31 @@ python path.
   same Hencky strain measure. The finite strain corrections are of the
   order of the strains and are absorbed by the tolerance of the ptest
   function tests (5e-10 m).
+- `pressurized-pipe-orthotropic`: the orthotropic elastic test cases of the
+  ptest suite (`castemorthotropic-elastic-linear` and
+  `castemorthotropic-elastic-quadratic`): the same pipe made of an
+  orthotropic material, loaded by inner and outer pressures with a
+  vanishing resultant axial force. The stress and strain profiles are
+  computed at the Gauss points, whose coordinates are returned by the
+  `getCoordinates` function applied to the quadrature space of the
+  material, and compared row by row with the reference profiles shipped
+  with mtest, with the tolerances of the ptest profile tests (1e-3 Pa for
+  the stresses and 1e-14 for the strains). The first material axis is
+  built as a field over the quadrature space of the material with the
+  `getPartialQuadratureSpace`, `getCoordinates` and
+  `PartialQuadratureFunction` functions: the radial alignment of the
+  material corresponds to a constant field, but the mechanism supports
+  position-dependent axes. The `ShearModulus12` property, which the ptest
+  cases do not declare, has no influence on the solution by symmetry of
+  the axisymmetrical solution: a fake value is computed with the isotropic
+  formula. The original ptest cases are shipped alongside the script for
+  reference.
 
 ## Remaining cases
 
 The audit commented on issue #622 lists the remaining ptest cases and the
 prerequisites that block them:
 
-- the orthotropic elastic cases (`castemorthotropic-elastic-linear` and
-  `castemorthotropic-elastic-quadratic`) are portable: their ptest checks
-  are stress and strain profile comparisons against the mtest reference
-  profiles, which require new reference values, as for the elasticity
-  cases: the coordinates of the integration points are not exposed to
-  python;
 - the orthotropic cases with an imposed axial force
   (`castemorthotropic-elastic2-*`) are exact only under the
   `AxisymmetricalGeneralisedPlaneStrain` hypothesis, whose behaviour
