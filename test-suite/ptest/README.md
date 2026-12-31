@@ -9,9 +9,12 @@ follows the convention used by TFEL: it contains the source files and a
 The audit commented on issue #622 lists the ptest cases that can be
 reproduced and the prerequisites that block the others. The tridimensional
 reproduction is documented in the same issue: the pressurized pipe is
-modelled as a sector of hollow cylinder. Here the cases are reproduced
-under the axisymmetrical hypothesis: the pipe is modelled as its meridian
-section, which removes the rigid body modes of the full cylinder.
+modelled as a sector of hollow cylinder. Most cases are reproduced under
+the axisymmetrical hypothesis: the pipe is modelled as its meridian
+section, which removes the rigid body modes of the full cylinder. The
+`pressurized-pipe-3d` case reproduces the elasticity family under the
+`Tridimensional` hypothesis, on the 22.5 degree sector wedge of the
+tridimensional prototype.
 
 ## Running the test-suite
 
@@ -85,6 +88,21 @@ python path.
   the axisymmetrical solution: a fake value is computed with the isotropic
   formula. The original ptest cases are shipped alongside the script for
   reference.
+- `pressurized-pipe-3d`: the castem elasticity test cases reproduced in
+  three dimensions under the `Tridimensional` hypothesis: the pipe is
+  modelled as a 22.5 degree sector wedge, which removes the rigid body
+  modes of the full cylinder through the symmetry boundary conditions
+  (`ImposedNormalDisplacement` on the two flat faces, which are not
+  aligned with the cartesian axes). The radial displacements at the inner
+  and outer boundaries are compared to the Lamé solution, with the mean
+  values over the nodes away from the constrained bottom face: the
+  tridimensional discretization of the wedge is much less accurate than
+  the axisymmetrical one, since the curved boundaries are approximated by
+  straight faces on the first-order mesh (geometric error: 1.1e-8 m at the
+  linear order, 1.6e-9 m at the quadratic and cubic orders), so the
+  tolerances are larger than those of the ptest function tests. The stress
+  profile checks are not reproduced: the Gauss points of the unstructured
+  wedge mesh do not align with any reference profile.
 
 ## Remaining cases
 
