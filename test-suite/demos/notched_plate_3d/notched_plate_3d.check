@@ -1,0 +1,10 @@
+@Command "@mfront@ --obuild --interface=generic SwiftVoce-CowperSymonds.mfront";
+@Command "@python@ notched_plate_3d.py";
+
+// the reaction on the loaded boundary is compared to the reference
+// solution: the first column is the time and the three next columns are the
+// x, y and z components of the resultant of the internal forces. The y
+// component is the tensile force
+@TestType Relative;
+@Precision 1.e-6;
+@Test "reference/force.res" "force.res" 1 2 3 4;
