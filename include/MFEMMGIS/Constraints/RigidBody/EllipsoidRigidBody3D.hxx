@@ -14,7 +14,7 @@
 #include <array>
 #include <optional>
 
-#include "MFEMMGIS/Constraints/RigidBody/AbstractRigidBody3D.hxx"
+#include "MFEMMGIS/Constraints/RigidBody/RigidBody3DBase.hxx"
 #include "MFEMMGIS/Constraints/RigidBody/RigidBodyMotion3D.hxx"
 
 namespace mfem_mgis {
@@ -41,7 +41,7 @@ namespace mfem_mgis {
    * \note unlike the plane and the sphere, here the normal is evaluated at the
    * point of the ellipsoid closest to `x`, not at `x` itself.
    */
-  struct MFEM_MGIS_EXPORT EllipsoidRigidBody3D : public AbstractRigidBody3D {
+  struct MFEM_MGIS_EXPORT EllipsoidRigidBody3D : public RigidBody3DBase {
     /*!
      * \brief named arguments of the ellipsoid
      * \note the fields mirror the constructor parameters; they allow the body

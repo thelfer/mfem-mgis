@@ -13,7 +13,7 @@
 
 #include <optional>
 
-#include "MFEMMGIS/Constraints/RigidBody/AbstractRigidBody2D.hxx"
+#include "MFEMMGIS/Constraints/RigidBody/RigidBody2DBase.hxx"
 #include "MFEMMGIS/Constraints/RigidBody/RigidBodyMotion2D.hxx"
 
 namespace mfem_mgis {
@@ -37,7 +37,7 @@ namespace mfem_mgis {
    * For a line the closest point and the normal do not depend on `x`, so this
    * is the exact finite-strain treatment (no linearisation).
    */
-  struct MFEM_MGIS_EXPORT LineRigidBody2D : public AbstractRigidBody2D {
+  struct MFEM_MGIS_EXPORT LineRigidBody2D : public RigidBody2DBase {
     /*!
      * \brief named arguments of the line
      * \note the fields mirror the constructor parameters; they allow the body

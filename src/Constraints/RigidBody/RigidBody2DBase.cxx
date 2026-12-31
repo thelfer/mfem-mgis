@@ -1,19 +1,19 @@
 /*!
- * \file   src/Constraints/RigidBody/AbstractRigidBody2D.cxx
- * \brief  implementation of AbstractRigidBody2D
+ * \file   src/Constraints/RigidBody/RigidBody2DBase.cxx
+ * \brief  implementation of RigidBody2DBase
  * \author Thomas Helfer
- * \date   26/12/2026
+ * \date   31/12/2026
  * \copyright Copyright (C) 2020-present CEA.
  * Use, modification and distribution are subject to the GNU Lesser General
  * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
-#include "MFEMMGIS/Constraints/RigidBody/AbstractRigidBody2D.hxx"
+#include "MFEMMGIS/Constraints/RigidBody/RigidBody2DBase.hxx"
 
 namespace mfem_mgis {
 
   std::optional<tfel::math::tmatrix<2, 2, real>>
-  AbstractRigidBody2D::distanceHessian(const Point<2>& x, real t)
+  RigidBody2DBase::distanceHessian(const Point<2>& x, real t)
       const noexcept {
     (void)x;
     (void)t;
@@ -22,6 +22,6 @@ namespace mfem_mgis {
     // contact normal still following the deformed position of the nodes, see
     // the warning of RigidBodyUnilateralContact
     return std::nullopt;
-  }  // end of distanceHessian
+  }  // end of RigidBody2DBase::distanceHessian
 
 }  // end of namespace mfem_mgis

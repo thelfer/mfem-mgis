@@ -14,7 +14,7 @@
 #include <array>
 #include <optional>
 
-#include "MFEMMGIS/Constraints/RigidBody/AbstractRigidBody2D.hxx"
+#include "MFEMMGIS/Constraints/RigidBody/RigidBody2DBase.hxx"
 #include "MFEMMGIS/Constraints/RigidBody/RigidBodyMotion2D.hxx"
 
 namespace mfem_mgis {
@@ -42,7 +42,7 @@ namespace mfem_mgis {
    * \note unlike the line and the circle, here the normal is evaluated at the
    * point of the ellipse closest to `x`, not at `x` itself.
    */
-  struct MFEM_MGIS_EXPORT EllipseRigidBody2D : public AbstractRigidBody2D {
+  struct MFEM_MGIS_EXPORT EllipseRigidBody2D : public RigidBody2DBase {
     /*!
      * \brief named arguments of the ellipse
      * \note the fields mirror the constructor parameters; they allow the body

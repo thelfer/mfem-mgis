@@ -13,7 +13,7 @@
 
 #include <optional>
 
-#include "MFEMMGIS/Constraints/RigidBody/AbstractRigidBody3D.hxx"
+#include "MFEMMGIS/Constraints/RigidBody/RigidBody3DBase.hxx"
 #include "MFEMMGIS/Constraints/RigidBody/RigidBodyMotion3D.hxx"
 
 namespace mfem_mgis {
@@ -38,7 +38,7 @@ namespace mfem_mgis {
    * For a plane the closest point and the normal do not depend on `x`, so this
    * is the exact finite-strain treatment (no linearisation).
    */
-  struct MFEM_MGIS_EXPORT PlaneRigidBody3D : public AbstractRigidBody3D {
+  struct MFEM_MGIS_EXPORT PlaneRigidBody3D : public RigidBody3DBase {
     /*!
      * \brief named arguments of the plane
      * \note the fields mirror the constructor parameters; they allow the body

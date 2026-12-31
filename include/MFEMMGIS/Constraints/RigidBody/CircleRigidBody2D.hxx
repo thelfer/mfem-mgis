@@ -13,7 +13,7 @@
 
 #include <optional>
 
-#include "MFEMMGIS/Constraints/RigidBody/AbstractRigidBody2D.hxx"
+#include "MFEMMGIS/Constraints/RigidBody/RigidBody2DBase.hxx"
 #include "MFEMMGIS/Constraints/RigidBody/RigidBodyMotion2D.hxx"
 
 namespace mfem_mgis {
@@ -38,7 +38,7 @@ namespace mfem_mgis {
    * \note the normal is evaluated at the point of the circle closest to `x`;
    * for a circle this is the radial direction.
    */
-  struct MFEM_MGIS_EXPORT CircleRigidBody2D : public AbstractRigidBody2D {
+  struct MFEM_MGIS_EXPORT CircleRigidBody2D : public RigidBody2DBase {
     /*!
      * \brief named arguments of the circle
      * \note the fields mirror the constructor parameters; they allow the body

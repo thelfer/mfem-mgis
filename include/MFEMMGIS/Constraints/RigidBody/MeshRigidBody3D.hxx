@@ -14,7 +14,7 @@
 #include <optional>
 #include <vector>
 #include <mfem/mesh/mesh.hpp>
-#include "MFEMMGIS/Constraints/RigidBody/AbstractRigidBody3D.hxx"
+#include "MFEMMGIS/Constraints/RigidBody/RigidBody3DBase.hxx"
 #include "MFEMMGIS/Constraints/RigidBody/MeshFacets.hxx"
 #include "MFEMMGIS/Constraints/RigidBody/RigidBodyMotion3D.hxx"
 
@@ -63,7 +63,7 @@ namespace mfem_mgis {
    * process to the next.
    * \see MeshRigidBody2D, MeshFacets
    */
-  struct MFEM_MGIS_EXPORT MeshRigidBody3D : public AbstractRigidBody3D {
+  struct MFEM_MGIS_EXPORT MeshRigidBody3D : public RigidBody3DBase {
     /*!
      * \brief named arguments of the body
      * \note the fields mirror the constructor parameters; they allow the body

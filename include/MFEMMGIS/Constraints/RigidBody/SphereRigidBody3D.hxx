@@ -13,7 +13,7 @@
 
 #include <optional>
 
-#include "MFEMMGIS/Constraints/RigidBody/AbstractRigidBody3D.hxx"
+#include "MFEMMGIS/Constraints/RigidBody/RigidBody3DBase.hxx"
 #include "MFEMMGIS/Constraints/RigidBody/RigidBodyMotion3D.hxx"
 
 namespace mfem_mgis {
@@ -37,7 +37,7 @@ namespace mfem_mgis {
    * \note the normal is evaluated at the point of the sphere closest to `x`;
    * for a sphere this is the radial direction.
    */
-  struct MFEM_MGIS_EXPORT SphereRigidBody3D : public AbstractRigidBody3D {
+  struct MFEM_MGIS_EXPORT SphereRigidBody3D : public RigidBody3DBase {
     /*!
      * \brief named arguments of the sphere
      * \note the fields mirror the constructor parameters; they allow the body

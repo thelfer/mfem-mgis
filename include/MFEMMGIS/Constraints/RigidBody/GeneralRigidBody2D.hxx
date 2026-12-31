@@ -15,7 +15,7 @@
 #include <functional>
 #include <optional>
 
-#include "MFEMMGIS/Constraints/RigidBody/AbstractRigidBody2D.hxx"
+#include "MFEMMGIS/Constraints/RigidBody/RigidBody2DBase.hxx"
 #include "MFEMMGIS/Constraints/RigidBody/RigidBodyMotion2D.hxx"
 
 namespace mfem_mgis {
@@ -54,7 +54,7 @@ namespace mfem_mgis {
    * \warning the sign of `d` follows the orientation chosen by the user for
    * `f`; `f` must be positive on the side where the elastic body lies.
    */
-  struct MFEM_MGIS_EXPORT GeneralRigidBody2D : public AbstractRigidBody2D {
+  struct MFEM_MGIS_EXPORT GeneralRigidBody2D : public RigidBody2DBase {
     /*!
      * \brief constructor, for an implicit surface depending on the time
      * \param[in] f: the implicit function defining the outer surface,

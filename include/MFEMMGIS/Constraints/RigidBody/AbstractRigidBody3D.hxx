@@ -61,7 +61,7 @@ namespace mfem_mgis {
     //! normal still follows the deformed position of the nodes, but the
     //! iterations converge linearly, or diverge if the surface is concave
     [[nodiscard]] virtual std::optional<tfel::math::tmatrix<3, 3, real>>
-    distanceHessian(const Point<3>& x, real t) const noexcept;
+    distanceHessian(const Point<3>& x, real t) const noexcept = 0;
     //! \brief velocity of the body material point at the contact, at time `t`
     [[nodiscard]] virtual Point<3> velocity(const Point<3>& x,
                                             real t) const noexcept = 0;
