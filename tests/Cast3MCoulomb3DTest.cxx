@@ -60,6 +60,7 @@
 
 #include <array>
 #include <cmath>
+#include <cstdlib>
 #include <iostream>
 #include <limits>
 #include <string>
@@ -182,20 +183,54 @@ namespace {
       // nodes of the deep shear front into a period-2 release/reactivation
       // orbit; the parameter is gone. The
       // back-computed bound requires a tighter Newton tolerance, see below
-      contact->setStrategySpecifications(
-          mfem_mgis::StrategySpecifications{
-              .strategy = mfem_mgis::Strategy::Elimination,
-              .method =
-                  mfem_mgis::defaultMethodOf(mfem_mgis::Strategy::Elimination),
-              .method_parameters = mfem_mgis::Parameters{}});
+      contact->setStrategySpecifications(mfem_mgis::StrategySpecifications{
+          .strategy = mfem_mgis::Strategy::Elimination,
+          .method =
+              mfem_mgis::defaultMethodOf(mfem_mgis::Strategy::Elimination),
+          .method_parameters = mfem_mgis::Parameters{}});
     } else {
       contact->setStrategy(mfem_mgis::Strategy::LagrangeMultipliers);
     }
-    contact->setFrictionModel(
-        ctx, mfem_mgis::dict{{"Coulomb",
-                              mfem_mgis::dict{{"Method", "AugmentedLagrangian"},
-                                              {"FrictionCoefficient", mu_f}}}}) |
-        or_die;
+    // the interior point resolution of the Coulomb friction law (issue
+    // #599): selected by the
+    // MFEM_MGIS_IPM_FRICTION environment variable (the registration with
+    // the environment variable is Cast3MCoulomb3DTestIPM), Lagrange
+    // multipliers route: the barrier law carries no augmentation parameter,
+    // and the reactions are checked against the same Cast3M reference values
+    // as the augmented Lagrangian runs. Both routes are available in the
+    // sequential and in the parallel computations (the friction unknowns and
+    // the contact SOCCP are resolved per process, the barrier schedule and
+    // the SOCCP driver are driven in lockstep), see issue #599
+    const bool ipm_friction =
+        (getenv("MFEM_MGIS_IPM_FRICTION") != nullptr) && (!is_elimination);
+    // the full contact-friction interior point resolution (issue #599,
+    // scope 2): the same environment variable
+    // pattern, selecting the reduced SOCCP path following that resolves the
+    // contact membership and the friction state together
+    const bool ipm_contact =
+        (getenv("MFEM_MGIS_IPM_CONTACT") != nullptr) && (!is_elimination);
+    if (ipm_contact) {
+      contact->setFrictionModel(
+          ctx,
+          mfem_mgis::dict{
+              {"Coulomb", mfem_mgis::dict{{"Method", "InteriorPointContact"},
+                                          {"FrictionCoefficient", mu_f}}}}) |
+          or_die;
+    } else if (ipm_friction) {
+      contact->setFrictionModel(
+          ctx,
+          mfem_mgis::dict{
+              {"Coulomb", mfem_mgis::dict{{"Method", "InteriorPoint"},
+                                          {"FrictionCoefficient", mu_f}}}}) |
+          or_die;
+    } else {
+      contact->setFrictionModel(
+          ctx,
+          mfem_mgis::dict{
+              {"Coulomb", mfem_mgis::dict{{"Method", "AugmentedLagrangian"},
+                                          {"FrictionCoefficient", mu_f}}}}) |
+          or_die;
+    }
     const auto zero = [](const mfem_mgis::real, const mfem_mgis::real,
                          const mfem_mgis::real,
                          const mfem_mgis::real) { return mfem_mgis::real{}; };
@@ -227,10 +262,10 @@ namespace {
     // 1e-5 gives ~1.8x fewer internal solves than 1e-10. The cap leaves
     // room for the parallel linear convergence of the friction front
     // (J_uc^f is sequential-only, issue #585)
-    const auto rel_tol = parameters.relative_tolerance > 0
-                             ? parameters.relative_tolerance
-                             : (is_elimination ? mfem_mgis::real{1e-8}
-                                               : mfem_mgis::real{1e-5});
+    const auto rel_tol =
+        parameters.relative_tolerance > 0
+            ? parameters.relative_tolerance
+            : (is_elimination ? mfem_mgis::real{1e-8} : mfem_mgis::real{1e-5});
     problem.setSolverParameters(ctx, {{"VerbosityLevel", 0},
                                       {"RelativeTolerance", rel_tol},
                                       {"AbsoluteTolerance", 1e-14},
@@ -297,6 +332,39 @@ namespace {
     auto lambda_max = mfem_mgis::real{0.0};
     auto bound_excess = mfem_mgis::real{0.0};
     auto n_active = 0;
+    // the reduced SOCCP (scope 2): no row is exposed and the multipliers do
+    // not exist: the per-node normal and tangential reactions are read from
+    // the forces resolved by the path following
+    mfem::Vector ip_P{};
+    mfem::Vector ip_T{};
+    const auto ip_contact =
+        contact_ptr->hasInteriorPointContactResolution() &&
+        contact_ptr->getInteriorPointContactForces(ip_P, ip_T);
+    if (ip_contact) {
+      for (std::size_t r = 0; r != ip_P.Size(); ++r) {
+        const auto p = ip_P[r];
+        if (p <= 0.0) {
+          continue;  // the node carries no contact
+        }
+        if (n_active == 0) {
+          lambda_min = p;
+          lambda_max = p;
+        } else {
+          lambda_min = std::min(lambda_min, p);
+          lambda_max = std::max(lambda_max, p);
+        }
+        ++n_active;
+        auto t2 = mfem_mgis::real{0.0};
+        for (int j = 0; j != static_cast<int>(dim) - 1; ++j) {
+          const auto tv = ip_T[r * (static_cast<int>(dim) - 1) + j];
+          t2 += tv * tv;
+        }
+        const auto excess = lambda_max > 0.0
+                                ? (std::sqrt(t2) - mu_f * p) / lambda_max
+                                : mfem_mgis::real{0.0};
+        bound_excess = std::max(bound_excess, excess);
+      }
+    } else
     for (std::size_t r = 0; r != normal_rows.size(); ++r) {
       if (normal_rows[r] < 0) {
         continue;

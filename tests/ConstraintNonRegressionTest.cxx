@@ -20,6 +20,7 @@
 #include <functional>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <tuple>
@@ -370,8 +371,17 @@ namespace mfem_mgis::unit_tests {
       }
       return true;
     }
+    bool refreshConstraintRows(Context&,
+                               const mfem::Vector& u) noexcept override {
+      if (this->refresh_rows) {
+        this->refresh_rows(*this, u);
+      }
+      return true;
+    }
     //! \brief function modifying the rows with the time, if any
     std::function<void(RowsConstraint&, const real)> update_rows;
+    //! \brief function modifying the rows with the unknowns, if any
+    std::function<void(RowsConstraint&, const mfem::Vector&)> refresh_rows;
 
    private:
     int columns;
@@ -765,6 +775,48 @@ namespace mfem_mgis::unit_tests {
     }
     return success;
   }  // end of checkEvolvingRows
+
+  /*!
+   * \brief a constraint defined outside the library, which linearizes its row
+   * at each estimate of the unknowns without reporting it, must be satisfied:
+   * its refreshed row used to be ignored
+   */
+  template <bool parallel>
+  static bool checkRowsDependingOnTheUnknowns(Context& ctx,
+                                              const std::string& library) {
+    auto p = Problem<parallel>{ctx, library, "IsotropicLinearElasticity"};
+    p.impose(left, 0);
+    p.impose(left, 1);
+    const auto i = p.getDegreeOfFreedom(1, 1, 0);
+    const auto j = p.getDegreeOfFreedom(1, 1, 1);
+    auto c = std::make_unique<RowsConstraint>(p.getNumberOfUnknowns(),
+                                              Strategy::LagrangeMultipliers);
+    // the upper right corner stays at a unit distance of the point (1.4, 2)
+    if (i >= 0) {
+      c->refresh_rows = [i, j](RowsConstraint& r, const mfem::Vector& u) {
+        const auto x = u[i] - 0.4;
+        const auto y = u[j] - 1;
+        const auto d = std::hypot(x, y);
+        r.setLocalRow({{i, x / d}, {j, y / d}},
+                      (x * u[i] + y * u[j]) / d - (d - 1));
+      };
+      auto u = mfem::Vector(p.getNumberOfUnknowns());
+      u = real{};
+      c->refresh_rows(*c, u);
+    }
+    p.problem.addBoundaryCondition(ctx, std::move(c)) | p.or_die;
+    if (!p.problem.solve(ctx, 0, 1)) {
+      return failure(ctx, "rows depending on the unknowns: no convergence");
+    }
+    const auto d = std::hypot(p.getDisplacement(1, 1, 0) - 0.4,
+                              p.getDisplacement(1, 1, 1) - 1);
+    if (!(std::abs(d - 1) < 1e-10)) {
+      return failure(ctx,
+                     "rows depending on the unknowns: constraint not "
+                     "satisfied");
+    }
+    return true;
+  }  // end of checkRowsDependingOnTheUnknowns
 
   /*!
    * \brief a constraint enforced by Lagrange multipliers acting on a degree of
@@ -1251,6 +1303,89 @@ namespace mfem_mgis::unit_tests {
     return success;
   }  // end of checkInconsistentOrientations
 
+  /*!
+   * \brief the interior point resolution of the contact and of the friction
+   * with a second constraint, held by one process only:
+   *
+   * - enforced by elimination away from the contact, its solution is the one of
+   *   the augmented Lagrangian method. The residual used not to be projected,
+   *   and the resolution failed;
+   * - enforced by elimination on a node which comes into contact, it is
+   * refused. The contact of this node used to be ignored;
+   * - enforced by Lagrange multipliers, it is refused. The other processes used
+   *   to wait forever.
+   */
+  template <bool parallel>
+  static bool checkInteriorPointContactWithAnotherConstraint(
+      Context& ctx, const std::string& library) {
+    const auto solve = [&ctx, &library](Problem<parallel>& p,
+                                        const std::string& method,
+                                        const Strategy s, const real y) {
+      p.impose(bottom, 0, [](const real t) noexcept { return 0.004 * t; });
+      p.impose(bottom, 1, [](const real t) noexcept { return 0.01 * t; });
+      auto contact = std::make_unique<RigidBodyUnilateralContact>(
+          p.fed, std::vector<size_type>{top});
+      contact->setStrategy(Strategy::LagrangeMultipliers);
+      contact->setFrictionModel(
+          ctx, Parameters{{"Coulomb", Parameters{{"FrictionCoefficient", 0.3},
+                                                 {"Method", method}}}}) |
+          p.or_die;
+      contact->defineRigidBody(ctx,
+                               std::make_unique<LineRigidBody2D>(
+                                   makePoint<2>(0., 1.), makeVector<2>(0., -1.),
+                                   std::optional<RigidBodyMotion2D>{})) |
+          p.or_die;
+      p.problem.addBoundaryCondition(ctx, std::move(contact)) | p.or_die;
+      auto c = std::make_unique<RowsConstraint>(p.getNumberOfUnknowns(), s);
+      const auto i = p.getDegreeOfFreedom(0.25, y, 0);
+      const auto j = p.getDegreeOfFreedom(0.25, 0.25, 0);
+      if ((i >= 0) && (j >= 0)) {
+        c->setLocalRow({{i, 1.0}, {j, -1.0}}, 0.003);
+      }
+      p.problem.addBoundaryCondition(ctx, std::move(c)) | p.or_die;
+      return static_cast<bool>(p.problem.solve(ctx, 0, 1));
+    };
+    constexpr auto elimination = Strategy::Elimination;
+    const auto* const behaviour = "IsotropicLinearElasticity";
+    // some processes may not have any node on the contact boundary
+    for (const auto shared_top : {true, false}) {
+      const auto mesh = MeshParameters{.shared_top = shared_top};
+      auto reference = Problem<parallel>{ctx, library, behaviour, 1, {}, mesh};
+      auto p = Problem<parallel>{ctx, library, behaviour, 1, {}, mesh};
+      if (!solve(reference, "AugmentedLagrangian", elimination, 0.5)) {
+        return failure(ctx, "contact with a tie: no convergence");
+      }
+      if (!solve(p, "InteriorPointContact", elimination, 0.5)) {
+        return failure(ctx,
+                       "interior point contact with a tie: no convergence");
+      }
+      for (const auto x : {0., 0.25, 0.5, 0.75, 1.}) {
+        for (const auto y : {0.25, 0.5, 0.75, 1.}) {
+          for (const auto c : {0, 1}) {
+            if (std::abs(p.getDisplacement(x, y, c) -
+                         reference.getDisplacement(x, y, c)) > 1e-9) {
+              return failure(
+                  ctx, "interior point contact with a tie: invalid result");
+            }
+          }
+        }
+      }
+    }
+    for (const auto& [s, y] : {std::pair{elimination, 1.},
+                               std::pair{Strategy::LagrangeMultipliers, 0.5}}) {
+      auto refused = Problem<parallel>{ctx, library, behaviour, 1};
+      if (solve(refused, "InteriorPointContact", s, y)) {
+        return failure(ctx,
+                       "interior point contact: invalid constraint accepted");
+      }
+      if (ctx.getErrorMessage().find("the interior point contact resolution") ==
+          std::string::npos) {
+        return failure(ctx, "interior point contact: unexpected error");
+      }
+    }
+    return true;
+  }  // end of checkInteriorPointContactWithAnotherConstraint
+
   template <bool parallel>
   static bool execute(Context& ctx, const std::string& library) {
     // all the checks are executed, even if one of them fails
@@ -1275,6 +1410,8 @@ namespace mfem_mgis::unit_tests {
     check("global rows enforced by elimination",
           checkGlobalRowsWithElimination<parallel>(ctx, library));
     check("evolving rows", checkEvolvingRows<parallel>(ctx, library));
+    check("rows depending on the unknowns",
+          checkRowsDependingOnTheUnknowns<parallel>(ctx, library));
     check("rows on eliminated degrees of freedom",
           checkRowsOnEliminatedDegreesOfFreedom<parallel>(ctx, library));
     check("global row on a Dirichlet degree of freedom",
@@ -1295,6 +1432,9 @@ namespace mfem_mgis::unit_tests {
           checkRoundOffErrorsOnTheNormals<parallel>(ctx, library));
     check("inconsistent orientations",
           checkInconsistentOrientations<parallel>(ctx, library));
+    check(
+        "interior point contact with another constraint",
+        checkInteriorPointContactWithAnotherConstraint<parallel>(ctx, library));
     if constexpr (!parallel) {
       check("prediction without free unknown",
             checkPredictionWithoutFreeUnknown(ctx, library));

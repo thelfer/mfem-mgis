@@ -22,9 +22,6 @@
 
 namespace mfem_mgis {
 
-  // forward declarations
-  struct Parameters;
-
   /*!
    * \brief strategy used to enforce a multi-point constraint
    * \see AbstractConstraint::getStrategy and `ConstrainedNewtonSolver`
@@ -64,9 +61,9 @@ namespace mfem_mgis {
   };
 
   /*!
-   * \brief name of the default method of the given strategy
    * \param[in] s: strategy
-   * \return the name of the default method
+   * \return the name of the default method of the strategy, used when the
+   * method is not specified
    */
   MFEM_MGIS_EXPORT const std::string& defaultMethodOf(
       const Strategy s) noexcept;
@@ -243,9 +240,8 @@ namespace mfem_mgis {
      * do not depend on the unknowns
      * \see updateActiveSet, accumulateCurvatureHessian
      */
-    [[nodiscard]] virtual bool refreshConstraintRows(Context& ctx,
-                                                     const mfem::Vector& u)
-        noexcept = 0;
+    [[nodiscard]] virtual bool refreshConstraintRows(
+        Context& ctx, const mfem::Vector& u) noexcept = 0;
     /*!
      * \brief release the active rows of a unilateral constraint which are in
      * traction
@@ -289,10 +285,10 @@ namespace mfem_mgis {
      * may not own the same rows
      * \see ConstraintEnforcement::assembleCoupledSystem
      */
-    virtual void accumulateCurvatureHessian(mfem::SparseMatrix& hessian,
-                                            const mfem::Vector& row_multipliers,
-                                            const mfem::Vector& u)
-        const noexcept = 0;
+    virtual void accumulateCurvatureHessian(
+        mfem::SparseMatrix& hessian,
+        const mfem::Vector& row_multipliers,
+        const mfem::Vector& u) const noexcept = 0;
     /*!
      * \brief revert the internal state of the constraint to the beginning of
      * the time step

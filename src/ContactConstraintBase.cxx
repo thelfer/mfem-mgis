@@ -17,14 +17,16 @@ namespace mfem_mgis {
     return false;
   }  // end of ContactConstraintBase::hasFriction
 
-  const std::string& ContactConstraintBase::getFrictionMethod()
-      const noexcept {
+  const std::string& ContactConstraintBase::getFrictionMethod() const noexcept {
     static const std::string empty_string;
     return empty_string;
   }  // end of ContactConstraintBase::getFrictionMethod
 
   bool ContactConstraintBase::addFrictionContribution(
-      Context&, const mfem::Vector&, const mfem::Vector&, mfem::Vector&,
+      Context&,
+      const mfem::Vector&,
+      const mfem::Vector&,
+      mfem::Vector&,
       mfem::SparseMatrix&) noexcept {
     return true;
   }  // end of ContactConstraintBase::addFrictionContribution
@@ -65,6 +67,76 @@ namespace mfem_mgis {
       const std::vector<size_type>& dofs) noexcept {
     std::ignore = dofs;
   }  // end of ContactConstraintBase::notifyEssentialContactDofs
+
+  bool ContactConstraintBase::hasInteriorPointFriction() const noexcept {
+    return false;
+  }  // end of ContactConstraintBase::hasInteriorPointFriction
+
+  bool ContactConstraintBase::hasInteriorPointContactResolution()
+      const noexcept {
+    return false;
+  }  // end of ContactConstraintBase::hasInteriorPointContactResolution
+
+  bool ContactConstraintBase::resolveInteriorPointContact(
+      Context& ctx,
+      const mfem::Vector&,
+      mfem::Solver&,
+      const mfem::Operator&,
+      const mfem::Vector&,
+      const std::vector<int>&,
+      const real,
+      InteriorPointContactResolution::Result&) noexcept {
+    return ctx.registerErrorMessage(
+        "ContactConstraintBase::resolveInteriorPointContact: the contact "
+        "constraint does not involve the reduced SOCCP resolution");
+  }  // end of ContactConstraintBase::resolveInteriorPointContact
+
+  bool ContactConstraintBase::areInteriorPointContactLawsSatisfied(
+      const mfem::Vector&, const real) const noexcept {
+    return true;
+  }  // end of ContactConstraintBase::areInteriorPointContactLawsSatisfied
+
+  bool ContactConstraintBase::actOnContactCandidates(
+      const mfem::SparseMatrix&) const noexcept {
+    return false;
+  }  // end of ContactConstraintBase::actOnContactCandidates
+
+  bool ContactConstraintBase::collectInteriorPointFrictionState(
+      std::vector<int>& active_rows, std::size_t& n_t) const noexcept {
+    std::ignore = active_rows;
+    std::ignore = n_t;
+    return false;
+  }  // end of ContactConstraintBase::collectInteriorPointFrictionState
+
+  bool ContactConstraintBase::buildInteriorPointFrictionSystem(
+      Context& ctx,
+      const mfem::Vector& u,
+      mfem::SparseMatrix& rows,
+      mfem::SparseMatrix& loads,
+      mfem::SparseMatrix& hessian,
+      mfem::Vector& rhs) const noexcept {
+    std::ignore = ctx;
+    std::ignore = u;
+    std::ignore = rows;
+    std::ignore = loads;
+    std::ignore = hessian;
+    std::ignore = rhs;
+    return false;
+  }  // end of ContactConstraintBase::buildInteriorPointFrictionSystem
+
+  void ContactConstraintBase::addInteriorPointFrictionCorrections(
+      const std::vector<int>& active_rows,
+      const std::size_t n_t,
+      const real* corrections) const noexcept {
+    std::ignore = active_rows;
+    std::ignore = n_t;
+    std::ignore = corrections;
+  }  // end of ContactConstraintBase::addInteriorPointFrictionCorrections
+
+  InteriorPointFriction* ContactConstraintBase::interiorPointFriction()
+      const noexcept {
+    return nullptr;
+  }  // end of ContactConstraintBase::interiorPointFriction
 
   void ContactConstraintBase::setTimeIncrement(const real dt) noexcept {
     this->time_increment = dt;

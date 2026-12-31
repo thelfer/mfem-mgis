@@ -254,6 +254,7 @@ namespace mfem_mgis::unit_tests {
     x.ProjectCoefficient(identity);
     x.GetTrueDofs(positions);
     auto nodes = std::vector<std::array<int, 3>>{};
+    auto is_prescribed = std::vector<bool>(positions.Size(), false);
     for (int n = 0; n != fespace.GetNDofs(); ++n) {
       auto dofs = std::array<int, 3>{};
       for (int i = 0; i != d; ++i) {
@@ -265,6 +266,9 @@ namespace mfem_mgis::unit_tests {
       // the node whose horizontal displacement is prescribed is not checked
       const auto prescribed = c.lateral_boundary_condition && (dofs[0] >= 0) &&
                               (std::abs(positions[dofs[0]] - 1) < 1e-12);
+      if (prescribed) {
+        is_prescribed[dofs[0]] = true;
+      }
       if ((dofs[0] >= 0) && (std::abs(positions[dofs[d - 1]]) < 1e-12) &&
           (!prescribed)) {
         nodes.push_back(dofs);
@@ -297,6 +301,12 @@ namespace mfem_mgis::unit_tests {
       normal[d - 1] = std::cos(step.angle);
       const auto eps = real{1e-7};
       auto success = true;
+      // the friction does not modify an imposed displacement
+      for (int j = 0; c.lateral_boundary_condition && (j != u.Size()); ++j) {
+        if (is_prescribed[j]) {
+          success = success && (std::abs(u[j] - step.displacement[0]) < eps);
+        }
+      }
       real total_forces[2] = {0, 0};
       for (const auto& dofs : nodes) {
         auto position = mfem::Vector(d);
@@ -403,15 +413,15 @@ namespace mfem_mgis::unit_tests {
     } else {
       methods.push_back({"LagrangeMultipliers", "AugmentedLagrangian"});
     }
+    // the block is pressed, sheared until it slips, and sheared in the
+    // opposite direction. The expected forces are given by a non linear
+    // Gauss-Seidel algorithm on the condensed problem
+    const auto steps_2d = std::vector<TimeStep>{
+        {.displacement = {0, -0.01}, .forces = {0.0275886, 0}},
+        {.displacement = {0.002, -0.01}, .forces = {0.0275864, -0.00135722}},
+        {.displacement = {0.02, -0.01}, .forces = {0.0275466, -0.00826398}},
+        {.displacement = {0, -0.01}, .forces = {0.0275294, 0.00531239}}};
     for (const auto& [strategy, method] : methods) {
-      // the block is pressed, sheared until it slips, and sheared in the
-      // opposite direction. The expected forces are given by a non linear
-      // Gauss-Seidel algorithm on the condensed problem
-      const auto steps_2d = std::vector<TimeStep>{
-          {.displacement = {0, -0.01}, .forces = {0.0275886, 0}},
-          {.displacement = {0.002, -0.01}, .forces = {0.0275864, -0.00135722}},
-          {.displacement = {0.02, -0.01}, .forces = {0.0275466, -0.00826398}},
-          {.displacement = {0, -0.01}, .forces = {0.0275294, 0.00531239}}};
       checkFrictionPair<parallel>(ctx, parameters,
                                   {.dimension = 2,
                                    .moduli = 1,
@@ -484,6 +494,70 @@ namespace mfem_mgis::unit_tests {
                      {.displacement = {0.02, -0.01}}},
            .lateral_boundary_condition = true});
     }
+    // the interior point resolution of the Coulomb friction law (issue
+    // #599): the friction forces are the
+    // unknowns of the extended coupled system, resolved by the log-barrier
+    // homotopy of the ball section of the cone. The physics is the same as
+    // the augmented Lagrangian route: the same reference forces and the
+    // same per-node checks. The coupled system requires a direct solver, which
+    // is not the case of the runs dedicated to the elimination
+    if (std::string_view{parameters.constraint_strategy} == "Elimination") {
+      return;
+    }
+    checkFrictionPair<parallel>(ctx, parameters,
+                                {.dimension = 2,
+                                 .moduli = 1,
+                                 .friction_coefficient = 0.3,
+                                 .strategy = "LagrangeMultipliers",
+                                 .method = "InteriorPoint",
+                                 .steps = steps_2d});
+    // some nodes slip and then stick again during the same time step
+    checkFrictionPair<parallel>(
+        ctx, parameters,
+        {.dimension = 2,
+         .moduli = 1,
+         .friction_coefficient = 0.05,
+         .strategy = "LagrangeMultipliers",
+         .method = "InteriorPoint",
+         .steps = {
+             {.displacement = {0.005, -0.01}, .forces = {0.027128, -0.0013564}},
+             {.displacement = {0.005, -0.02},
+              .forces = {0.0544408, -0.00109605}},
+             {.displacement = {0.005, -0.005},
+              .forces = {0.0135233, -0.000410395}},
+             {.displacement = {-0.02, -0.01},
+              .forces = {0.027128, 0.0013564}}}});
+    // the convergence shall not depend on the units
+    checkFrictionPair<parallel>(ctx, parameters,
+                                {.dimension = 2,
+                                 .moduli = 1e11,
+                                 .friction_coefficient = 0.3,
+                                 .strategy = "LagrangeMultipliers",
+                                 .method = "InteriorPoint",
+                                 .steps = steps_2d});
+    // a contact node has an essential degree of freedom
+    checkFrictionPair<parallel>(ctx, parameters,
+                                {.dimension = 2,
+                                 .moduli = 1,
+                                 .friction_coefficient = 0.3,
+                                 .strategy = "LagrangeMultipliers",
+                                 .method = "InteriorPoint",
+                                 .steps = {{.displacement = {0, -0.01}},
+                                           {.displacement = {0.005, -0.01}},
+                                           {.displacement = {0.02, -0.01}}},
+                                 .lateral_boundary_condition = true});
+    // the direction of the slip changes
+    checkFrictionPair<parallel>(
+        ctx, parameters,
+        {.dimension = 3,
+         .moduli = 1,
+         .friction_coefficient = 0.3,
+         .strategy = "LagrangeMultipliers",
+         .method = "InteriorPoint",
+         .steps = {{.displacement = {0, 0, -0.01}},
+                   {.displacement = {0.004, 0.002, -0.01}},
+                   {.displacement = {0.002, 0.01, -0.01}},
+                   {.displacement = {0, 0, -0.01}}}});
   }  // end of execute
 
 }  // end of namespace mfem_mgis::unit_tests

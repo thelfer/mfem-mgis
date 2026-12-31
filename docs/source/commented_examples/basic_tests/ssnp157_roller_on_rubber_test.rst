@@ -68,4 +68,14 @@ The Lagrange multiplier route is used here: with the elimination route, the
 case needs the prediction and stops at step 161 of 240 on the mesh of the
 benchmark, for a cause which is not known (issue #598). The variant
 ``SSNP157RollerOnRubberTestFine``, which uses ``--length-elements 120
---height-elements 10``, is in the stress tier.
+--height-elements 10``, is a heavy test. The interior point resolutions of
+the same benchmark (issue #599) are ``SSNP157RollerOnRubberTestIPMContact``,
+``SSNP157RollerOnRubberTestFineIPMContact`` and their two-process variants,
+whose names end with ``P`` (the full contact-friction resolution, selected by
+the ``MFEM_MGIS_IPM_CONTACT`` environment variable), and
+``SSNP157RollerOnRubberTestIPM``, ``SSNP157RollerOnRubberTestFineIPM`` and
+``SSNP157RollerOnRubberTestFineIPMP`` (the friction-only resolution,
+``MFEM_MGIS_IPM_FRICTION``). Their categories are given in the developer
+guide. The belt is compressed, then only held by the contact and by the
+friction during the rolling stage: the structural tangent computed without
+the contact is not positive definite, see the theory manual.

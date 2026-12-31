@@ -133,8 +133,7 @@ namespace mfem_mgis {
     // the single entry point of all the build paths and happens before the
     // validation: the constraints rebuild their exposed data with it
     for (const auto& c : constraints) {
-      if (auto* const contact =
-              dynamic_cast<ContactConstraintBase*>(c.get())) {
+      if (auto* const contact = dynamic_cast<ContactConstraintBase*>(c.get())) {
         contact->notifyEssentialContactDofs(essential_dofs);
       }
     }
@@ -265,9 +264,9 @@ namespace mfem_mgis {
       this->built = false;
       return false;
     }
-    n_extra_rows = std::count_if(this->extra_rows.begin(),
-                                 this->extra_rows.end(),
-                                 [](const auto& row) { return row.row != -1; });
+    n_extra_rows =
+        std::count_if(this->extra_rows.begin(), this->extra_rows.end(),
+                      [](const auto& row) { return row.row != -1; });
     //
     // the multipliers of the rows which are still active are preserved, even if
     // the active sets change or if a constraint is added or removed
@@ -359,14 +358,13 @@ namespace mfem_mgis {
           for (int j = 0; j != B.RowSize(r); ++j) {
             const auto col = B.GetRowColumns(r)[j];
             if (essential_set.find(col) != essential_set.end()) {
-              return error("ConstraintEnforcement::build: constrained "
-                           "degrees of freedom cannot be handled by "
-                           "Dirichlet boundary conditions: the constraint at "
-                           "index " +
-                           std::to_string(ci) + ", row " +
-                           std::to_string(r) +
-                           ", acts on the degree of freedom " +
-                           std::to_string(col));
+              return error(
+                  "ConstraintEnforcement::build: constrained "
+                  "degrees of freedom cannot be handled by "
+                  "Dirichlet boundary conditions: the constraint at "
+                  "index " +
+                  std::to_string(ci) + ", row " + std::to_string(r) +
+                  ", acts on the degree of freedom " + std::to_string(col));
             }
             if (par && (col < 0 || col >= this->N)) {
               // the multiplier rows are interleaved with the degrees of
@@ -375,22 +373,23 @@ namespace mfem_mgis {
               // degrees of freedom of the process owning the row. The remote
               // columns of the extra rows, see issue #572, are stored apart
               // from the constraint matrices and are not checked here
-              return error("ConstraintEnforcement::build: the rows of the "
-                           "constraints enforced by Lagrange multipliers must "
-                           "be processor-local in parallel computations: the "
-                           "constraint at index " +
-                           std::to_string(ci) + ", row " + std::to_string(r) +
-                           ", has the column " + std::to_string(col) +
-                           ", which is outside the local true dof range [0, " +
-                           std::to_string(this->N) + ")");
+              return error(
+                  "ConstraintEnforcement::build: the rows of the "
+                  "constraints enforced by Lagrange multipliers must "
+                  "be processor-local in parallel computations: the "
+                  "constraint at index " +
+                  std::to_string(ci) + ", row " + std::to_string(r) +
+                  ", has the column " + std::to_string(col) +
+                  ", which is outside the local true dof range [0, " +
+                  std::to_string(this->N) + ")");
             }
             has_nonzero |= std::abs(B.GetRowEntries(r)[j]) > minimal_entry;
           }
           if (!has_nonzero) {
-            return error("ConstraintEnforcement::build: degenerate "
-                         "constraint row: the constraint at index " +
-                         std::to_string(ci) + ", row " + std::to_string(r) +
-                         " is zero");
+            return error(
+                "ConstraintEnforcement::build: degenerate "
+                "constraint row: the constraint at index " +
+                std::to_string(ci) + ", row " + std::to_string(r) + " is zero");
           }
         }
         multiplier_rows += B.Height();
@@ -409,8 +408,7 @@ namespace mfem_mgis {
     // synthesiseExtraRows and issue #572: the local part of the extra rows is
     // stored in the extra row records, its remote part being numbered in the
     // global true dof numbering
-    const auto extra_row_of_row =
-        [this](const int row) noexcept -> ExtraRow* {
+    const auto extra_row_of_row = [this](const int row) noexcept -> ExtraRow* {
       for (auto& extra : this->extra_rows) {
         if (extra.row == row) {
           return &extra;
@@ -438,6 +436,26 @@ namespace mfem_mgis {
         }
         this->multiplier_records.push_back(
             MultiplierRecord{c.get(), row, B.Height() + n_extra});
+        // the interior point friction unknowns of the constraint (issue
+        // #599): the active candidate rows carrying a positive cone
+        // radius. The radii are set by the constraint at the active-set
+        // iterations (updateFrictionState); on the first build they are
+        // infinite: the nodes stick during the first internal solve, which
+        // provides the normal forces reading the cone radii
+        if (const auto* const contact =
+                dynamic_cast<const ContactConstraintBase*>(c.get())) {
+          if (contact->hasInteriorPointFriction()) {
+            auto& record = this->multiplier_records.back();
+            std::vector<int> active_rows;
+            std::size_t n_t = 0;
+            if (contact->collectInteriorPointFrictionState(active_rows, n_t)) {
+              record.ipm_active_rows = std::move(active_rows);
+              record.ipm_n_t = n_t;
+              record.ipm_number_of_unknowns =
+                  record.ipm_active_rows.size() * n_t;
+            }
+          }
+        }
         for (int r = 0; r != B.Height(); ++r) {
           for (int j = 0; j != B.RowSize(r); ++j) {
             this->multiplier_matrix.Add(row + r, B.GetRowColumns(r)[j],
@@ -470,8 +488,7 @@ namespace mfem_mgis {
         const auto v = this->multiplier_matrix.GetRowEntries(row)[j];
         norm += v * v;
       }
-      if (const auto* const extra = extra_row_of_row(row);
-          extra != nullptr) {
+      if (const auto* const extra = extra_row_of_row(row); extra != nullptr) {
         for (int j = 0; j != extra->remote_entries.Size(); ++j) {
           const auto v = extra->remote_entries[j];
           norm += v * v;
@@ -518,9 +535,10 @@ namespace mfem_mgis {
       // unlike the constraint rows and the global rows, see the A15 audit
       // finding
       if (n == real{}) {
-        return error("ConstraintEnforcement::build: degenerate multiplier "
-                     "row: the row " +
-                     std::to_string(r) + " is zero");
+        return error(
+            "ConstraintEnforcement::build: degenerate multiplier "
+            "row: the row " +
+            std::to_string(r) + " is zero");
       }
     }
     //
@@ -817,7 +835,9 @@ namespace mfem_mgis {
 
 #ifdef MFEM_USE_MPI
   void ConstraintEnforcement::computeMultiplierRowStiffnesses(
-      MPI_Comm comm, const mfem::HypreParMatrix& J) const noexcept {
+      Context& ctx,
+      MPI_Comm comm,
+      const mfem::HypreParMatrix& J) const noexcept {
     const auto& M = this->multiplier_matrix;
     // the stiffnesses are cached, as in the sequential overload: they are
     // computed once and reset by build. The gathering of the diagonal is
@@ -842,10 +862,16 @@ namespace mfem_mgis {
     // see build and assembleCoupledSystemParallel
     auto local_diag = mfem::Vector{};
     J.GetDiag(local_diag);
-    MFEM_VERIFY(local_diag.Size() == this->N,
-                "ConstraintEnforcement::computeMultiplierRowStiffnesses: the "
-                "size of the diagonal of the jacobian must be the local true "
-                "size of the process");
+    // a size mismatch is reported and the method returns with the stiffnesses
+    // unset, rather than aborting out of this noexcept function, see the A21
+    // audit finding
+    if (local_diag.Size() != this->N) {
+      std::ignore = ctx.registerErrorMessage(
+          "ConstraintEnforcement::computeMultiplierRowStiffnesses: the size "
+          "of the diagonal of the jacobian must be the local true size of "
+          "the process");
+      return;
+    }
     auto global_diag = mfem::Vector{};
     if (this->has_remote_columns) {
       auto rank = 0;
@@ -864,8 +890,8 @@ namespace mfem_mgis {
       }
       global_diag.SetSize(static_cast<int>(this->true_dof_offsets[nranks]));
       MPI_Allgatherv(local_diag.GetData(), sizes[rank],
-                     mfem::MPITypeMap<real>::mpi_type,
-                     global_diag.GetData(), sizes.data(), displs.data(),
+                     mfem::MPITypeMap<real>::mpi_type, global_diag.GetData(),
+                     sizes.data(), displs.data(),
                      mfem::MPITypeMap<real>::mpi_type, comm);
     }
     this->multiplier_row_stiffnesses.SetSize(M.Height());
@@ -966,8 +992,7 @@ namespace mfem_mgis {
           if (extra.source_row >= 0) {
             const auto* const dg =
                 (i < global_rhs.size()) ? global_rhs[i] : nullptr;
-            if ((dg != nullptr) &&
-                (extra.source_row < dg->Size())) {
+            if ((dg != nullptr) && (extra.source_row < dg->Size())) {
               this->multiplier_rhs[extra.row] =
                   (*dg)[extra.source_row] /
                   this->multiplier_row_scales[extra.row];
@@ -1093,9 +1118,8 @@ namespace mfem_mgis {
     delete add;
   }  // end of addToReducedJacobian
 
-  void ConstraintEnforcement::multiplierAction(const mfem::Vector& u,
-                                               mfem::Vector& out) const
-      noexcept {
+  void ConstraintEnforcement::multiplierAction(
+      const mfem::Vector& u, mfem::Vector& out) const noexcept {
 #ifdef MFEM_USE_MPI
     if (this->has_remote_columns) {
       // at least one process owns an extra row with a remote column: the
@@ -1112,9 +1136,8 @@ namespace mfem_mgis {
     this->multiplier_matrix.Mult(u, out);
   }  // end of multiplierAction
 
-  void ConstraintEnforcement::multiplierTransposeAction(const mfem::Vector& v,
-                                                        mfem::Vector& r) const
-      noexcept {
+  void ConstraintEnforcement::multiplierTransposeAction(
+      const mfem::Vector& v, mfem::Vector& r) const noexcept {
 #ifdef MFEM_USE_MPI
     if (this->has_remote_columns) {
       // see multiplierAction: hypre routes the contributions of the rows
@@ -1144,8 +1167,7 @@ namespace mfem_mgis {
       // of the problem jacobian and must be finalized
       mfem::HypreParMatrix J_extra_hypre(J.GetComm(), J.GetGlobalNumRows(),
                                          J.GetRowStarts(), J_extra);
-      auto* J_extra_red =
-          mfem::RAP(&J_extra_hypre, this->prolongation.get());
+      auto* J_extra_red = mfem::RAP(&J_extra_hypre, this->prolongation.get());
       auto* sum = mfem::ParAdd(Jred, J_extra_red);
       delete J_extra_red;
       delete Jred;
@@ -1445,8 +1467,8 @@ namespace mfem_mgis {
       }
       for (int j = 0; j != extra.remote_columns.Size(); ++j) {
         const auto pos = static_cast<int>(
-            std::lower_bound(this->tie_col_map.begin(),
-                             this->tie_col_map.end(), extra.remote_columns[j]) -
+            std::lower_bound(this->tie_col_map.begin(), this->tie_col_map.end(),
+                             extra.remote_columns[j]) -
             this->tie_col_map.begin());
         offd->Add(extra.row, pos, extra.remote_entries[j]);
       }
@@ -1523,14 +1545,14 @@ namespace mfem_mgis {
     // its own rows with its own factors, so that the remote columns of a row
     // carry the scale of the process owning the row, which is what the (2, 1)
     // block of the coupled system needs, see issue #577
-    auto scaled_multiplier = [&](const std::function<real(int)> &q) {
+    auto scaled_multiplier = [&](const std::function<real(int)>& q) {
       this->multiplier_matrix_parallel->HostRead();
-      auto* const par = static_cast<hypre_ParCSRMatrix *>(
-          *this->multiplier_matrix_parallel);
+      auto* const par =
+          static_cast<hypre_ParCSRMatrix*>(*this->multiplier_matrix_parallel);
       auto* const diag = hypre_ParCSRMatrixDiag(par);
       auto* const offd = hypre_ParCSRMatrixOffd(par);
-      auto* const d_ptr = new mfem::SparseMatrix(
-          R, static_cast<int>(my_cols[1] - my_cols[0]));
+      auto* const d_ptr =
+          new mfem::SparseMatrix(R, static_cast<int>(my_cols[1] - my_cols[0]));
       for (int i = 0; i != diag->num_rows; ++i) {
         for (int k = diag->i[i]; k != diag->i[i + 1]; ++k) {
           d_ptr->Add(i, static_cast<int>(csr_col(diag, k)),
@@ -1563,10 +1585,8 @@ namespace mfem_mgis {
     // by the square roots of the characteristic stiffnesses divided by the
     // row norms, so that the square reads sum_r w_r B_r B_r^T with the row
     // weights of the sequential assembly, getMultiplierRowWeight
-    auto scaled =
-        scaled_multiplier([this](const int row) {
-          return this->getMultiplierRowScale(row);
-        });
+    auto scaled = scaled_multiplier(
+        [this](const int row) { return this->getMultiplierRowScale(row); });
     auto weighted = scaled_multiplier([this](const int row) {
       const auto k = this->multiplier_row_stiffnesses[row];
       const auto n = this->multiplier_row_norms[row];
@@ -1590,15 +1610,25 @@ namespace mfem_mgis {
   }  // end of buildWeightedCoupledMatrices
   OptionalReference<mfem::HypreParMatrix>
   ConstraintEnforcement::assembleCoupledSystemParallel(
+      Context& ctx,
       const mfem::HypreParMatrix& reduced,
       const mfem::Vector& r_p,
       const mfem::Vector& u,
       mfem::Vector& b,
-      const mfem::Vector* coupling_estimate) const noexcept {
+      const mfem::Vector* coupling_estimate,
+      const bool with_friction) const noexcept {
     // NOTE: the coupled operator is not cached: it depends on the current
     // estimate of the unknowns and is assembled again at each call
     const auto N = static_cast<int>(r_p.Size());
     const auto R = this->multiplier_matrix.Height();
+    // the interior point friction unknowns of this process (issue #599,
+    // scope 1): they follow the multiplier rows of the process in the
+    // interleaved ordering. The prediction excludes them, as the sequential
+    // prediction uses the base coupled system
+    const auto F =
+        with_friction
+            ? static_cast<int>(this->interiorPointFrictionUnknownCount())
+            : 0;
     const auto comm = reduced.GetComm();
     const auto rank = getMPIRank(comm);
     const auto size = getMPISize(comm);
@@ -1613,10 +1643,15 @@ namespace mfem_mgis {
     auto local_rows = std::vector<int>(size, 0);
     MPI_Allgather(&R, 1, mpi_type<int>, local_rows.data(), 1, mpi_type<int>,
                   comm);
+    // the friction unknown counts of each process: the layout is consistent
+    // even when a process carries no friction unknown (its count is zero)
+    auto local_friction = std::vector<int>(size, 0);
+    MPI_Allgather(&F, 1, mpi_type<int>, local_friction.data(), 1, mpi_type<int>,
+                  comm);
     auto part = std::vector<HYPRE_BigInt>(size + 1, 0);
     for (int p = 0; p != size; ++p) {
-      part[p + 1] =
-          part[p] + static_cast<HYPRE_BigInt>(local_rows[p]);
+      part[p + 1] = part[p] + static_cast<HYPRE_BigInt>(local_rows[p] +
+                                                        local_friction[p]);
     }
     for (int p = 0; p != size; ++p) {
       part[p] += this->true_dof_offsets[p];
@@ -1624,6 +1659,15 @@ namespace mfem_mgis {
     part[size] = reduced.GetGlobalNumRows() + part[size];
     // the matrix constructors expect the 2-element local partitioning
     HYPRE_BigInt my_part[2] = {part[rank], part[rank + 1]};
+    // global numbering of the multiplier rows in the cached parallel matrices
+    // of the extra rows path: the rows of each process are contiguous in
+    // process order and the friction unknowns are not part of this space
+    // (buildTieMatrices), so it differs from the interleaved numbering of the
+    // coupled system as soon as one process carries a friction unknown
+    auto row_offsets = std::vector<HYPRE_BigInt>(size + 1, 0);
+    for (int p = 0; p != size; ++p) {
+      row_offsets[p + 1] = row_offsets[p] + local_rows[p];
+    }
 
     // B = M P, the multiplier constraints expressed in the primary unknowns.
     // Fast path, no remote column: P is the processor-local projection
@@ -1635,8 +1679,7 @@ namespace mfem_mgis {
     // does not depend on the current estimate of the unknowns
     std::unique_ptr<mfem::SparseMatrix> B;
     if (!this->has_remote_columns) {
-      B.reset(mfem::Mult(this->multiplier_matrix,
-                         this->assembledProjection()));
+      B.reset(mfem::Mult(this->multiplier_matrix, this->assembledProjection()));
     } else {
       if (!this->buildTieMatrices(comm)) {
         return {};
@@ -1683,7 +1726,7 @@ namespace mfem_mgis {
     HYPRE_BigInt* square_cmap = nullptr;
     hypre_CSRMatrix *rows_diag = nullptr, *rows_offd = nullptr;
     HYPRE_BigInt* rows_cmap = nullptr;
-    hypre_CSRMatrix *rows_t_offd = nullptr;
+    hypre_CSRMatrix* rows_t_offd = nullptr;
     HYPRE_BigInt* rows_t_cmap = nullptr;
     if (this->has_remote_columns) {
       blocks_of(*this->weighted_square, square_diag, square_offd, square_cmap);
@@ -1703,7 +1746,7 @@ namespace mfem_mgis {
     // nothing in that mode and skips the sync-back that would otherwise tie
     // the block memory to these local objects, which are destroyed when this
     // function returns while the coupled operator outlives it
-    auto* D_ptr = new mfem::SparseMatrix(N + R, N + R);
+    auto* D_ptr = new mfem::SparseMatrix(N + R + F, N + R + F);
     auto& D = *D_ptr;
     for (int i = 0; i != N; ++i) {
       for (int k = diag_csr->i[i]; k != diag_csr->i[i + 1]; ++k) {
@@ -1863,6 +1906,27 @@ namespace mfem_mgis {
       }
       delete coupling_p;
     }
+    // the interior point friction blocks (issue #599, scope 1): the friction
+    // unknowns follow the multiplier rows of this process, the blocks are
+    // processor-local (the candidate rows of a node act on the degrees of
+    // freedom of the process owning the node, and the barrier Hessian is
+    // block diagonal per row), hence they add no off-diagonal entry. The
+    // right-hand side is sized and zeroed here: the records whose friction
+    // system cannot be built leave their blocks empty, as in the sequential
+    // assembly
+    b.SetSize(N + R + F);
+    for (int i = N + R; i != N + R + F; ++i) {
+      b[i] = 0.0;
+    }
+    if (F != 0) {
+      auto& P = this->assembledProjection();
+      auto off = N + R;
+      for (const auto& record : this->multiplier_records) {
+        std::ignore =
+            this->assembleParallelFrictionRecord(ctx, record, u, P, off, D, b);
+        off += static_cast<int>(record.ipm_number_of_unknowns);
+      }
+    }
     D.Finalize();
 
     // the local off-diagonal block: the off-diagonal entries of the reduced
@@ -1893,16 +1957,18 @@ namespace mfem_mgis {
       const auto q = owner_of(col);
       return part[q] + (col - this->true_dof_offsets[q]);
     };
-    // global numbering of the multiplier rows: the rows of each process are
-    // contiguous in process order, part[p] - true_dof_offsets[p] is the first
-    // global row of process p. The columns of the off-diagonal entries of the
-    // transpose of the lifted rows are numbered in this space
+    // global numbering of the multiplier rows in the cached parallel matrices
+    // of the extra rows path (row_offsets): the columns of the off-diagonal
+    // entries of the transpose of the lifted rows are numbered in this space,
+    // which does not contain the friction unknowns. They are mapped to the
+    // interleaved numbering of the coupled system, in which the rows of the
+    // process q follow its true degrees of freedom
     auto owner_of_row = [&](HYPRE_BigInt row) noexcept {
       auto lo = 0;
       auto hi = size - 1;
       while (lo < hi) {
         const auto mid = (lo + hi + 1) / 2;
-        if ((part[mid] - this->true_dof_offsets[mid]) <= row) {
+        if (row_offsets[mid] <= row) {
           lo = mid;
         } else {
           hi = mid - 1;
@@ -1916,8 +1982,7 @@ namespace mfem_mgis {
       // freedom in the interleaved numbering
       const auto n_q =
           this->true_dof_offsets[q + 1] - this->true_dof_offsets[q];
-      return part[q] + n_q +
-             (row - (part[q] - this->true_dof_offsets[q]));
+      return part[q] + n_q + (row - row_offsets[q]);
     };
     // off-diagonal entries of the coupled system in the extra rows path:
     // the local row of the coupled system, the interleaved column and the
@@ -1946,9 +2011,9 @@ namespace mfem_mgis {
       if (col_map != nullptr) {
         for (int i = 0; i != N; ++i) {
           for (int k = offd_csr->i[i]; k != offd_csr->i[i + 1]; ++k) {
-            entries.push_back(
-                {i, interleaved_col(col_map[csr_col(offd_csr, k)]),
-                 offd_csr->data[k]});
+            entries.push_back({i,
+                               interleaved_col(col_map[csr_col(offd_csr, k)]),
+                               offd_csr->data[k]});
           }
         }
       }
@@ -1958,9 +2023,9 @@ namespace mfem_mgis {
       // buildWeightedCoupledMatrices
       for (int row = 0; row != R; ++row) {
         for (int k = rows_offd->i[row]; k != rows_offd->i[row + 1]; ++k) {
-          entries.push_back(
-              {N + row, interleaved_col(rows_cmap[csr_col(rows_offd, k)]),
-               rows_offd->data[k]});
+          entries.push_back({N + row,
+                             interleaved_col(rows_cmap[csr_col(rows_offd, k)]),
+                             rows_offd->data[k]});
         }
       }
       // off-diagonal entries of the transpose of the scaled rows: the rows
@@ -1969,20 +2034,18 @@ namespace mfem_mgis {
       // buildWeightedCoupledMatrices
       for (int i = 0; i != N; ++i) {
         for (int k = rows_t_offd->i[i]; k != rows_t_offd->i[i + 1]; ++k) {
-          entries.push_back({i,
-                             interleaved_row(
-                                 rows_t_cmap[csr_col(rows_t_offd, k)]),
-                             rows_t_offd->data[k]});
+          entries.push_back(
+              {i, interleaved_row(rows_t_cmap[csr_col(rows_t_offd, k)]),
+               rows_t_offd->data[k]});
         }
       }
       // off-diagonal entries of the weighted square: the rows are the degrees
       // of freedom, the columns the remote true degrees of freedom
       for (int i = 0; i != N; ++i) {
         for (int k = square_offd->i[i]; k != square_offd->i[i + 1]; ++k) {
-          entries.push_back({i,
-                             interleaved_col(
-                                 square_cmap[csr_col(square_offd, k)]),
-                             square_offd->data[k]});
+          entries.push_back(
+              {i, interleaved_col(square_cmap[csr_col(square_offd, k)]),
+               square_offd->data[k]});
         }
       }
       for (const auto& e : entries) {
@@ -1993,7 +2056,7 @@ namespace mfem_mgis {
     cmap_values.erase(std::unique(cmap_values.begin(), cmap_values.end()),
                       cmap_values.end());
     auto* O_ptr =
-        new mfem::SparseMatrix(N + R, static_cast<int>(cmap_values.size()));
+        new mfem::SparseMatrix(N + R + F, static_cast<int>(cmap_values.size()));
     auto& O = *O_ptr;
     if (!this->has_remote_columns) {
       if (col_map != nullptr) {
@@ -2028,7 +2091,8 @@ namespace mfem_mgis {
     // multiplierAction and issue #572. The multiplier block is scaled by the
     // row scale factor, as in the sequential assembly, so that the constraint
     // rows are well conditioned for the iterative linear solvers
-    b.SetSize(N + R);
+    // b is sized and zeroed in the friction section above (the right-hand
+    // side of the friction unknowns is written there as well)
     for (int i = 0; i != N; ++i) {
       b[i] = -r_p[i];
     }
@@ -2051,12 +2115,99 @@ namespace mfem_mgis {
     return this->coupled_operator_parallel.get();
   }  // end of assembleCoupledSystemParallel
 
+  bool ConstraintEnforcement::assembleParallelFrictionRecord(
+      Context& ctx,
+      const MultiplierRecord& record,
+      const mfem::Vector& u,
+      const mfem::SparseMatrix& projection,
+      int off,
+      mfem::SparseMatrix& D,
+      mfem::Vector& b) const noexcept {
+    if ((record.ipm_number_of_unknowns == 0) || (record.ipm_n_t == 0)) {
+      return true;
+    }
+    const auto* const contact =
+        dynamic_cast<const ContactConstraintBase*>(record.constraint);
+    if ((contact == nullptr) || (!contact->hasInteriorPointFriction())) {
+      return true;
+    }
+    const auto n_u = static_cast<int>(record.ipm_number_of_unknowns);
+    const auto n_t = record.ipm_n_t;
+    // the candidate rows: the barrier equations are laid out per candidate
+    // row, as in the constraint state
+    const auto* const candidate =
+        record.constraint->getCandidateConstraintMatrix().get();
+    const auto n_rows =
+        (candidate != nullptr) ? candidate->Height() : record.number_of_rows;
+    // the rows and the loads are indexed by the local true dof numbering:
+    // this->N is the local true vsize in parallel computations
+    auto rows = mfem::SparseMatrix{n_u, this->N};
+    auto loads = mfem::SparseMatrix{this->N, n_u};
+    auto hessian = mfem::SparseMatrix{n_u, n_u};
+    auto rhs = mfem::Vector(static_cast<int>(n_rows) * static_cast<int>(n_t));
+    if (!contact->buildInteriorPointFrictionSystem(ctx, u, rows, loads, hessian,
+                                                   rhs)) {
+      // the failure is registered by the constraint: the friction blocks
+      // are left empty and the resolution fails on the residual, as in the
+      // sequential assembly
+      return false;
+    }
+    // the matrices accumulated by the constraint are finalized before being
+    // read by the products
+    rows.Finalize();
+    loads.Finalize();
+    // (3, 1): the slip rows, lifted to the primary space by the local
+    // projection operator: the candidate rows of a node act on the degrees
+    // of freedom of the process owning the node, hence no remote column, on
+    // the fast path and on the extra rows path alike (see the header)
+    auto* const rows_p = mfem::Mult(rows, projection);
+    for (int j = 0; j < rows_p->Height(); ++j) {
+      for (int k = 0; k < rows_p->RowSize(j); ++k) {
+        D.Add(off + j, rows_p->GetRowColumns(j)[k],
+              rows_p->GetRowEntries(j)[k]);
+      }
+    }
+    delete rows_p;
+    // (1, 3): the loads, lifted to the primary space: the friction forces
+    // enter the residual as the loads of the structure
+    auto* const loads_p = mfem::TransposeMult(projection, loads);
+    for (int i = 0; i != loads_p->Height(); ++i) {
+      for (int k = 0; k < loads_p->RowSize(i); ++k) {
+        D.Add(i, off + loads_p->GetRowColumns(i)[k],
+              loads_p->GetRowEntries(i)[k]);
+      }
+    }
+    delete loads_p;
+    // (3, 3): the barrier Hessian, symmetric positive definite at the
+    // interior of the balls and block diagonal per row: the entries are
+    // read row major, the zero entries of the block diagonal not being
+    // stored
+    hessian.Finalize();
+    const auto* h_rows = hessian.GetI();
+    const auto* h_cols = hessian.GetJ();
+    const auto* h_vals = hessian.GetData();
+    for (int j1 = 0; j1 != n_u; ++j1) {
+      for (int e = h_rows[j1]; e != h_rows[j1 + 1]; ++e) {
+        D.Add(off + j1, off + h_cols[e], h_vals[e]);
+      }
+    }
+    // the friction rows of the right-hand side: -E2, in the convention of
+    // the multiplier rows: the barrier equations are enforced at the
+    // updated iterate. The unknown j is the block (active row, k)
+    for (int j = 0; j != n_u; ++j) {
+      const auto r = record.ipm_active_rows[static_cast<std::size_t>(j) / n_t];
+      const auto k = static_cast<std::size_t>(j) % n_t;
+      b[off + j] = -rhs[static_cast<std::size_t>(r) * n_t + k];
+    }
+    return true;
+  }  // end of assembleParallelFrictionRecord
+
 #endif /* MFEM_USE_MPI */
 
   bool ConstraintEnforcement::synthesiseExtraRows(
       Context& ctx,
-      const std::vector<std::unique_ptr<AbstractConstraint>>& constraints)
-      noexcept {
+      const std::vector<std::unique_ptr<AbstractConstraint>>&
+          constraints) noexcept {
     this->extra_rows.clear();
     this->has_remote_columns = false;
 #ifdef MFEM_USE_MPI
@@ -2075,9 +2226,8 @@ namespace mfem_mgis {
       offset = static_cast<long long>(this->true_dof_offsets[rank]);
     }
     const auto global_end =
-        this->parallel
-            ? static_cast<long long>(this->true_dof_offsets.back())
-            : static_cast<long long>(this->N);
+        this->parallel ? static_cast<long long>(this->true_dof_offsets.back())
+                       : static_cast<long long>(this->N);
 #else
     const auto rank = 0;
     const auto offset = 0LL;
@@ -2147,8 +2297,8 @@ namespace mfem_mgis {
             dofs.resize(n);
             values.resize(n);
             MPI_Bcast(dofs.data(), n, MPI_INT, root, comm);
-            MPI_Bcast(values.data(), n, mfem::MPITypeMap<real>::mpi_type,
-                      root, comm);
+            MPI_Bcast(values.data(), n, mfem::MPITypeMap<real>::mpi_type, root,
+                      comm);
             const auto owns_tie = is_concerned && (rank != root);
             if (owns_tie) {
               // this process owns the tie row: its local part is the coarse
@@ -2222,8 +2372,7 @@ namespace mfem_mgis {
                 }
                 extra.local_columns.Append(static_cast<int>(local));
                 extra.local_entries.Append(v);
-              } else if ((col >= 0) &&
-                         (col < static_cast<int>(global_end))) {
+              } else if ((col >= 0) && (col < static_cast<int>(global_end))) {
                 // remote column: numbered in the global true dof numbering
                 extra.remote_columns.Append(col);
                 extra.remote_entries.Append(v);
@@ -2324,8 +2473,7 @@ namespace mfem_mgis {
     // curvature term assembled by assembleCurvatureHessian. The method is
     // called by all the processes, identically: the extra rows path performs
     // collectives
-    auto matrix = mfem::SparseMatrix{this->multiplier_matrix.Height(),
-                                     this->N};
+    auto matrix = mfem::SparseMatrix{this->multiplier_matrix.Height(), this->N};
     // the records are validated first: the method leaves the enforcement
     // unchanged on failure
     for (const auto& record : this->multiplier_records) {
@@ -2374,7 +2522,7 @@ namespace mfem_mgis {
       }
     }
     matrix.Finalize();
-    this->multiplier_matrix = matrix;
+    this->multiplier_matrix = std::move(matrix);
     // lifted right-hand side `d~ = d_M − M g` of the refreshed main rows: the
     // particular solution `g` is left unchanged by the refresh of the
     // constraints enforced by Lagrange multipliers, and the main rows carry
@@ -2388,8 +2536,8 @@ namespace mfem_mgis {
         auto mg = real{};
         for (int j = 0; j != this->multiplier_matrix.RowSize(row); ++j) {
           mg += this->multiplier_matrix.GetRowEntries(row)[j] *
-                this->particular_solution[
-                    this->multiplier_matrix.GetRowColumns(row)[j]];
+                this->particular_solution[this->multiplier_matrix.GetRowColumns(
+                    row)[j]];
         }
         this->lifted_multiplier_rhs[row] = this->multiplier_rhs[row] - mg;
       }
@@ -2450,8 +2598,7 @@ namespace mfem_mgis {
         // divided by the stored norms, as in
         // ConstrainedNewtonSolver::getLagrangeMultipliers, so that the term
         // is assembled from the physical multipliers of the raw rows
-        weights[r] =
-            this->multipliers[row] / this->multiplier_row_scales[row];
+        weights[r] = this->multipliers[row] / this->multiplier_row_scales[row];
       }
       c->accumulateCurvatureHessian(hessian, weights, u);
     }
@@ -2469,7 +2616,8 @@ namespace mfem_mgis {
   }  // end of assembleCurvatureHessian
 
   bool ConstraintEnforcement::buildRecordFrictionCoupling(
-      const MultiplierRecord& record, const mfem::Vector& u,
+      const MultiplierRecord& record,
+      const mfem::Vector& u,
       mfem::SparseMatrix& coupling) const noexcept {
     const auto* const contact =
         dynamic_cast<const ContactConstraintBase*>(record.constraint);
@@ -2582,8 +2730,7 @@ namespace mfem_mgis {
         const auto s = this->getMultiplierRowScale(record.row_offset + row);
         for (int k = 0; k != coupling_p->RowSize(row); ++k) {
           // (1, 2) only: the law rows do not depend on the friction load
-          A.Add(coupling_p->GetRowColumns(row)[k],
-                Np + record.row_offset + row,
+          A.Add(coupling_p->GetRowColumns(row)[k], Np + record.row_offset + row,
                 s * coupling_p->GetRowEntries(row)[k]);
         }
       }
@@ -2605,6 +2752,153 @@ namespace mfem_mgis {
                     (this->lifted_multiplier_rhs[row] - this->work_rows[row]);
     }
   }  // end of assembleCoupledSystem
+
+  std::size_t ConstraintEnforcement::interiorPointFrictionUnknownCount()
+      const noexcept {
+    std::size_t total = 0;
+    for (const auto& record : this->multiplier_records) {
+      total += record.ipm_number_of_unknowns;
+    }
+    return total;
+  }  // end of ConstraintEnforcement::interiorPointFrictionUnknownCount
+
+  void ConstraintEnforcement::assembleCoupledSystemWithFriction(
+      Context& ctx,
+      const mfem::SparseMatrix& reduced,
+      const mfem::Vector& r_p,
+      const mfem::Vector& u,
+      mfem::SparseMatrix& A,
+      mfem::Vector& b,
+      const mfem::Vector* coupling_estimate) const noexcept {
+    const auto R = this->multiplier_matrix.Height();
+    const auto Np = r_p.Size();
+    // the friction unknowns follow the multiplier rows, in the records
+    // order: the offsets and the total
+    std::vector<std::size_t> offsets(this->multiplier_records.size(), 0);
+    std::size_t total_n = 0;
+    for (std::size_t rec = 0; rec < this->multiplier_records.size(); ++rec) {
+      offsets[rec] = total_n;
+      total_n += this->multiplier_records[rec].ipm_number_of_unknowns;
+    }
+    // the base coupled system, as in assembleCoupledSystem
+    auto base = mfem::SparseMatrix{};
+    auto base_b = mfem::Vector{};
+    this->assembleCoupledSystem(reduced, r_p, u, base, base_b,
+                                coupling_estimate);
+    // the extended system: the base entries, copied
+    const auto dim = static_cast<int>(Np + R + total_n);
+    A = mfem::SparseMatrix{dim, dim};
+    b.SetSize(dim);
+    for (int i = 0; i < static_cast<int>(Np + R); ++i) {
+      for (int j = 0; j < base.RowSize(i); ++j) {
+        A.Add(i, base.GetRowColumns(i)[j], base.GetRowEntries(i)[j]);
+      }
+      b[i] = base_b[i];
+    }
+    // the friction blocks, per record
+    for (std::size_t rec = 0; rec < this->multiplier_records.size(); ++rec) {
+      const auto& record = this->multiplier_records[rec];
+      if ((record.ipm_number_of_unknowns == 0) || (record.ipm_n_t == 0)) {
+        continue;
+      }
+      const auto* const contact =
+          dynamic_cast<const ContactConstraintBase*>(record.constraint);
+      if ((contact == nullptr) || (!contact->hasInteriorPointFriction())) {
+        continue;
+      }
+      const auto n_u = static_cast<int>(record.ipm_number_of_unknowns);
+      const auto n_t = record.ipm_n_t;
+      const auto off = Np + R + offsets[rec];
+      // the candidate rows: the barrier equations are laid out per
+      // candidate row, as in the constraint state
+      const auto* const candidate =
+          record.constraint->getCandidateConstraintMatrix().get();
+      const auto n_rows =
+          (candidate != nullptr) ? candidate->Height() : record.number_of_rows;
+      auto rows = mfem::SparseMatrix{n_u, this->N};
+      auto loads = mfem::SparseMatrix{this->N, n_u};
+      auto hessian = mfem::SparseMatrix{n_u, n_u};
+      auto rhs = mfem::Vector(static_cast<int>(n_rows) * static_cast<int>(n_t));
+      if (!contact->buildInteriorPointFrictionSystem(ctx, u, rows, loads,
+                                                     hessian, rhs)) {
+        // the failure is registered by the constraint; the friction rows
+        // are left empty and the resolution fails on the residual
+        continue;
+      }
+      // the matrices accumulated by the constraint are finalized before
+      // being read by the products and the linear solver
+      rows.Finalize();
+      loads.Finalize();
+      // (3, 1): the slip rows, lifted to the primary space
+      auto* const rows_p = mfem::Mult(rows, *this->lifting_map);
+      for (int j = 0; j < rows_p->Height(); ++j) {
+        for (int k = 0; k < rows_p->RowSize(j); ++k) {
+          A.Add(off + j, rows_p->GetRowColumns(j)[k],
+                rows_p->GetRowEntries(j)[k]);
+        }
+      }
+      delete rows_p;
+      // (1, 3): the loads, lifted to the primary space: the friction
+      // forces enter the residual as the loads of the structure
+      auto* const loads_p = mfem::TransposeMult(*this->lifting_map, loads);
+      for (int i = 0; i < loads_p->Height(); ++i) {
+        for (int k = 0; k < loads_p->RowSize(i); ++k) {
+          A.Add(i, off + loads_p->GetRowColumns(i)[k],
+                loads_p->GetRowEntries(i)[k]);
+        }
+      }
+      delete loads_p;
+      // (3, 3): the barrier Hessian, symmetric positive definite at the
+      // interior of the balls: the entries are read row major, the zero
+      // entries of the block diagonal not being stored
+      hessian.Finalize();
+      const auto* h_rows = hessian.GetI();
+      const auto* h_cols = hessian.GetJ();
+      const auto* h_vals = hessian.GetData();
+      for (int j1 = 0; j1 < n_u; ++j1) {
+        for (int e = h_rows[j1]; e < h_rows[j1 + 1]; ++e) {
+          A.Add(off + j1, off + h_cols[e], h_vals[e]);
+        }
+      }
+      // the friction rows of the right-hand side: -E2, in the convention
+      // of the multiplier rows: the barrier equations are enforced at the
+      // updated iterate. The unknown j is the block (active row, k)
+      for (int j = 0; j < n_u; ++j) {
+        const auto r =
+            record.ipm_active_rows[static_cast<std::size_t>(j) / n_t];
+        const auto k = static_cast<std::size_t>(j) % n_t;
+        b[off + j] = -rhs[static_cast<std::size_t>(r) * n_t + k];
+      }
+    }
+    A.Finalize();
+  }  // end of ConstraintEnforcement::assembleCoupledSystemWithFriction
+
+  void ConstraintEnforcement::scatterInteriorPointFrictionCorrections(
+      Context& ctx, const mfem::Vector& coupled_solution) const noexcept {
+    const auto R = this->multiplier_matrix.Height();
+    const auto Np = this->primary_dofs.Size();
+    auto off = static_cast<std::size_t>(Np + R);
+    for (const auto& record : this->multiplier_records) {
+      if (record.ipm_number_of_unknowns == 0) {
+        continue;
+      }
+      const auto n_u = record.ipm_number_of_unknowns;
+      if ((off + n_u) > coupled_solution.Size()) {
+        ctx.registerErrorMessage(
+            "ConstraintEnforcement::scatterInteriorPointFrictionCorrections: "
+            "the coupled solution is too small for the friction unknowns");
+        return;
+      }
+      const auto* const contact =
+          dynamic_cast<const ContactConstraintBase*>(record.constraint);
+      if (contact != nullptr) {
+        contact->addInteriorPointFrictionCorrections(
+            record.ipm_active_rows, record.ipm_n_t,
+            coupled_solution.GetData() + off);
+      }
+      off += n_u;
+    }
+  }  // end of ConstraintEnforcement::scatterInteriorPointFrictionCorrections
 
   ConstraintEnforcement::~ConstraintEnforcement() = default;
 

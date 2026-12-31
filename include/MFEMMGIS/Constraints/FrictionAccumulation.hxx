@@ -1,5 +1,5 @@
 /*!
- * \file   MFEMMGIS/Constraints/FrictionAccumulation.hxx
+ * \file   include/MFEMMGIS/Constraints/FrictionAccumulation.hxx
  * \brief  This file declares the shared friction accumulation helpers, used
  * by the constrained Newton solver and by the prediction of the unknowns at
  * the beginning of a time step

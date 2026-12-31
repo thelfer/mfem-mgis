@@ -91,7 +91,7 @@ namespace mfem_mgis {
      */
     Point<2> velocity(const Point<2>& x, const real t) const noexcept override;
     //! \brief reports whether the body carries a rigid-body motion
-    bool hasMotion() const noexcept override;
+    [[nodiscard]] bool hasMotion() const noexcept override;
     /*!
      * \brief set the rigid body motion
      * \param[in, out] ctx: execution context

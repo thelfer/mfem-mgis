@@ -45,9 +45,9 @@ namespace mfem_mgis {
     //! `x`, at time `t`
     [[nodiscard]] virtual Point<2> normal(const Point<2>& x,
                                           real t) const noexcept = 0;
-    //! \brief Hessian of the signed distance to the outer surface at the point
-    //! `x`, at time `t`: the linearization of the outward unit normal with
-    //! respect to `x`, which drives the curvature term of the consistent
+    //! \brief the Hessian of the signed distance to the outer surface at the
+    //! point `x`, at time `t`: the linearization of the outward unit normal
+    //! with respect to `x`, which drives the curvature term of the consistent
     //! linearization of the contact constraint, see
     //! RigidBodyUnilateralContact. An empty optional is returned when the
     //! curvature vanishes (flat bodies) or is not available (edges and corners
@@ -61,9 +61,9 @@ namespace mfem_mgis {
     [[nodiscard]] virtual Point<2> velocity(const Point<2>& x,
                                             real t) const noexcept = 0;
     //! \brief declares whether the body carries a prescribed rigid-body
-    //! motion. The slip of the friction models is relative to the body: its
-    //! velocity is not evaluated when there is no motion
-    virtual bool hasMotion() const noexcept = 0;
+    //! motion; the friction models rely on it to skip the rigid-body velocity
+    //! when there is none
+    [[nodiscard]] virtual bool hasMotion() const noexcept = 0;
     /*!
      * \brief set the rigid body motion
      * \param[in, out] ctx: execution context

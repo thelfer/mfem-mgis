@@ -1,0 +1,96 @@
+# Documented in docs/source/developer_guide/continuous_integration.rst
+name: Full test suite
+
+# Runs the complete test suite: the heavy tests are included. It is
+# triggered manually and weekly. The default runs (cmake.yml) run the light
+# and standard categories, which take a fraction of the time of the full suite
+on:
+  workflow_dispatch:
+  schedule:
+    # weekly, Sunday 03:00 UTC: the heavy tests are run by no other workflow,
+    # a scheduled run keeps them alive between the pull requests
+    - cron: "0 3 * * 0"
+
+permissions:
+  contents: read
+
+env:
+  # the runners provide two cores: the tests using MUMPS (--linearsolver 3)
+  # run MUMPS with several MPI processes, and MUMPS spawns internal threads
+  # when OMP_NUM_THREADS is greater than one, oversubscribing the two cores
+  # (LinearSolverFactory warns about it): every test runs with a single
+  # OpenMP thread
+  OMP_NUM_THREADS: "1"
+
+jobs:
+  run_all_tests:
+    name: all tests
+    runs-on: ubuntu-24.04  # provides GCC 12, required below
+    permissions:
+      contents: read
+      packages: read
+    steps:
+    - uses: actions/checkout@v7
+    - name: Set up Spack
+      uses: spack/setup-spack@v3
+      with:
+        spack_ref: v1.2.2      # Spack version
+        packages_ref: develop  # Spack packages (builtin repository) version
+        buildcache: false      # Our own build cache is configured below
+        color: true            # Force color output (SPACK_COLOR=always)
+        spack_path: ${{github.workspace}}/spack       # Where to clone Spack
+
+    - name: Set up the build cache
+      uses: ./.github/actions/setup-build-cache
+
+    - name: Install dependencies
+      env:
+        GITHUB_USER: ${{ github.actor }}
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        spack compiler find
+        spack config add "packages:c:require:[gcc@12.4.0]"
+        spack config add "packages:cxx:require:[gcc@12.4.0]"
+        spack config add "packages:fortran:require:[gcc@12.4.0]"
+        # pin the master commits, otherwise older binaries from the cache would be reused
+        tfel=$(git ls-remote https://github.com/thelfer/tfel.git refs/heads/master | cut -f1)
+        mgis=$(git ls-remote https://github.com/thelfer/MFrontGenericInterfaceSupport.git refs/heads/master | cut -f1)
+        deps="^tfel@master commit=$tfel ~python~python_bindings ^mgis@master commit=$mgis ~python~fortran"
+        spack install --only dependencies mfem-mgis@master $deps
+
+    - name: Set up ccache
+      id: ccache
+      uses: ./.github/actions/setup-ccache
+      with:
+        key: Release
+
+    - name: Configure MFEM-MGIS
+      shell: spack-sh {0}
+      run: |
+        spack load mfem
+        spack load mgis
+        # a portable build, without -march=native, whose compilations ccache can share
+        # between the runners, which have different processors (see setup-ccache)
+        cmake -B ${{github.workspace}}/build \
+              -DCMAKE_INSTALL_PREFIX=${{github.workspace}}/install/mfem-mgis \
+              -Denable-portable-build=ON \
+              -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=gcc-12 \
+              -DCMAKE_CXX_COMPILER=g++-12 \
+              -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+              -DMFEM_DIR=`spack location -i mfem` \
+              -DHYPRE_DIR=`spack location -i hypre` \
+              -DMFrontGenericInterface_DIR=`spack location -i mgis`/share/mgis/cmake \
+              -DTFEL_DIR=`spack location -i tfel`/share/tfel/cmake
+
+    - name: Build MFEM-MGIS
+      run: cmake --build ${{github.workspace}}/build --target install -j $(nproc)
+
+    # the known failures carry the `broken` label and are excluded by
+    # `make check-all`: see the test categories in the developer guide
+    - name: Test all tests
+      shell: spack-sh {0}
+      working-directory: ${{github.workspace}}/build
+      run: |
+        spack load mfem
+        spack load tfel
+        CTEST_PARALLEL_LEVEL=$(nproc) make check-all

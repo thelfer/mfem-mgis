@@ -53,6 +53,85 @@ set(MPIRUN_OVERSUBSCRIBE --oversubscribe)
 add_simple_test(UnitTestParameters)
 add_simple_tfel_test(ParametersValidatorTest)
 add_simple_tfel_test(TimeDiscretizationTest)
+# InteriorPointFrictionTest: the friction-only interior point resolution of
+# the Coulomb friction law (issue #599): the
+# barrier law, the schedule and the fraction-to-the-boundary rule of the
+# component, validated on the manufactured problems with known solutions
+add_simple_tfel_test(InteriorPointFrictionTest)
+# InteriorPointContactTest: the Mehrotra interior point driver of the full
+# contact-friction SOCCP (issue #599): the
+# Jordan primitives, the cone step-length rule and the driver, validated on
+# the manufactured problems with known solutions, the brute-force state
+# enumeration reference and the mu rescaling mapping
+add_simple_tfel_test(InteriorPointContactTest)
+# InteriorPointContactRowsTest: the rescaled contact rows assembly of the
+# interior point contact resolution (issue #599, phase 2): the normal
+# rows (unit contact normal) and the mu-scaled
+# tangential rows, validated on synthetic geometry
+add_simple_tfel_test(InteriorPointContactRowsTest)
+# InteriorPointContactResolutionTest: the resolution of the contact-friction
+# SOCCP at a Newton iterate (issue #599, phase 2): the composition of the
+# rescaled rows and of the Mehrotra driver,
+# and the mapping back to the contact forces and the displacement correction,
+# validated on the hand-computed stick, slip and take-off states
+add_simple_tfel_test(InteriorPointContactResolutionTest)
+# InteriorPointContactExtendedTest: the extended sparse route of the
+# contact-friction SOCCP resolution (issue #599, stage 2): the reduced and
+# extended linear models of
+# the Mehrotra iteration, driven on the same manufactured problem, converge
+# to the same solution and the displacement correction of the extended route
+# is the free equilibrium correction at the reactions
+add_simple_tfel_test(InteriorPointContactExtendedTest)
+# InteriorPointContactParallelTest: the parallel extended route of the
+# contact-friction SOCCP resolution (issue #599, stage 2): on two processes,
+# the coupled system
+# assembled from the processor-local data (interleaved ordering and column
+# map) drives the Mehrotra iteration to the same solution as the sequential
+# extended route on the global problem. The test is run with mpirun -n 2 only
+if(MFEM_USE_MPI AND MFEM_MGIS_ENABLE_TFEL_TESTS)
+  add_tfel_test_executable(InteriorPointContactParallelTest)
+  add_test(NAME InteriorPointContactParallelTestP
+           COMMAND mpirun -n 2 ./InteriorPointContactParallelTest)
+endif()
+# RigidBodyUnilateralContactInteriorPointContactTest: validation of the
+# interior point resolution of the contact-friction SOCCP (issue #599, scope
+# 2): a block pressed and sheared on a rigid
+# plane, resolved by the reduced SOCCP path following and by the augmented
+# Lagrangian law of the same problem, the two runs agreeing on the unknowns
+# and on the contact forces. The test is registered for the sequential
+# computations: the parallel route is covered by
+# Cast3MCoulomb3DTestIPMContactP
+add_test_executable(RigidBodyUnilateralContactInteriorPointContactTest)
+set(RigidBodyUnilateralContactInteriorPointContactTestParameters
+    "--library" "$<TARGET_FILE:BehaviourTest>" "--behaviour"
+    IsotropicLinearElasticity)
+add_test(NAME RigidBodyUnilateralContactInteriorPointContactTest
+         COMMAND ./RigidBodyUnilateralContactInteriorPointContactTest
+                 ${RigidBodyUnilateralContactInteriorPointContactTestParameters}
+                 "--parallel" "0" "--linearsolver" "2")
+set_property(TEST RigidBodyUnilateralContactInteriorPointContactTest
+             PROPERTY DEPENDS BehaviourTest)
+# InteriorPointContactComparisonTest: comparison of the interior point
+# resolution of the contact with friction to the augmented Lagrangian method
+add_test_executable(InteriorPointContactComparisonTest)
+set(InteriorPointContactComparisonTestParameters
+    "--library" "$<TARGET_FILE:BehaviourTest>" "--behaviour"
+    IsotropicLinearElasticity)
+add_test(NAME InteriorPointContactComparisonTest
+         COMMAND ./InteriorPointContactComparisonTest
+                 ${InteriorPointContactComparisonTestParameters}
+                 "--parallel" "0" "--linearsolver" "2")
+set_property(TEST InteriorPointContactComparisonTest
+             PROPERTY DEPENDS BehaviourTest)
+if(MFEM_USE_MUMPS)
+  add_test(NAME InteriorPointContactComparisonTestP
+           COMMAND mpirun ${MPIRUN_OVERSUBSCRIBE} -n 3
+                   ./InteriorPointContactComparisonTest
+                   ${InteriorPointContactComparisonTestParameters}
+                   "--parallel" "1" "--linearsolver" "6")
+  set_property(TEST InteriorPointContactComparisonTestP
+               PROPERTY DEPENDS BehaviourTest)
+endif()
 add_tfel_test_executable(MaximumNumberOfTimeStepsTest)
 add_test(NAME MaximumNumberOfTimeStepsTest COMMAND ./MaximumNumberOfTimeStepsTest
          "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/cube2d.msh")
@@ -1795,6 +1874,8 @@ if(MFEM_MGIS_HAVE_TFEL)
     set_property(TEST RigidBodyCoulombFrictionTestP
                  PROPERTY DEPENDS BehaviourTest)
     set_property(TEST RigidBodyCoulombFrictionTestP PROPERTY TIMEOUT 1800)
+    # 33.6 s on the reference machine: standard category
+    set_property(TEST RigidBodyCoulombFrictionTestP PROPERTY LABELS standard)
   endif(MFEM_USE_MPI)
 
   # RigidBodyCoulombFrictionTestElimination (+P): the same cases under the
@@ -1891,7 +1972,89 @@ if(MFEM_MGIS_HAVE_TFEL)
   # the CTestTestfile.cmake it generates
   set_property(TEST Cast3MCoulomb3DTest PROPERTY DEPENDS BehaviourTest)
   set_property(TEST Cast3MCoulomb3DTest PROPERTY TIMEOUT 5400)
-  set_property(TEST Cast3MCoulomb3DTest PROPERTY LABELS stress)
+  set_property(TEST Cast3MCoulomb3DTest PROPERTY LABELS "stress;heavy")
+  # Cast3MCoulomb3DTestIPM: the Cast3M Coulomb3D benchmark in the interior
+  # point resolution of the Coulomb friction law (issue #599): the friction
+  # forces are the unknowns of
+  # the extended coupled system, resolved by the log-barrier homotopy of
+  # the ball section of the cone. The same reference reactions are
+  # checked; the method is selected by the environment variable, the
+  # Lagrange multipliers route (the two-process variant is registered below)
+  add_test(NAME Cast3MCoulomb3DTestIPM
+           COMMAND ./Cast3MCoulomb3DTest
+                   ${Cast3MCoulomb3DTestParameters} "--parallel" "0"
+                   "--linearsolver" "2" "--constraint-strategy"
+                   "LagrangeMultipliers")
+  set_property(TEST Cast3MCoulomb3DTestIPM PROPERTY DEPENDS BehaviourTest)
+  set_property(TEST Cast3MCoulomb3DTestIPM PROPERTY TIMEOUT 5400)
+  set_property(TEST Cast3MCoulomb3DTestIPM PROPERTY LABELS "stress;heavy")
+  set_property(TEST Cast3MCoulomb3DTestIPM
+               PROPERTY ENVIRONMENT "MFEM_MGIS_IPM_FRICTION=1")
+  # Cast3MCoulomb3DTestIPMP: the same benchmark on two processes, the
+  # friction unknowns following the multiplier rows of each process in the
+  # interleaved ordering of the parallel coupled system (issue #599, scope
+  # 1). The linear solver is MUMPS (identifier 6), for the reason documented
+  # on Cast3MCoulomb3DTestIPMContactP
+  if(MFEM_USE_MPI)
+    add_test(NAME Cast3MCoulomb3DTestIPMP
+             COMMAND mpirun ${MPIRUN_OVERSUBSCRIBE} -n 2 ./Cast3MCoulomb3DTest
+                     ${Cast3MCoulomb3DTestParameters} "--parallel" "1"
+                     "--linearsolver" "6" "--constraint-strategy"
+                     "LagrangeMultipliers")
+    set_property(TEST Cast3MCoulomb3DTestIPMP PROPERTY DEPENDS BehaviourTest)
+    set_property(TEST Cast3MCoulomb3DTestIPMP PROPERTY TIMEOUT 5400)
+    set_property(TEST Cast3MCoulomb3DTestIPMP PROPERTY LABELS "stress;heavy")
+    set_property(TEST Cast3MCoulomb3DTestIPMP
+                 PROPERTY ENVIRONMENT "MFEM_MGIS_IPM_FRICTION=1")
+  endif()
+  # Cast3MCoulomb3DTestIPMContact: the full contact-friction interior point
+  # resolution (issue #599, scope 2): the
+  # reduced SOCCP path following resolves the contact membership and the
+  # friction state together, the reactions checked against the same Cast3M
+  # reference values as the augmented Lagrangian runs. Lagrange multipliers
+  # route, stress tier; the two-process variant is registered below
+  # The condensation of the structure on the contact nodes needs MUMPS: without
+  # it, the tests of this resolution last minutes
+  if(MFEM_USE_MUMPS)
+    set(InteriorPointContactBenchmarksLabels "stress")
+  else()
+    set(InteriorPointContactBenchmarksLabels "stress;heavy")
+  endif()
+  add_test(NAME Cast3MCoulomb3DTestIPMContact
+           COMMAND ./Cast3MCoulomb3DTest
+                   ${Cast3MCoulomb3DTestParameters} "--parallel" "0"
+                   "--linearsolver" "2" "--constraint-strategy"
+                   "LagrangeMultipliers")
+  set_property(TEST Cast3MCoulomb3DTestIPMContact PROPERTY DEPENDS
+               BehaviourTest)
+  set_property(TEST Cast3MCoulomb3DTestIPMContact PROPERTY TIMEOUT 5400)
+  set_property(TEST Cast3MCoulomb3DTestIPMContact
+               PROPERTY LABELS ${InteriorPointContactBenchmarksLabels})
+  set_property(TEST Cast3MCoulomb3DTestIPMContact
+               PROPERTY ENVIRONMENT "MFEM_MGIS_IPM_CONTACT=1")
+  # Cast3MCoulomb3DTestIPMContactP: the same benchmark on two processes,
+  # the interior point contact resolution of the parallel extended route
+  # (issue #599, stage 2). The linear
+  # solver is MUMPS (identifier 6) and not the identifier 2 of the
+  # sequential registration: in parallel computations the identifier 2 is
+  # HypreFGMRES, which stagnates on the indefinite coupled system (and
+  # corrupts the heap, a pre-existing defect reproduced on the augmented
+  # Lagrangian route alone), whereas the identifier 2 of the sequential
+  # computations is the direct UMFPack solver
+  if(MFEM_USE_MPI)
+    add_test(NAME Cast3MCoulomb3DTestIPMContactP
+             COMMAND mpirun ${MPIRUN_OVERSUBSCRIBE} -n 2 ./Cast3MCoulomb3DTest
+                     ${Cast3MCoulomb3DTestParameters} "--parallel" "1"
+                     "--linearsolver" "6" "--constraint-strategy"
+                     "LagrangeMultipliers")
+    set_property(TEST Cast3MCoulomb3DTestIPMContactP PROPERTY DEPENDS
+                 BehaviourTest)
+    set_property(TEST Cast3MCoulomb3DTestIPMContactP PROPERTY TIMEOUT 5400)
+    set_property(TEST Cast3MCoulomb3DTestIPMContactP
+                 PROPERTY LABELS ${InteriorPointContactBenchmarksLabels})
+    set_property(TEST Cast3MCoulomb3DTestIPMContactP
+                 PROPERTY ENVIRONMENT "MFEM_MGIS_IPM_CONTACT=1")
+  endif()
   if(MFEM_USE_MPI)
     add_test(NAME Cast3MCoulomb3DTestP
              COMMAND mpirun ${MPIRUN_OVERSUBSCRIBE} -n 2 ./Cast3MCoulomb3DTest
@@ -1900,7 +2063,7 @@ if(MFEM_MGIS_HAVE_TFEL)
                      "LagrangeMultipliers")
     set_property(TEST Cast3MCoulomb3DTestP PROPERTY DEPENDS BehaviourTest)
     set_property(TEST Cast3MCoulomb3DTestP PROPERTY TIMEOUT 3600)
-    set_property(TEST Cast3MCoulomb3DTestP PROPERTY LABELS stress)
+    set_property(TEST Cast3MCoulomb3DTestP PROPERTY LABELS "stress;heavy")
     # the symmetric multiplier-free route of the friction (issue #588):
     # Elimination strategy, NewtonStep estimates, 1e-8 Newton tolerance,
     # HyprePCG preconditioned by BoomerAMG (--linearsolver 7), two ranks.
@@ -1914,7 +2077,7 @@ if(MFEM_MGIS_HAVE_TFEL)
     set_property(TEST Cast3MCoulomb3DTestEliminationP
                  PROPERTY DEPENDS BehaviourTest)
     set_property(TEST Cast3MCoulomb3DTestEliminationP PROPERTY TIMEOUT 3600)
-    set_property(TEST Cast3MCoulomb3DTestEliminationP PROPERTY LABELS stress)
+    set_property(TEST Cast3MCoulomb3DTestEliminationP PROPERTY LABELS "stress;heavy")
   endif(MFEM_USE_MPI)
 
   # Cast3MCoulomb3DMeshFloorTest executable: the Cast3M test case Coulomb3D
@@ -1940,7 +2103,7 @@ if(MFEM_MGIS_HAVE_TFEL)
   set_property(TEST Cast3MCoulomb3DMeshFloorTest
                PROPERTY DEPENDS BehaviourTest)
   set_property(TEST Cast3MCoulomb3DMeshFloorTest PROPERTY TIMEOUT 5400)
-  set_property(TEST Cast3MCoulomb3DMeshFloorTest PROPERTY LABELS stress)
+  set_property(TEST Cast3MCoulomb3DMeshFloorTest PROPERTY LABELS "stress;heavy")
 
   # Cast3MCoulomb3DMeshFloorSecondOrderTest: the same test case with the rigid
   # floor built from a second-order mesh (issue #604): the midside nodes sit
@@ -1957,7 +2120,7 @@ if(MFEM_MGIS_HAVE_TFEL)
   set_property(TEST Cast3MCoulomb3DMeshFloorSecondOrderTest PROPERTY TIMEOUT
                5400)
   set_property(TEST Cast3MCoulomb3DMeshFloorSecondOrderTest PROPERTY LABELS
-               stress)
+               "stress;heavy")
 
   # SSNP157RollerOnRubberTest executable: NAFEMS contact benchmark 5, test case
   # SSNP157 of Code_Aster, a rigid roller which drags a rubber belt by friction.
@@ -1975,6 +2138,16 @@ if(MFEM_MGIS_HAVE_TFEL)
       "2"
       "--constraint-strategy"
       "LagrangeMultipliers")
+  # the same parameters without the sequential linear choices: the parallel
+  # interior point variants provide their own --parallel and --linearsolver
+  # (passing --parallel twice makes the test refuse the option)
+  set(SSNP157RollerOnRubberTestParallelParameters
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      NeoHookeanElasticity
+      "--constraint-strategy"
+      "LagrangeMultipliers")
   add_test(NAME SSNP157RollerOnRubberTest
            COMMAND ./SSNP157RollerOnRubberTest
                    "--length-elements" "60" "--height-elements" "5"
@@ -1986,7 +2159,114 @@ if(MFEM_MGIS_HAVE_TFEL)
                    ${SSNP157RollerOnRubberTestParameters})
   set_property(TEST SSNP157RollerOnRubberTestFine PROPERTY DEPENDS BehaviourTest)
   set_property(TEST SSNP157RollerOnRubberTestFine PROPERTY TIMEOUT 1800)
-  set_property(TEST SSNP157RollerOnRubberTestFine PROPERTY LABELS stress)
+  set_property(TEST SSNP157RollerOnRubberTestFine PROPERTY LABELS
+               "stress;heavy")
+  # the same benchmark with the interior point resolution of the contact and of
+  # the friction. The tangent of the compressed rubber, computed without the
+  # contact, is not positive definite, and it is singular during the rolling
+  # stage
+  add_test(NAME SSNP157RollerOnRubberTestIPMContact
+           COMMAND ./SSNP157RollerOnRubberTest
+                   "--length-elements" "60" "--height-elements" "5"
+                   ${SSNP157RollerOnRubberTestParameters})
+  add_test(NAME SSNP157RollerOnRubberTestFineIPMContact
+           COMMAND ./SSNP157RollerOnRubberTest
+                   "--length-elements" "120" "--height-elements" "10"
+                   ${SSNP157RollerOnRubberTestParameters})
+  set(SSNP157RollerOnRubberTestsIPMContact
+      SSNP157RollerOnRubberTestIPMContact
+      SSNP157RollerOnRubberTestFineIPMContact)
+  if(MFEM_USE_MUMPS)
+    add_test(NAME SSNP157RollerOnRubberTestIPMContactP
+             COMMAND mpirun ${MPIRUN_OVERSUBSCRIBE} -n 2
+                     ./SSNP157RollerOnRubberTest
+                     "--length-elements" "60" "--height-elements" "5"
+                     "--library" "$<TARGET_FILE:BehaviourTest>"
+                     "--behaviour" NeoHookeanElasticity
+                     "--parallel" "1" "--linearsolver" "6"
+                     "--constraint-strategy" "LagrangeMultipliers")
+    list(APPEND SSNP157RollerOnRubberTestsIPMContact
+         SSNP157RollerOnRubberTestIPMContactP)
+  endif()
+  set_tests_properties(
+    ${SSNP157RollerOnRubberTestsIPMContact}
+    PROPERTIES DEPENDS BehaviourTest TIMEOUT 5400
+               LABELS "${InteriorPointContactBenchmarksLabels}"
+               ENVIRONMENT "MFEM_MGIS_IPM_CONTACT=1")
+  set_property(TEST SSNP157RollerOnRubberTestFineIPMContact
+               PROPERTY LABELS "stress;heavy")
+  # SSNP157RollerOnRubberTestIPM: the coarse mesh in the friction-only interior
+  # point resolution. The friction is the only restraint of the belt during the
+  # rolling stage: the resolution must not remove it, even at the beginning of a
+  # time step
+  add_test(NAME SSNP157RollerOnRubberTestIPM
+           COMMAND ./SSNP157RollerOnRubberTest
+                   "--length-elements" "60" "--height-elements" "5"
+                   ${SSNP157RollerOnRubberTestParameters})
+  set_tests_properties(
+    SSNP157RollerOnRubberTestIPM
+    PROPERTIES DEPENDS BehaviourTest TIMEOUT 5400 LABELS "stress;standard"
+               ENVIRONMENT "MFEM_MGIS_IPM_FRICTION=1")
+  # SSNP157RollerOnRubberTestFineIPM: the benchmark mesh in the friction-only
+  # interior point resolution of the Coulomb friction law (issue #599): the
+  # friction forces are the unknowns of the
+  # extended coupled system, resolved by the log-barrier homotopy of the ball
+  # section of the cone. The method is selected by the environment variable
+  # and the reference displacement of the belt is checked as in the augmented
+  # Lagrangian runs (the two-process variant is registered below)
+  add_test(NAME SSNP157RollerOnRubberTestFineIPM
+           COMMAND ./SSNP157RollerOnRubberTest
+                   "--length-elements" "120" "--height-elements" "10"
+                   ${SSNP157RollerOnRubberTestParameters})
+  set_property(TEST SSNP157RollerOnRubberTestFineIPM
+               PROPERTY DEPENDS BehaviourTest)
+  set_property(TEST SSNP157RollerOnRubberTestFineIPM PROPERTY TIMEOUT 5400)
+  set_property(TEST SSNP157RollerOnRubberTestFineIPM
+               PROPERTY LABELS "stress;heavy")
+  set_property(TEST SSNP157RollerOnRubberTestFineIPM
+               PROPERTY ENVIRONMENT "MFEM_MGIS_IPM_FRICTION=1")
+  # SSNP157RollerOnRubberTestFineIPMP: the same run on two processes, the
+  # friction unknowns following the multiplier rows of each process in the
+  # interleaved ordering of the parallel coupled system (issue #599, scope
+  # 1). The linear solver is MUMPS (identifier 6), for the reason documented
+  # on Cast3MCoulomb3DTestIPMContactP
+  if(MFEM_USE_MPI)
+    add_test(NAME SSNP157RollerOnRubberTestFineIPMP
+             COMMAND mpirun ${MPIRUN_OVERSUBSCRIBE} -n 2
+                     ./SSNP157RollerOnRubberTest
+                     "--length-elements" "120" "--height-elements" "10"
+                     ${SSNP157RollerOnRubberTestParallelParameters} "--parallel" "1"
+                     "--linearsolver" "6")
+    set_property(TEST SSNP157RollerOnRubberTestFineIPMP
+                 PROPERTY DEPENDS BehaviourTest)
+    set_property(TEST SSNP157RollerOnRubberTestFineIPMP PROPERTY TIMEOUT 5400)
+    set_property(TEST SSNP157RollerOnRubberTestFineIPMP
+                 PROPERTY LABELS "stress;heavy")
+    set_property(TEST SSNP157RollerOnRubberTestFineIPMP
+                 PROPERTY ENVIRONMENT "MFEM_MGIS_IPM_FRICTION=1")
+  endif()
+  # SSNP157RollerOnRubberTestFineIPMContactP: the same run on two processes,
+  # the scope-2 resolution of the parallel extended route (issue #599,
+  # stage 2). The linear solver is MUMPS
+  # (identifier 6) and not the identifier 2 of the sequential registrations:
+  # in parallel computations the identifier 2 is HypreFGMRES, which
+  # stagnates on the indefinite coupled system (issue #610)
+  if(MFEM_USE_MPI)
+    add_test(NAME SSNP157RollerOnRubberTestFineIPMContactP
+             COMMAND mpirun ${MPIRUN_OVERSUBSCRIBE} -n 2
+                     ./SSNP157RollerOnRubberTest
+                     "--length-elements" "120" "--height-elements" "10"
+                     ${SSNP157RollerOnRubberTestParallelParameters} "--parallel" "1"
+                     "--linearsolver" "6")
+    set_property(TEST SSNP157RollerOnRubberTestFineIPMContactP
+                 PROPERTY DEPENDS BehaviourTest)
+    set_property(TEST SSNP157RollerOnRubberTestFineIPMContactP
+                 PROPERTY TIMEOUT 5400)
+    set_property(TEST SSNP157RollerOnRubberTestFineIPMContactP
+                 PROPERTY LABELS "stress;heavy")
+    set_property(TEST SSNP157RollerOnRubberTestFineIPMContactP
+                 PROPERTY ENVIRONMENT "MFEM_MGIS_IPM_CONTACT=1")
+  endif()
 
   # NonZeroDirichletWithConstraintTest executable: checks that the constrained
   # Newton solver preserves the values of non zero Dirichlet boundary conditions
@@ -2310,13 +2590,15 @@ if(MFEM_MGIS_HAVE_TFEL)
   add_test(NAME SSNP155SheetFormingTest
            COMMAND ./SSNP155SheetFormingTest "$<TARGET_FILE:BehaviourTest>")
   set_property(TEST SSNP155SheetFormingTest PROPERTY DEPENDS BehaviourTest)
+  # 55.6 s on the reference machine: standard category
+  set_property(TEST SSNP155SheetFormingTest PROPERTY LABELS standard)
   add_test(NAME SSNP155SheetFormingTestComplete
            COMMAND ./SSNP155SheetFormingTest "$<TARGET_FILE:BehaviourTest>"
                    "complete")
   set_property(TEST SSNP155SheetFormingTestComplete
                PROPERTY DEPENDS BehaviourTest)
   set_property(TEST SSNP155SheetFormingTestComplete PROPERTY TIMEOUT 5400)
-  set_property(TEST SSNP155SheetFormingTestComplete PROPERTY LABELS stress)
+  set_property(TEST SSNP155SheetFormingTestComplete PROPERTY LABELS "stress;heavy")
 
   # RigidBodyUnilateralContactCurvatureTest executable: verifies the curvature
   # term of the KKT tangent of the unilateral contact constraint with an
@@ -2645,9 +2927,10 @@ if(MFEM_MGIS_HAVE_TFEL)
                    ${RigidBodyUnilateralContactHertzTest3DParameters}
                    "--parallel" "0" "--linearsolver" "2" "--constraint-strategy"
                    "LagrangeMultipliers")
+  # 111.8 s on the reference machine: heavy category
   set_tests_properties(RigidBodyUnilateralContactHertzTest3DLM
                        PROPERTIES DEPENDS BehaviourTest
-                                  TIMEOUT ${HertzTestTimeout})
+                                  TIMEOUT ${HertzTestTimeout} LABELS heavy)
 
   # UniformNormalDisplacementConstraintTest executable: checks the uniform
   # normal displacement constraint when it carries non uniform forces. With
@@ -2795,6 +3078,50 @@ if(MFEM_MGIS_HAVE_TFEL)
                      ${PredictionFrictionTestParameters} "--parallel" "1"
                      "--linearsolver" "6")
     set_property(TEST PredictionFrictionTestP PROPERTY DEPENDS BehaviourTest)
+  endif(MFEM_USE_MPI)
+
+  # ContactFrictionExtraRowsTest executable: tests of the combination of the
+  # interior point resolution of the Coulomb friction law (issue #599,
+  # scope 1) with the extra rows path of the parallel coupled KKT system
+  # (issue #572): a block in unilateral contact with Coulomb friction is
+  # pressed onto a rigid foundation and sheared, while the horizontal
+  # displacements of two nodes owned by distinct processes are tied through
+  # a global row whose columns span the processes. The friction unknowns
+  # follow the multiplier rows of each process in the interleaved ordering,
+  # while the cached parallel matrices of the extra rows path number the
+  # multiplier rows without them
+  add_test_executable(ContactFrictionExtraRowsTest)
+  set(ContactFrictionExtraRowsTestParameters
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity
+      "--constraint-strategy"
+      LagrangeMultipliers)
+  add_test(NAME ContactFrictionExtraRowsTest
+           COMMAND ./ContactFrictionExtraRowsTest
+                   ${ContactFrictionExtraRowsTestParameters} "--parallel" "0"
+                   "--linearsolver" "2")
+  set_property(TEST ContactFrictionExtraRowsTest PROPERTY DEPENDS BehaviourTest)
+  if(MFEM_USE_MPI)
+    add_test(NAME ContactFrictionExtraRowsTestP
+             COMMAND mpirun -n 2 ./ContactFrictionExtraRowsTest
+                     ${ContactFrictionExtraRowsTestParameters} "--parallel" "1"
+                     "--linearsolver" "6")
+    set_property(TEST ContactFrictionExtraRowsTestP PROPERTY DEPENDS
+                            BehaviourTest)
+    # ContactFrictionExtraRowsTestP3: the same test on three processes: the
+    # interleaved numbering of the extra rows is checked against a third
+    # process carrying its own multiplier rows and friction unknowns. The
+    # oversubscription is required because the continuous integration runners
+    # provide only two slots, see MPIRUN_OVERSUBSCRIBE
+    add_test(NAME ContactFrictionExtraRowsTestP3
+             COMMAND mpirun ${MPIRUN_OVERSUBSCRIBE} -n 3
+                     ./ContactFrictionExtraRowsTest
+                     ${ContactFrictionExtraRowsTestParameters} "--parallel" "1"
+                     "--linearsolver" "6")
+    set_property(TEST ContactFrictionExtraRowsTestP3 PROPERTY DEPENDS
+                            BehaviourTest)
   endif(MFEM_USE_MPI)
 
   # ConstraintNonRegressionTest executable: non-regression tests of the

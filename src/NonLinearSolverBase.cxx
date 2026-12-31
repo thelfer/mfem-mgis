@@ -962,7 +962,7 @@ namespace mfem_mgis {
         // stiffness of their own degrees of freedom, row by row, the remote
         // columns of the extra rows being gathered with an allgatherv, see
         // ConstraintEnforcement::computeMultiplierRowStiffnesses
-        enforcement.computeMultiplierRowStiffnesses(fespace.GetComm(), A);
+        enforcement.computeMultiplierRowStiffnesses(ctx, fespace.GetComm(), A);
       }
     } else
 #endif /* MFEM_USE_MPI */
@@ -1105,7 +1105,7 @@ namespace mfem_mgis {
         // the time step, where the friction loads of the prediction are
         // evaluated, see finding 6.1 of the audit of the RigidBodyContact code
         auto K = enforcement.assembleCoupledSystemParallel(
-            *J_red, r_p, g, b_coupled, &u0_true);
+            ctx, *J_red, r_p, g, b_coupled, &u0_true);
         if (K == nullptr) {
           // the coupled KKT system could not be assembled, see the A10 audit
           // finding

@@ -88,7 +88,7 @@ namespace mfem_mgis {
     real distance(const Point<3>& x, const real t) const noexcept override;
     //! \brief outward unit normal of the ellipsoid at time `t`
     Point<3> normal(const Point<3>& x, const real t) const noexcept override;
-    //! \brief Hessian of the signed distance to the ellipsoid at time `t`:
+    //! \brief the Hessian of the signed distance to the ellipsoid at time `t`:
     //! `sum_i kappa_i / (1 + d kappa_i) e_i ⊗ e_i`, mapped to the global
     //! frame, where `kappa_i` and `e_i` are the principal curvatures and the
     //! principal directions of the ellipsoid at the point closest to `x` and
@@ -102,7 +102,7 @@ namespace mfem_mgis {
     //! \brief velocity of the body material point at the contact at time `t`
     Point<3> velocity(const Point<3>& x, const real t) const noexcept override;
     //! \brief reports whether the ellipsoid carries a rigid-body motion
-    bool hasMotion() const noexcept override;
+    [[nodiscard]] bool hasMotion() const noexcept override;
     //! \brief set the rigid body motion
     bool addMotion(Context& ctx,
                    const RigidBodyMotion3D& motion) noexcept override;

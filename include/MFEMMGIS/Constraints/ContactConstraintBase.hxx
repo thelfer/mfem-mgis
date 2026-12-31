@@ -11,11 +11,21 @@
 #ifndef LIB_MFEM_MGIS_CONSTRAINTS_CONTACTCONSTRAINTBASE_HXX
 #define LIB_MFEM_MGIS_CONSTRAINTS_CONTACTCONSTRAINTBASE_HXX
 
+#include <cstddef>
 #include <string>
+#include <vector>
 #include <mfem/linalg/sparsemat.hpp>
 #include <mfem/linalg/vector.hpp>
+#include <mfem/linalg/operator.hpp>
 #include "MFEMMGIS/Config.hxx"
 #include "MFEMMGIS/Constraints/ConstraintBase.hxx"
+#include "MFEMMGIS/Constraints/InteriorPointContactResolution.hxx"
+#include "MFEMMGIS/Constraints/InteriorPointFriction.hxx"
+
+namespace mfem {
+  // forward declaration: the linear solver is passed by reference
+  class Solver;
+}  // namespace mfem
 
 namespace mfem_mgis {
 
@@ -46,8 +56,7 @@ namespace mfem_mgis {
      * \return the empty string by default; the contact constraints involving
      * friction override it, see RigidBodyUnilateralContact::getFrictionMethod
      */
-    [[nodiscard]] virtual const std::string& getFrictionMethod()
-        const noexcept;
+    [[nodiscard]] virtual const std::string& getFrictionMethod() const noexcept;
     /*!
      * \brief add the friction contribution of a contact constraint involving
      * friction to the residual and to the jacobian
@@ -165,6 +174,146 @@ namespace mfem_mgis {
      */
     virtual void notifyEssentialContactDofs(
         const std::vector<size_type>& dofs) noexcept;
+    /*!
+     * \brief returns true when the contact involves the interior point
+     * resolution of the Coulomb friction law
+     * \return false by default; the contact constraints involving the
+     * interior point resolution override it, see
+     * RigidBodyUnilateralContact
+     * \see InteriorPointFriction
+     */
+    [[nodiscard]] virtual bool hasInteriorPointFriction() const noexcept;
+    /*!
+     * \brief the contact-friction problem of the constraint is resolved by
+     * the reduced second-order cone complementarity problem (scope 2 of
+     * the interior point resolution)
+     * \return false by default; the contact constraints involving the
+     * full interior point resolution override it, see
+     * RigidBodyUnilateralContact
+     * \note the contact membership and the friction state are then resolved
+     * by the path following of the reduced SOCCP: no row of the constraint
+     * is exposed to the enforcement, and the contact action enters the
+     * residual as the resolved loads
+     * \see InteriorPointContactResolution, hasInteriorPointFriction
+     */
+    [[nodiscard]] virtual bool hasInteriorPointContactResolution()
+        const noexcept;
+    /*!
+     * \brief resolve the contact-friction problem at a Newton iterate by
+     * the reduced second-order cone complementarity problem (scope 2)
+     * \param[in, out] ctx: execution context
+     * \param[in] u: current estimate of the solution
+     * \param[in] ls: linear solver for the free structural tangent, only used
+     * without candidate node, or in parallel computations without `MUMPS`
+     * \param[in] A: the free structural tangent, primary space
+     * \param[in] res_primary: the structural residual without the contact
+     * loads, primary space
+     * \param[in] primary_dofs: primary degrees of freedom of the problem
+     * \param[in] tol: tolerance of the stopping test of the driver
+     * \param[out] result: the resolution result, carrying the displacement
+     * correction (primary space) and the resolved reactions
+     * \return true on success
+     * \see RigidBodyUnilateralContact::resolveInteriorPointContact
+     */
+    [[nodiscard]] virtual bool resolveInteriorPointContact(
+        Context& ctx,
+        const mfem::Vector& u,
+        mfem::Solver& ls,
+        const mfem::Operator& A,
+        const mfem::Vector& res_primary,
+        const std::vector<int>& primary_dofs,
+        const real tol,
+        InteriorPointContactResolution::Result& result) noexcept;
+    /*!
+     * \brief check that the contact laws are satisfied at the given estimate
+     * of the solution by the forces resolved by `resolveInteriorPointContact`
+     * \param[in] u: estimate of the solution, at which the residual has been
+     * evaluated
+     * \param[in] largest_displacement: largest displacement of the structure on
+     * all the processes
+     * \return true if the contact laws are satisfied on this process
+     * \note the convergence criteria of the solver only monitor the balance of
+     * the forces, which holds whatever the contact laws when no contact force
+     * has been resolved yet, or when the gap depends on the displacement in a
+     * non linear way
+     */
+    [[nodiscard]] virtual bool areInteriorPointContactLawsSatisfied(
+        const mfem::Vector& u, const real largest_displacement) const noexcept;
+    /*!
+     * \brief check if a constraint enforced by elimination acts on a node which
+     * may come into contact
+     * \param[in] rows: rows of the other constraint
+     * \return true if one of the columns of the rows is a degree of freedom of
+     * a candidate node of this process
+     */
+    [[nodiscard]] virtual bool actOnContactCandidates(
+        const mfem::SparseMatrix& rows) const noexcept;
+    /*!
+     * \brief collect the interior point friction unknowns of the constraint
+     * \param[out] active_rows: the candidate row of each friction unknown
+     * block, in the extension order: the blocks are laid out as
+     * `n_t` entries per candidate row
+     * \param[out] n_t: the tangential dimension, `mesh_dimension - 1`
+     * \return true on success
+     * \note the default does nothing; only the contact constraints involving
+     * the interior point resolution override it. The enforcement calls this
+     * method when it builds the constraint data: the friction unknowns
+     * follow the multiplier rows of the coupled system, and their number
+     * and layout are fixed by the call
+     */
+    virtual bool collectInteriorPointFrictionState(
+        std::vector<int>& active_rows, std::size_t& n_t) const noexcept;
+    /*!
+     * \brief build the interior point friction system of the constraint
+     * \param[in, out] ctx: execution context
+     * \param[in] u: current estimate of the solution
+     * \param[out] rows: the slip rows `d sigma / d u` of the friction
+     * unknowns: `n_t` rows per active candidate row, in the full space,
+     * lifted to the primary space by the caller
+     * \param[out] loads: the dependence of the structural residual on the
+     * friction forces: `n_t` columns per active candidate row, in the full
+     * space, lifted to the primary space by the caller
+     * \param[out] hessian: the barrier Hessian `mu_b H(T)` of the friction
+     * unknowns, block diagonal, `n_t x n_t` blocks
+     * \param[out] rhs: the barrier equations `sigma(u) + mu_b g(T)` of the
+     * interior point resolution, flat, one block of `n_t` entries per
+     * candidate row: the blocks of the nodes which carry no friction vanish
+     * \return true on success
+     * \note the default does nothing; only the contact constraints involving
+     * the interior point resolution override it, see
+     * RigidBodyUnilateralContact and InteriorPointFriction
+     */
+    [[nodiscard]] virtual bool buildInteriorPointFrictionSystem(
+        Context& ctx,
+        const mfem::Vector& u,
+        mfem::SparseMatrix& rows,
+        mfem::SparseMatrix& loads,
+        mfem::SparseMatrix& hessian,
+        mfem::Vector& rhs) const noexcept;
+    /*!
+     * \brief apply the friction force corrections of the coupled system
+     * \param[in] active_rows: the candidate row of each friction unknown
+     * block, as collected by `collectInteriorPointFrictionState`
+     * \param[in] n_t: the tangential dimension
+     * \param[in] corrections: the corrections of the coupled solution,
+     * `n_t` entries per active candidate row, in the same order
+     * \note the default does nothing; only the contact constraints involving
+     * the interior point resolution override it: the friction forces are
+     * the state of the resolution, corrected along with the multipliers
+     */
+    virtual void addInteriorPointFrictionCorrections(
+        const std::vector<int>& active_rows,
+        const std::size_t n_t,
+        const real* corrections) const noexcept;
+    /*!
+     * \brief the interior point resolution component of the constraint
+     * \return nullptr by default; the component of the contact constraints
+     * involving the interior point resolution, which carries the barrier
+     * parameter, the schedule state and the cone radii, see
+     * InteriorPointFriction
+     */
+    [[nodiscard]] virtual InteriorPointFriction* interiorPointFriction()
+        const noexcept;
     /*!
      * \brief set the time increment of the current time step
      * \param[in] dt: time increment

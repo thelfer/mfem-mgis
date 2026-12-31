@@ -79,8 +79,8 @@ namespace mfem_mgis {
      * \param[in] criterion: additional convergence criterion
      */
     virtual void addAdditionalConvergenceCriterion(
-        std::shared_ptr<AbstractNonLinearSolverConvergenceCriterion> criterion)
-        noexcept = 0;
+        std::shared_ptr<AbstractNonLinearSolverConvergenceCriterion>
+            criterion) noexcept = 0;
     /*!
      * \brief check the registered additional convergence criteria
      *
@@ -98,9 +98,9 @@ namespace mfem_mgis {
      * the same convergence state is returned on all processes, since the
      * solver decides from it whether to iterate again.
      */
-    [[nodiscard]] virtual bool
-    processAdditionalConvergenceCriterionIsSatisfied(
-        Context& ctx, const bool base_converged,
+    [[nodiscard]] virtual bool processAdditionalConvergenceCriterionIsSatisfied(
+        Context& ctx,
+        const bool base_converged,
         const AbstractNonLinearSolverConvergenceCriterion::CheckArguments& s)
         const noexcept = 0;
     /*!

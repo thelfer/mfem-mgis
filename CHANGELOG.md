@@ -112,6 +112,47 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   the Lagrange multiplier cases in parallel computations too; in parallel
   computations the per-node comparisons are skipped, as the dof numbering
   differs from the sequential one (see Issue 557)
+- the `InteriorPointFriction` class, which carries the barrier law, the
+  schedule, the fraction-to-the-boundary rule on the balls and the state
+  management of the friction-only interior point resolution of the Coulomb
+  friction law (see Issue 599), and its
+  test, `InteriorPointFrictionTest`. The `Method` parameter of the `Coulomb`
+  friction model of the `RigidBodyUnilateralContact` constraint accepts the
+  `InteriorPoint` value, which selects this resolution: the augmented
+  Lagrangian machinery (augmentation parameter, acceleration, Uzawa
+  tolerance) is rejected under it, and the schedule is tuned by the optional
+  `InteriorPointTheta`, `InteriorPointKappa`,
+  `InteriorPointFloor` and `InteriorPointMargin` keys. The resolution is
+  wired into the constrained Newton solver on the Lagrange multipliers
+  route, in sequential and in parallel computations: the friction forces are
+  the unknowns of the extended coupled system, in which the slip rows, the
+  loads and the primal-dual friction block follow the multiplier rows, and the
+  barrier schedule drives the active-set iterations, which end once the
+  friction equations are satisfied. The
+  Elimination
+  strategy is rejected with an explicit message.
+  `RigidBodyCoulombFrictionTest` runs the deep shear and
+  slip-then-stick cases in this resolution, against the same reference
+  forces as the augmented Lagrangian route
+- the full contact-friction interior point resolution (issue #599, scope 2):
+  the `InteriorPointContact` value of the `Method` parameter of the `Coulomb`
+  friction model resolves the contact membership and the friction state by
+  the path following of the reduced second-order cone complementarity problem
+  (`InteriorPointContactResolution`, `InteriorPointContact`): at each Newton iterate the Mehrotra
+  predictor-corrector runs to an inner tolerance, the Newton correction is
+  its displacement correction, and the contact action enters the residual as
+  the resolved loads. No row of the constraint is exposed to the enforcement.
+  The linearized problem is solved in a dimensionless form, and the Newton
+  iterations are resumed until the laws of contact are satisfied.
+  If `MFEM` is built with `MUMPS`, the structure is condensed on the contact
+  nodes: its tangent is factorized once per Newton iteration, and not at each
+  iteration of the predictor-corrector (`InteriorPointContactCondensation`).
+  The resolution is available on the Lagrange multipliers route only, in
+  sequential and in parallel computations, with a single contact constraint.
+  It is validated by
+  `RigidBodyUnilateralContactInteriorPointContactTest` and
+  `InteriorPointContactComparisonTest` against the augmented Lagrangian
+  reference, and by the `SSNP157RollerOnRubberTestIPMContact` benchmark
 - the `MeshRigidBody2D` and `MeshRigidBody3D` classes, which build a rigid
   body from the boundary facets of an `mfem::Mesh`: the signed distance is
   the signed minimum distance to the facets, evaluated in the body frame,

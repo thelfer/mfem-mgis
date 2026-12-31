@@ -169,7 +169,7 @@ endif()
 # those tests require a real behaviour library, built by the BehaviourTest target
 # of the C++ test suite, which is only defined if TFEL is available
 if(TARGET BehaviourTest)
-  foreach(_test uniaxial_tensile partial_quadrature_functions periodic)
+  foreach(_test uniaxial_tensile partial_quadrature_functions periodic contact)
     add_test(NAME python_${_test}
       COMMAND "${Python_EXECUTABLE}"
               "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_${_test}.py")

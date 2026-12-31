@@ -11,9 +11,9 @@
 #ifndef LIB_MFEM_MGIS_CONSTRAINTS_RIGIDBODY_RIGIDBODYMOTION3D_HXX
 #define LIB_MFEM_MGIS_CONSTRAINTS_RIGIDBODY_RIGIDBODYMOTION3D_HXX
 
+#include "TFEL/Math/tmatrix.hxx"
 #include "MFEMMGIS/Config.hxx"
 #include "MFEMMGIS/Geometry.hxx"  // Point<3>
-#include "TFEL/Math/tmatrix.hxx"
 
 namespace mfem_mgis {
 

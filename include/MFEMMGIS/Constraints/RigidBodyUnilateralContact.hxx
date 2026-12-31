@@ -21,8 +21,15 @@
 #include <mfem/general/array.hpp>
 #include "MFEMMGIS/Config.hxx"
 #include "MFEMMGIS/Constraints/ContactConstraintBase.hxx"
+#include "MFEMMGIS/Constraints/InteriorPointContactResolution.hxx"
+#include "MFEMMGIS/Constraints/InteriorPointFriction.hxx"
 #include "MFEMMGIS/Constraints/RigidBody/RigidBodyHandle.hxx"
 #include "MFEMMGIS/NonLinearSolvers/AccelerationAlgorithms/AccelerationAlgorithm.hxx"
+
+namespace mfem {
+  // forward declaration: the linear solver is passed by reference
+  class Solver;
+}  // namespace mfem
 
 namespace mfem_mgis {
 
@@ -48,10 +55,11 @@ namespace mfem_mgis {
    * to the facets and the normal is the facet normal at the closest point,
    * piecewise constant and exact within a facet, the Hessian of the signed
    * distance vanishing within a facet and being unavailable at the edges
-   * and at the corners, see MeshRigidBody2D and MeshRigidBody3D. The body provides, for a point `x` of
-   * the global frame and a time `t`, the signed distance `d(x, t)` to its
-   * outer surface, positive as long as `x` does not penetrate the body, and
-   * the outward unit normal `n(x, t)` of the outer surface.
+   * and at the corners, see MeshRigidBody2D and MeshRigidBody3D. The body
+   * provides, for a point `x` of the global frame and a time `t`, the signed
+   * distance `d(x, t)` to its outer surface, positive as long as `x` does not
+   * penetrate the body, and the outward unit normal `n(x, t)` of the outer
+   * surface.
    *
    * For each node `i` of the contacted boundary, with `x_i` the reference
    * position of the node, the contact normal is
@@ -196,6 +204,15 @@ namespace mfem_mgis {
    * the enforcement guard, which reports an error naming the constraint, the
    * row and the degree of freedom, see rebuildExposedData and finding 3.2 of
    * the audit of the RigidBodyContact code
+   * \note the interior point resolution of the contact-friction problem
+   * withholds the candidate nodes whose clearance at the current estimate
+   * exceeds a generous multiple (ten) of the characteristic length of the
+   * contacted boundary: the second-order cone complementarity problem of
+   * the paper models declared near-contact points. The withheld nodes carry
+   * no contact load. The clearances are evaluated again at each Newton
+   * iteration, and an estimate at which a node penetrates the body is not
+   * accepted, see `resolveInteriorPointContact` and the clearance cutoff
+   * member
    * \see FractureSurfaceConstraint
    */
   struct MFEM_MGIS_EXPORT RigidBodyUnilateralContact
@@ -244,12 +261,23 @@ namespace mfem_mgis {
      * mfem_mgis::dict{{"FrictionCoefficient", 0.7}}}}}`. The only valid model
      * is `Coulomb`, whose dictionary accepts the required
      * `FrictionCoefficient` key, associated with a strictly positive value,
-     * and the optional `Method` key, selecting the friction resolution
-     * method, `AugmentedLagrangian` by default. The augmentation parameter
-     * of the friction law is deduced from the stiffness of the contacted
-     * nodes and of their Coulomb bound, see `updateFrictionState`. Any
-     * other form is rejected when the constraint is created. The contact
-     * is frictionless when the parameter is absent
+     * the optional `Method` key, selecting the friction resolution method,
+     * `AugmentedLagrangian` by default: the augmented Lagrangian friction
+     * law, whose augmentation parameter is deduced from the stiffness of the
+     * contacted nodes and of their Coulomb bound, see `updateFrictionState`,
+     * `InteriorPoint`, the interior point resolution of the Coulomb
+     * friction law (issue #599): the
+     * friction forces are the unknowns of the extended coupled system of
+     * the Lagrange multipliers route, resolved by the log-barrier
+     * homotopy of the ball section of the cone, its schedule being tuned by
+     * the optional `InteriorPointTheta`, `InteriorPointKappa`,
+     * `InteriorPointFloor`, `InteriorPointMargin` and
+     * `InteriorPointBarrierStiffness` keys, or `InteriorPointContact`, the
+     * interior point resolution of the contact and of the friction together.
+     * The Elimination strategy is rejected with an explicit message, when the
+     * problem is solved, under both interior point methods. Any other form
+     * is rejected when the constraint is created. The contact is frictionless
+     * when the parameter is absent
      * - `Strategy`: enforcement strategy, `Elimination` (the default) or
      * `LagrangeMultipliers`, see `AbstractConstraint::getStrategy`.
      * \warning an exception is thrown if the `Body` parameter is missing, if
@@ -275,8 +303,8 @@ namespace mfem_mgis {
      * is not two dimensional, if the normal of the rigid body vanishes or if
      * it is orthogonal to the boundary normal at one of the constrained nodes
      */
-    [[nodiscard]] bool defineRigidBody(Context& ctx,
-                         std::unique_ptr<AbstractRigidBody2D> b) noexcept;
+    [[nodiscard]] bool defineRigidBody(
+        Context& ctx, std::unique_ptr<AbstractRigidBody2D> b) noexcept;
     /*!
      * \brief define the rigid body on which the contact is prescribed, in 3D
      * \param[in, out] ctx: execution context
@@ -287,8 +315,8 @@ namespace mfem_mgis {
      * if it is orthogonal to the boundary normal at one of the constrained
      * nodes
      */
-    [[nodiscard]] bool defineRigidBody(Context& ctx,
-                         std::unique_ptr<AbstractRigidBody3D> b) noexcept;
+    [[nodiscard]] bool defineRigidBody(
+        Context& ctx, std::unique_ptr<AbstractRigidBody3D> b) noexcept;
     /*!
      * \brief define the rigid body on which the contact is prescribed, from a
      * handle built by the `RigidBodyFactory`
@@ -451,7 +479,8 @@ namespace mfem_mgis {
     bool refreshConstraintRows(Context& ctx,
                                const mfem::Vector& u) noexcept override;
     std::optional<bool> releaseTensileRows(
-        Context& ctx, const mfem::Vector& row_multipliers,
+        Context& ctx,
+        const mfem::Vector& row_multipliers,
         const real tolerance) noexcept override;
     /*!
      * \brief accumulate the curvature term of the consistent linearization of
@@ -471,10 +500,10 @@ namespace mfem_mgis {
      * This term is only assembled for the constraints enforced by Lagrange
      * multipliers
      */
-    void accumulateCurvatureHessian(mfem::SparseMatrix& hessian,
-                                    const mfem::Vector& row_multipliers,
-                                    const mfem::Vector& u)
-        const noexcept override;
+    void accumulateCurvatureHessian(
+        mfem::SparseMatrix& hessian,
+        const mfem::Vector& row_multipliers,
+        const mfem::Vector& u) const noexcept override;
     /*!
      * \brief returns true if the contact involves friction
      * \return true if the `FrictionModel` parameter was given when the
@@ -683,10 +712,10 @@ namespace mfem_mgis {
      * force in the tangential rows of the coupled system, which are already
      * coupled by the enforcement, and the open nodes carry no friction
      */
-    void accumulateFrictionCoupling(mfem::SparseMatrix& coupling,
-                                    const mfem::Vector& row_multipliers,
-                                    const mfem::Vector& u)
-        const noexcept override;
+    void accumulateFrictionCoupling(
+        mfem::SparseMatrix& coupling,
+        const mfem::Vector& row_multipliers,
+        const mfem::Vector& u) const noexcept override;
     /*!
      * \brief store the essential degrees of freedom and rebuild the exposed
      * data, see ContactConstraintBase::notifyEssentialContactDofs
@@ -700,8 +729,194 @@ namespace mfem_mgis {
      * node are exposed all-or-nothing: the consumers read them as a
      * contiguous family of `mesh_dimension - 1` rows
      */
-    void notifyEssentialContactDofs(const std::vector<size_type>& dofs)
-        noexcept override;
+    void notifyEssentialContactDofs(
+        const std::vector<size_type>& dofs) noexcept override;
+    /*!
+     * \brief returns true when the friction model selects the interior
+     * point resolution of the Coulomb friction law
+     * \return true when the `Method` parameter of the friction model is
+     * `InteriorPoint`, false otherwise
+     * \see InteriorPointFriction
+     */
+    [[nodiscard]] bool hasInteriorPointFriction() const noexcept override;
+    /*!
+     * \brief the contact-friction problem is resolved by the reduced
+     * second-order cone complementarity problem (scope 2)
+     * \return true when the `Method` parameter of the friction model is
+     * `InteriorPointContact`, false otherwise
+     * \note the contact membership and the friction state emerge from the
+     * path following: no row of the constraint is exposed to the
+     * enforcement, and the contact action enters the residual as the
+     * resolved loads, see
+     * ContactConstraintBase::hasInteriorPointContactResolution
+     */
+    [[nodiscard]] bool hasInteriorPointContactResolution()
+        const noexcept override;
+    /*!
+     * \brief resolve the contact-friction problem at a Newton iterate by
+     * an interior point method: gather the candidate rows, follow the path and
+     * store the resolved forces
+     * \param[in, out] ctx: execution context
+     * \param[in] u: current estimate of the solution
+     * \param[in] ls: linear solver for the free structural tangent, only used
+     * without candidate node, or in parallel computations without `MUMPS`
+     * \param[in] A: the free structural tangent (the reduced jacobian
+     * without the friction tangent and without the rows of this constraint),
+     * primary space
+     * \param[in] res_primary: the structural residual without the contact
+     * loads, primary space
+     * \param[in] primary_dofs: primary degrees of freedom of the problem
+     * \param[in] tol: tolerance of the stopping test of the driver
+     * \param[out] result: the resolution result, carrying the displacement
+     * correction (primary space) and the resolved reactions
+     * \return true on success
+     * \note the essential degrees of freedom do not appear in the rows of the
+     * linearized problem. The nodes whose normal displacement is wholly
+     * imposed are withheld: their contact force is the boundary reaction
+     * \note the candidate nodes whose clearance at the current estimate
+     * exceeds the clearance cutoff are withheld from the second-order cone
+     * complementarity problem, see the clearance cutoff member
+     * \see InteriorPointContactResolution
+     */
+    [[nodiscard]] bool resolveInteriorPointContact(
+        Context& ctx,
+        const mfem::Vector& u,
+        mfem::Solver& ls,
+        const mfem::Operator& A,
+        const mfem::Vector& res_primary,
+        const std::vector<int>& primary_dofs,
+        const real tol,
+        InteriorPointContactResolution::Result& result) noexcept override;
+    [[nodiscard]] bool areInteriorPointContactLawsSatisfied(
+        const mfem::Vector& u,
+        const real largest_displacement) const noexcept override;
+    [[nodiscard]] bool actOnContactCandidates(
+        const mfem::SparseMatrix& rows) const noexcept override;
+    /*!
+     * \brief the contact forces resolved by the reduced SOCCP at the last
+     * Newton iterate of the resolution
+     * \param[out] P: normal forces (the compression, physical units), one
+     * per candidate row; empty when the resolution did not run
+     * \param[out] T: friction forces, `n (mesh_dimension - 1)` entries, in
+     * the tangent basis of the rows
+     * \return true when a resolved state is available
+     */
+    [[nodiscard]] bool getInteriorPointContactForces(
+        mfem::Vector& P, mfem::Vector& T) const noexcept;
+    /*!
+     * \brief collect the interior point friction unknowns of the constraint
+     * \param[out] active_rows: the candidate row of each friction unknown
+     * block, in the extension order: the active candidate rows carrying a
+     * positive cone radius, ordered by candidate row
+     * \param[out] n_t: the tangential dimension, `mesh_dimension - 1`
+     * \return true on success
+     * \see ContactConstraintBase::collectInteriorPointFrictionState
+     */
+    bool collectInteriorPointFrictionState(
+        std::vector<int>& active_rows,
+        std::size_t& n_t) const noexcept override;
+    /*!
+     * \brief build the interior point friction system of the constraint
+     * \param[in, out] ctx: execution context
+     * \param[in] u: current estimate of the solution
+     * \param[out] rows: the slip rows, sized by the caller:
+     * `n_active n_t x mesh_dimension`
+     * \param[out] loads: the friction loads, sized by the caller:
+     * `mesh_dimension x n_active n_t`
+     * \param[out] hessian: the barrier Hessian, sized by the caller:
+     * `n_active n_t x n_active n_t`
+     * \param[out] rhs: the barrier equations, sized by the caller:
+     * `n_rows n_t` entries, one block per candidate row
+     * \return true on success
+     * \see ContactConstraintBase::buildInteriorPointFrictionSystem
+     */
+    [[nodiscard]] bool buildInteriorPointFrictionSystem(
+        Context& ctx,
+        const mfem::Vector& u,
+        mfem::SparseMatrix& rows,
+        mfem::SparseMatrix& loads,
+        mfem::SparseMatrix& hessian,
+        mfem::Vector& rhs) const noexcept override;
+    /*!
+     * \brief apply the friction force corrections of the coupled system
+     * \param[in] active_rows: the candidate row of each friction unknown
+     * block, as collected by `collectInteriorPointFrictionState`
+     * \param[in] n_t: the tangential dimension
+     * \param[in] corrections: the corrections of the coupled solution,
+     * `n_t` entries per active candidate row, in the same order
+     * \see ContactConstraintBase::addInteriorPointFrictionCorrections
+     */
+    void addInteriorPointFrictionCorrections(
+        const std::vector<int>& active_rows,
+        const std::size_t n_t,
+        const real* corrections) const noexcept override;
+    /*!
+     * \brief the interior point resolution component of the constraint
+     * \return the component carrying the barrier parameter, the schedule
+     * state and the cone radii, nullptr when the friction model does not
+     * select the interior point resolution
+     * \see ContactConstraintBase::interiorPointFriction
+     */
+    [[nodiscard]] InteriorPointFriction* interiorPointFriction()
+        const noexcept override;
+    /*!
+     * \brief assemble the rescaled contact rows of the interior point
+     * contact resolution (issue #599, phase 2)
+     *
+     * For each candidate node, the normal row and the tangential rows (the
+     * orthonormal tangent basis of the contact plane, scaled by the friction
+     * coefficient), placed at the degrees of freedom of the node: this is
+     * the rescaled row matrix `B_t` (normal rows unscaled, tangential rows
+     * scaled by mu). The normal row carries the unit contact normal
+     * reversed, the normal pointing from the rigid body into the structure:
+     * in the kinematic equation of the paper (`M v + f = H^T r`, `r` in the
+     * Coulomb cone, its normal component the compression), the contact
+     * action of the body on the structure is `H^T r`, hence the normal row
+     * of `H` is the normal which pushes the node away from the body, the
+     * opposite of the contact normal `n_r,i` of the constraint (pointing
+     * from the structure into the body). The gap-driven kinematic term
+     * `w_t` is the construction of RR-7727 (Acary & Cadoux, equation (28):
+     * `w = b(t_{k+1}) - (I - e_k e_k^T) g_k`, the modified incremental gap)
+     * transcribed to the displacement-level incremental problem of the
+     * library: the normal block carries the gap at the current estimate (the
+     * rigid body bias, the normal part of the previous gap being projected
+     * out by the tangent plane projection), the tangential block mu times
+     * the slip at the current estimate (the previous gap projected on the
+     * tangent plane is the stick reference of the slip, which the library
+     * encodes by measuring the slip from the beginning of the time step,
+     * `initializeFrictionState`): the kinematic equation `B_t du + w_t +
+     * E s = wt` then reproduces the linearized clearance `g_i - n.du` and
+     * slip `sigma_i + t.du` at the corrected displacement. The method is
+     * static so that the assembly is validated on synthetic geometry,
+     * without a discretization.
+     * \param[in, out] ctx: execution context
+     * \param[in] d: cone dimension, mesh_dimension
+     * \param[in] mu: friction coefficient
+     * \param[in] normals: unit contact normal of each candidate node,
+     * pointing from the structure into the rigid body: zero nodes are valid,
+     * a parallel process owning no local contact row builds empty rows
+     * \param[in] node_dofs: degrees of freedom of each candidate node,
+     * ordered by component
+     * \param[in, out] B_t: the rescaled contact rows, `(n d) x N`,
+     * accumulated by the method
+     * \param[in] gaps: gap of each candidate node at the current estimate
+     * \param[in] slips: slip of each candidate node, the tangential
+     * displacement since the beginning of the time step in the physical
+     * space (`computeSlip`)
+     * \param[out] w_t: the gap-driven kinematic term, `n d` entries
+     * \return true on success
+     * \see InteriorPointContact
+     */
+    [[nodiscard]] static bool buildInteriorPointContactRows(
+        Context& ctx,
+        const int d,
+        const real mu,
+        const std::vector<mfem::Vector>& normals,
+        const std::vector<std::vector<int>>& node_dofs,
+        mfem::SparseMatrix& B_t,
+        const std::vector<real>& gaps,
+        const std::vector<mfem::Vector>& slips,
+        mfem::Vector& w_t);
     /*!
      * \brief restore the active set and the friction state of the beginning
      * of the time step and discard the row gaps and the cached time, which
@@ -790,6 +1005,8 @@ namespace mfem_mgis {
      * at the deformed position of the nodes, one entry per candidate row
      * \param[out] normal_change: largest change of the contact normal since
      * the previous refresh
+     * \param[out] gap_change: largest change of the scaled row gaps since the
+     * previous refresh
      * \return true on success, false on failure
      * \note the candidate rows, the stored normals and the row gaps are
      * committed on success only, so that a failure leaves the constraint
@@ -798,20 +1015,73 @@ namespace mfem_mgis {
      * signed distance to the rigid body outer surface is not finite at one of
      * the contacted boundary nodes
      */
-    bool refreshRowGeometry(Context& ctx, const mfem::Vector& u,
+    bool refreshRowGeometry(Context& ctx,
+                            const mfem::Vector& u,
                             std::vector<real>& distances,
-                            real& normal_change) noexcept;
+                            real& normal_change,
+                            real& gap_change) noexcept;
+    /*!
+     * \brief the scaled row gap conjugate to the row direction: the right
+     * hand side of the row of the node `i` is `-h_i sigma_i d_i`, `h_i` the
+     * row scale (the norm of the unit row direction), `sigma_i` the
+     * orientation factor and `d_i` the physical gap (positive when the node
+     * is clear of the body). The sign convention is the trickiest invariant
+     * of the constraint: the helpers fixing it are the single source of the
+     * conversions, see the audit of the constraint enforcement
+     * \param[in] scale: row scale
+     * \param[in] sigma: orientation factor
+     * \param[in] d: physical gap
+     */
+    [[nodiscard]] static real scaledGap(const real scale,
+                                        const real sigma,
+                                        const real d) noexcept {
+      return -scale * sigma * d;
+    }
+    /*!
+     * \brief recover the physical gap from the stored row gap: the stored
+     * gap reads `row . u - h sigma d` (the refreshed rows, `u` the
+     * displacement at the refresh) or `-h sigma d` (the frozen rows, small
+     * strain hypothesis), so subtracting the row action at the current
+     * estimate and dividing by the row scale recovers the gap `-sigma d` in
+     * both cases. It is positive if the node does not penetrate the body,
+     * whatever the sign of the function which defines the body
+     * \param[in] row_action: the row action `row . u` at the current
+     * estimate
+     * \param[in] stored_gap: the stored row gap
+     * \param[in] scale: row scale
+     */
+    [[nodiscard]] static real physicalGap(const real row_action,
+                                          const real stored_gap,
+                                          const real scale) noexcept {
+      return (stored_gap - row_action) / scale;
+    }
+    /*!
+     * \brief add the derivative of the normal force of a node with respect to
+     * its displacement, which is due to the rotation of the normal of a curved
+     * body
+     * \param[in, out] hessian: matrix to which the terms are added
+     * \param[in] r: candidate row
+     * \param[in] normal_force: normal force of the node
+     * \param[in] u: current estimate of the unknowns
+     */
+    void addNodeCurvature(mfem::SparseMatrix& hessian,
+                          const int r,
+                          const real normal_force,
+                          const mfem::Vector& u) const;
     /*!
      * \brief compute the scaled gap `-h_i sigma_i d(x_i, t)` of each candidate
      * row, at the reference position of the boundary nodes
      * \param[in, out] ctx: execution context
      * \param[in] t: time at the end of the time step
+     * \param[in] row_sigmas: scaling factors `sigma_i` of the candidate rows
+     * \param[out] row_gaps_out: scaled gaps
      * \return true on success, false on failure
      * \warning it fails and a message is registered in the context if the
      * signed distance to the rigid body outer surface is not finite at one of
      * the contacted boundary nodes
      */
-    bool computeRowGaps(Context& ctx, const real t,
+    bool computeRowGaps(Context& ctx,
+                        const real t,
                         const std::vector<real>& row_sigmas,
                         std::vector<real>& row_gaps_out) noexcept;
     /*!
@@ -870,6 +1140,20 @@ namespace mfem_mgis {
     //! the normal at the deformed position of the nodes, and the previous
     //! value is kept to detect that the refresh has settled
     std::vector<mfem::Vector> row_normals;
+    /*!
+     * \brief clearance cutoff of the interior point resolution: a candidate
+     * node whose clearance at the current estimate exceeds it is withheld
+     * from the second-order cone complementarity problem, see
+     * `resolveInteriorPointContact`. It is ten times the characteristic
+     * length of the contacted boundary (the largest edge length of its
+     * boundary elements), computed once in the constructor. The clearances
+     * are evaluated again at each resolution, and
+     * `areInteriorPointContactLawsSatisfied` rejects an estimate at which a
+     * withheld node penetrates the rigid body: the converged solution does not
+     * depend on the cutoff. It is infinite when the characteristic length
+     * cannot be computed (no cutoff)
+     */
+    real clearance_cutoff = std::numeric_limits<real>::infinity();
     //! \brief the active set, one boolean per candidate row
     std::vector<char> active_rows;
     //! \brief the active set at the beginning of the time step
@@ -964,6 +1248,12 @@ namespace mfem_mgis {
     bool has_released_rows = false;
     //! \brief work vector used to compute the gaps `h_i n_r,i . u_i`
     mutable mfem::Vector gap_work;
+    //! \brief the semi-multiplier workspaces of `updateFrictionState`: the
+    //! vectors are allocated once and zeroed at the beginning of each call,
+    //! as a freshly constructed vector would be (the `gap_work` pattern)
+    mutable mfem::Vector al_lambda_work;
+    mutable mfem::Vector al_lambda_new_work;
+    mutable mfem::Vector al_lambda_acc_work;
     /*!
      * \brief compute the slip of a candidate row, i.e. the tangential
      * component, with respect to the contact normal at the deformed position
@@ -1055,10 +1345,80 @@ namespace mfem_mgis {
     //! Lagrangian friction method: it drives its trigger and is reset at
     //! the beginning of each resolution, see initializeFrictionState
     size_type al_outer_iteration = 0;
-    //! \brief change of the semi-multipliers under which they are no longer
-    //! extrapolated, selected by the UzawaTolerance parameter of the Coulomb
+    //! \brief default value of the Uzawa tolerance of the augmented
+    //! Lagrangian friction model
+    static constexpr real default_uzawa_tolerance = real{1e-9};
+    //! \brief relative tolerance on the motion of the lagged semi-multipliers
+    //! of the outer Uzawa iteration of the augmented Lagrangian friction
+    //! method, selected by the UzawaTolerance parameter of the Coulomb
     //! friction model, 1e-9 by default
-    real uzawa_tolerance = 1e-9;
+    real uzawa_tolerance = default_uzawa_tolerance;
+    //! \brief schedule parameters of the interior point resolution of the
+    //! Coulomb friction law, selected by the Method parameter of the
+    //! friction model, parsed by parseFrictionModel and committed on success
+    InteriorPointFriction::Parameters interior_point_parameters;
+    //! \brief interior point resolution component of the Coulomb friction
+    //! law: the barrier law, the schedule, the ball fraction-to-the-boundary
+    //! rule and the cone radii, configured by initializeFrictionState when
+    //! the Method parameter selects the interior point resolution. Mutable:
+    //! the component is queried through the const hooks of the resolution
+    mutable InteriorPointFriction ipf;
+    //! \brief friction forces of the interior point resolution, flat, one
+    //! block of `mesh_dimension - 1` entries per candidate row, in the
+    //! tangent basis: the physical friction forces, opposite to the slip in
+    //! the sliding states, corrected by the coupled Newton iteration of the
+    //! extended system, see
+    //! ConstraintEnforcement::assembleCoupledSystemWithFriction
+    mutable mfem::Vector ipf_friction_forces;
+    //! \brief workspace of the re-interiorization of the interior point
+    //! friction forces: it holds the projection made by
+    //! InteriorPointFriction::interiorizeForces, whose norm is the motion of
+    //! the friction state reported as the variation, see updateFrictionState
+    mfem::Vector ipf_friction_forces_work;
+    //! \brief cone radii of the interior point resolution, one per candidate
+    //! row: `c_i = mu P_i`, refreshed from the normal forces at the
+    //! active-set iterations, see updateFrictionState
+    mutable mfem::Vector ipf_cone_radii;
+    //! \brief saved state of the interior point resolution, restored by
+    //! revert: the friction forces, the cone radii and the barrier parameter
+    //! at the beginning of the time step
+    mfem::Vector saved_ipf_friction_forces;
+    mfem::Vector saved_ipf_cone_radii;
+    real saved_ipf_barrier = 0.0;
+    //! \brief normal forces resolved by the reduced SOCCP (scope 2), one per
+    //! candidate row: the compression in physical units; empty until the
+    //! resolution runs at the first Newton iterate of the resolution
+    mutable mfem::Vector ip_contact_normal_forces;
+    //! \brief friction forces resolved by the reduced SOCCP (scope 2), flat,
+    //! one block of `mesh_dimension - 1` entries per candidate row, in the
+    //! tangent basis of the rows
+    mutable mfem::Vector ip_contact_friction_forces;
+    //! \brief value of `ip_contact_normal_forces` at the beginning of the time
+    //! step
+    mfem::Vector saved_ip_contact_normal_forces;
+    //! \brief value of `ip_contact_friction_forces` at the beginning of the
+    //! time step
+    mfem::Vector saved_ip_contact_friction_forces;
+    //! \brief gaps predicted by the last linearized problem (scope 2), one per
+    //! candidate row
+    mfem::Vector ip_contact_gaps;
+    //! \brief slips predicted by the last linearized problem (scope 2), one
+    //! per candidate row
+    std::vector<mfem::Vector> ip_contact_slips;
+    //! \brief stiffness of the candidate nodes used to scale the last
+    //! linearized problem (scope 2), null if no problem has been resolved
+    real ip_contact_stiffness = real{};
+    //! \brief largest normal force of the last linearized problem (scope 2)
+    real ip_contact_largest_force = real{};
+    //! \brief largest product of a contact force and of the associated gap and
+    //! slip in the last linearized problem (scope 2), which is null if the
+    //! contact laws are satisfied
+    real ip_contact_complementarity = real{};
+    //! \brief the interior point friction unknown set of the last
+    //! updateFrictionState call: when the set changes (a node comes into or
+    //! leaves contact under compression), the enforcement records, built
+    //! with the previous set, are stale and the constraint data are rebuilt
+    std::vector<int> last_ipm_update_set;
     //! \brief displacement of the boundary node associated with each candidate
     //! row at the beginning of the time step, set by `initializeFrictionState`
     std::vector<mfem::Vector> row_reference_displacements;

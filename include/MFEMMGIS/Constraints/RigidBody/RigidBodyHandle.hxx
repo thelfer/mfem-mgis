@@ -50,7 +50,7 @@ namespace mfem_mgis {
      */
     RigidBodyHandle(std::unique_ptr<AbstractRigidBody3D> b);
     //! \brief reports whether the wrapped body carries a rigid-body motion
-    bool hasMotion() const noexcept;
+    [[nodiscard]] bool hasMotion() const noexcept;
     /*!
      * \brief set the rigid body motion of the wrapped body
      * \param[in, out] ctx: execution context
@@ -115,7 +115,8 @@ namespace mfem_mgis {
      */
     [[nodiscard]] Point<3> normal(const Point<3>& x, real t) const noexcept;
     /*!
-     * \brief Hessian of the signed distance to the outer surface at time `t`
+     * \brief the Hessian of the signed distance to the outer surface at time
+     * `t`
      * \note when the handle wraps a body of the other family, the overload
      * cannot be dispatched: an empty optional is returned, meaning that the
      * curvature is not available, see the M7 audit finding
@@ -123,7 +124,8 @@ namespace mfem_mgis {
     [[nodiscard]] std::optional<tfel::math::tmatrix<2, 2, real>>
     distanceHessian(const Point<2>& x, real t) const noexcept;
     /*!
-     * \brief Hessian of the signed distance to the outer surface at time `t`
+     * \brief the Hessian of the signed distance to the outer surface at time
+     * `t`
      * \note when the handle wraps a body of the other family, the overload
      * cannot be dispatched: an empty optional is returned, meaning that the
      * curvature is not available, see the M7 audit finding

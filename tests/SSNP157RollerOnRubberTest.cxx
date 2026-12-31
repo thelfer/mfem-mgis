@@ -126,9 +126,36 @@ namespace {
     auto contact = std::make_unique<RigidBodyUnilateralContact>(
         problem.getFiniteElementDiscretization(), std::vector<size_type>{3});
     contact->setStrategy(unit_tests::constraintStrategy(parameters));
-    contact->setFrictionModel(
-        ctx, dict{{"Coulomb", dict{{"FrictionCoefficient", 0.3}}}}) |
-        or_die;
+    // the interior point resolutions of the Coulomb friction law (issue
+    // #599): selected by the environment variables, as in
+    // Cast3MCoulomb3DTest. MFEM_MGIS_IPM_FRICTION selects the friction-only
+    // resolution of the extended coupled system (scope 1),
+    // MFEM_MGIS_IPM_CONTACT the full contact-friction resolution by the
+    // reduced SOCCP path following (scope 2). Both require the Lagrange
+    // multipliers route, hence the guard on the enforcement strategy
+    const auto is_elimination =
+        unit_tests::constraintStrategy(parameters) == Strategy::Elimination;
+    const bool ipm_contact =
+        (getenv("MFEM_MGIS_IPM_CONTACT") != nullptr) && (!is_elimination);
+    const bool ipm_friction =
+        (getenv("MFEM_MGIS_IPM_FRICTION") != nullptr) && (!is_elimination);
+    if (ipm_contact) {
+      contact->setFrictionModel(
+          ctx, dict{{"Coulomb",
+                     dict{{"Method", "InteriorPointContact"},
+                          {"FrictionCoefficient", 0.3}}}}) |
+          or_die;
+    } else if (ipm_friction) {
+      contact->setFrictionModel(
+          ctx, dict{{"Coulomb",
+                     dict{{"Method", "InteriorPoint"},
+                          {"FrictionCoefficient", 0.3}}}}) |
+          or_die;
+    } else {
+      contact->setFrictionModel(
+          ctx, dict{{"Coulomb", dict{{"FrictionCoefficient", 0.3}}}}) |
+          or_die;
+    }
     // the position of the circle is given in the frame of the body, whose
     // origin is the centre of the roller
     contact->defineRigidBody(

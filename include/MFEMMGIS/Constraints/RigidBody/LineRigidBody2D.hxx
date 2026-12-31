@@ -79,7 +79,7 @@ namespace mfem_mgis {
     //! \brief velocity of the body material point at the contact at time `t`
     Point<2> velocity(const Point<2>& x, const real t) const noexcept override;
     //! \brief reports whether the line carries a rigid-body motion
-    bool hasMotion() const noexcept override;
+    [[nodiscard]] bool hasMotion() const noexcept override;
     //! \brief set the rigid body motion
     bool addMotion(Context& ctx,
                    const RigidBodyMotion2D& motion) noexcept override;

@@ -77,7 +77,7 @@ namespace mfem_mgis {
     real distance(const Point<2>& x, const real t) const noexcept override;
     //! \brief outward unit normal of the circle at time `t`
     Point<2> normal(const Point<2>& x, const real t) const noexcept override;
-    //! \brief Hessian of the signed distance to the circle at time `t`:
+    //! \brief the Hessian of the signed distance to the circle at time `t`:
     //! `(I - n ⊗ n) / |x_l - center|`, where `n` is the outward unit normal of
     //! the circle at `x` and `x_l` is `x` in the body frame; on the outer
     //! surface `|x_l - center|` is the radius. See
@@ -88,7 +88,7 @@ namespace mfem_mgis {
     //! \brief velocity of the body material point at the contact at time `t`
     Point<2> velocity(const Point<2>& x, const real t) const noexcept override;
     //! \brief reports whether the circle carries a rigid-body motion
-    bool hasMotion() const noexcept override;
+    [[nodiscard]] bool hasMotion() const noexcept override;
     //! \brief set the rigid body motion
     bool addMotion(Context& ctx,
                    const RigidBodyMotion2D& motion) noexcept override;

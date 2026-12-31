@@ -16,6 +16,7 @@ The `doxygen` documentation is available on `this page <https://thelfer.github.i
    contributing_guide.rst
    contributors.rst
    guidelines.rst
+   interior_point_contact.rst
    parameter.rst
    python_bindings.rst
    reviewing.rst

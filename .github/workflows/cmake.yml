@@ -118,21 +118,9 @@ jobs:
       run: |
         spack load mfem
         spack load tfel
-        CTEST_PARALLEL_LEVEL=$(nproc) make -j $(nproc) check
-
-    # the stress tier gathers the slow contact benchmarks (the Cast3M
-    # Coulomb3D reproductions, 94% of the test time): `make check` excludes
-    # it, it is run here on a single build type. The runners provide two
-    # cores: OMP_NUM_THREADS is 1 workflow-wide, so the MUMPS test with two
-    # MPI processes does not oversubscribe them
-    - name: Test stress tier
-      if: matrix.build_type == 'Release'
-      shell: spack-sh {0}
-      working-directory: ${{github.workspace}}/build
-      run: |
-        spack load mfem
-        spack load tfel
-        CTEST_PARALLEL_LEVEL=$(nproc) ctest -L stress --output-on-failure
+        # the standard categories only (light and standard tests): the heavy
+        # contact benchmarks are run on demand by the full-tests.yml workflow
+        CTEST_PARALLEL_LEVEL=$(nproc) make -j $(nproc) check-standard
 
     - name: Clone MFEM-MGIS-EXAMPLES
       run: git clone https://github.com/latug0/mfem-mgis-examples.git

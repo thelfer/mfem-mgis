@@ -88,7 +88,7 @@ namespace mfem_mgis {
     real distance(const Point<2>& x, const real t) const noexcept override;
     //! \brief outward unit normal of the ellipse at time `t`
     Point<2> normal(const Point<2>& x, const real t) const noexcept override;
-    //! \brief Hessian of the signed distance to the ellipse at time `t`:
+    //! \brief the Hessian of the signed distance to the ellipse at time `t`:
     //! `kappa / (1 + d kappa) e ⊗ e`, mapped to the global frame, where
     //! `kappa` is the curvature of the ellipse at the point `q` closest to
     //! `x`, `e` the unit tangent there and `d` the signed distance. This is
@@ -102,7 +102,7 @@ namespace mfem_mgis {
     //! \brief velocity of the body material point at the contact at time `t`
     Point<2> velocity(const Point<2>& x, const real t) const noexcept override;
     //! \brief reports whether the ellipse carries a rigid-body motion
-    bool hasMotion() const noexcept override;
+    [[nodiscard]] bool hasMotion() const noexcept override;
     //! \brief set the rigid body motion
     bool addMotion(Context& ctx,
                    const RigidBodyMotion2D& motion) noexcept override;

@@ -13,6 +13,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <algorithm>
 #include <utility>
 #include "MGIS/Raise.hxx"
 #include "MFEMMGIS/MPI.hxx"
@@ -883,8 +884,21 @@ namespace mfem_mgis {
       return output;
     }
 
-    if (this->prediction_policy.strategy !=
-        PredictionStrategy::DEFAULT_PREDICTION) {
+    // the prediction ignores the contacts resolved by the interior point
+    // method, which expose no row: it would release the compression of the
+    // structure, or be singular if the structure is only held by the contact.
+    // It is skipped: the first iteration of the solver resolves the linearized
+    // problem, contact included
+    const auto has_interior_point_contact = std::any_of(
+        this->constraints.begin(), this->constraints.end(), [](const auto& c) {
+          const auto* const contact =
+              dynamic_cast<const ContactConstraintBase*>(c.get());
+          return (contact != nullptr) &&
+                 (contact->hasInteriorPointContactResolution());
+        });
+    if ((this->prediction_policy.strategy !=
+         PredictionStrategy::DEFAULT_PREDICTION) &&
+        (!has_interior_point_contact)) {
 #ifdef MFEM_USE_PETSC
       // the prediction requires a linear solver, which cannot be set when
       // PETSc is used, so the prediction is not supported in that mode: the

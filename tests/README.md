@@ -205,6 +205,39 @@ Multi-point constraints
   normal displacement constraint when it carries non uniform forces, on
   two faces of a cube and in a spherical cavity. In parallel computations,
   some processes have no node on the constrained faces.
+- `InteriorPointFrictionTest`: tests of the interior point resolution of
+  the Coulomb friction law (issue #599, scope 1): the configuration of the
+  barrier law of the ball section of the cone (tangential dimension, active
+  nodes, barrier parameter, schedule), its independence of the system of
+  units, the primal-dual linearization and the rejections.
+- `InteriorPointContactTest`: tests of the Mehrotra predictor-corrector
+  driver and of the cone helpers on manufactured states: the stopping test
+  blocks, the Jordan product, the cone determinant and the step bound to
+  the cone, the tangential norm.
+- `InteriorPointContactRowsTest`: tests of the interior point contact rows
+  in two and three dimensions: the normal rows, the tangent rows scaled by
+  the friction coefficient, the gap-driven kinematic term with the slip
+  projected on the tangent basis, and the invalid sizes.
+- `InteriorPointContactExtendedTest`: tests of the extended sparse coupled
+  system of the paper: its assembly, its parallel partition and the
+  parallel assembly of the extended blocks.
+- `InteriorPointContactResolutionTest`: tests of the resolution driver on
+  manufactured states: the mapping back of the SOCCP forces, the structures
+  which are only held by the contact, the units and the failures.
+- `InteriorPointContactParallelTestP`: the two-process agreement of the
+  parallel extended model with the sequential solution.
+- `RigidBodyUnilateralContactInteriorPointContactTest`: the constraint
+  dispatch of the full contact-friction interior point resolution (a block
+  pressed and sheared on a rigid plane), against the augmented Lagrangian
+  reference of the same problem.
+- `InteriorPointContactComparisonTest`: comparison of the full
+  contact-friction interior point resolution to the augmented Lagrangian
+  law, for several units, bodies and boundary conditions (sequential and
+  three processes).
+- `ContactFrictionExtraRowsTest`: the remote-column numbering regression of
+  the extra rows path with the interior point friction unknowns
+  (sequential, two and three processes): a frictional contact block tied
+  through a global row owned by the second process.
 
 Heat transfer
 =============
