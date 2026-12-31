@@ -133,6 +133,67 @@ namespace mfem_mgis::python {
         "of the first one. The material shares ownership of the field with "
         "the caller: the field can be filled after being passed to this "
         "method. It must be set before the first resolution.");
+    // in three dimensions, the rotation matrix of an orthotropic material can
+    // also be defined by its two first material axes, each of them given
+    // either as a fixed direction (numpy array of shape (3,)) or as a field
+    // over the quadrature space of the material (partial quadrature function
+    // with three components): the third material axis is their vector cross
+    // product. This supports position-dependent material axes, e.g. axes
+    // aligned with the cylindrical directions in a tridimensional cylinder
+    material.def(
+        "setRotationMatrix",
+        [](Material& self, py::object axis1, py::object axis2) {
+          if (mgis::behaviour::getSpaceDimension(self.b.hypothesis) != 3u) {
+            throw std::invalid_argument(
+                "setRotationMatrix: two material axes are only supported for "
+                "three-dimensional hypotheses");
+          }
+          auto to_axis = [](py::handle o) -> MaterialAxis3D {
+            if (py::isinstance<py::array_t<real>>(o)) {
+              auto arr = o.cast<py::array_t<real,
+                                            py::array::c_style |
+                                                py::array::forcecast>>();
+              if ((arr.ndim() != 1) || (arr.shape(0) != 3)) {
+                throw std::invalid_argument(
+                    "setRotationMatrix: a material axis given as an array "
+                    "must have shape (3,)");
+              }
+              std::array<real, 3u> a = {static_cast<real>(arr.data()[0]),
+                                        static_cast<real>(arr.data()[1]),
+                                        static_cast<real>(arr.data()[2])};
+              return a;
+            }
+            if (py::isinstance<PartialQuadratureFunction>(o)) {
+              auto f = o.cast<std::shared_ptr<PartialQuadratureFunction>>();
+              if (f->getNumberOfComponents() != 3) {
+                throw std::invalid_argument(
+                    "setRotationMatrix: a material axis given as a field "
+                    "must have three components");
+              }
+              return f;
+            }
+            throw std::invalid_argument(
+                "setRotationMatrix: a material axis must be an array of "
+                "shape (3,) or a partial quadrature function with three "
+                "components");
+          };
+          std::array<MaterialAxis3D, 2u> axes = {to_axis(axis1),
+                                                 to_axis(axis2)};
+          self.setRotationMatrix(RotationMatrix3D{axes});
+        },
+        py::arg("axis1"), py::arg("axis2"),
+        "sets the rotation matrix of a 3D orthotropic material from its two "
+        "first material axes.\n"
+        "\n"
+        "Each argument is either a numpy array of shape (3,), a fixed "
+        "direction, or a partial quadrature function built on the "
+        "quadrature space of the material with three components, a field. "
+        "The values of a field at an integration point are the coordinates "
+        "of the material axis in the global frame at that integration point. "
+        "The third material axis is the vector cross product of the two "
+        "given axes. The material shares ownership of the fields with the "
+        "caller: the fields can be filled after being passed to this method. "
+        "It must be set before the first resolution.");
 
     py::class_<AbstractBehaviourIntegrator> cls{m,
                                                 "AbstractBehaviourIntegrator"};
