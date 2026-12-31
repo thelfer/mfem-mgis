@@ -1,0 +1,15 @@
+@Command "@mfront@ --obuild --interface=generic Elasticity.mfront";
+@Command "@mfront@ --obuild --interface=generic LogarithmicStrainElasticity.mfront";
+@Command "@python@ pressurized-pipe-tightpipe.py";
+
+// the radial displacements at the inner and outer boundaries are compared
+// to the Lamé solution of the pressurized pipe under the end cap effect:
+// the first column is the finite strain flag (zero for the small strain
+// runs, one for the finite strain runs), the second column is the finite
+// element order, the third column is the radial displacement at the inner
+// boundary and the fourth column is the radial displacement at the outer
+// boundary. The script also checks the absolute errors against the
+// tolerance of the ptest function tests (5e-10 m).
+@TestType Relative;
+@Precision 1.e-4;
+@Test "reference/pipe-displacements.res" "pipe-displacements.res" 1 2 3 4;

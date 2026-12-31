@@ -1,0 +1,20 @@
+@Command "@mfront@ --obuild --interface=generic Elasticity.mfront";
+@Command "@mfront@ --obuild --interface=generic LogarithmicStrainElasticity.mfront";
+@Command "@python@ pressurized-pipe-tightpipe-3d.py";
+
+// the radial displacements at the inner and outer boundaries are compared
+// to the Lamé solution of the pressurized pipe under the end cap effect:
+// the first column is the finite strain flag (zero for the small strain
+// runs, one for the finite strain runs), the second column is the finite
+// element order, the third column is the radial displacement at the inner
+// boundary and the fourth column is the radial displacement at the outer
+// boundary. The script also checks the absolute errors against the
+// tolerances it documents (2e-9 m for the linear order, 5e-10 m for the
+// quadratic order): the tridimensional discretization of the sector wedge
+// is much less accurate than the axisymmetrical one, since the curved
+// boundaries are approximated by straight faces on the first-order mesh,
+// but the tight pipe displacements are small, so the geometric error is
+// small too.
+@TestType Relative;
+@Precision 1.e-2;
+@Test "reference/pipe-displacements.res" "pipe-displacements.res" 1 2 3 4;
