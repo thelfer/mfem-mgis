@@ -12,9 +12,11 @@ reproduction is documented in the same issue: the pressurized pipe is
 modelled as a sector of hollow cylinder. Most cases are reproduced under
 the axisymmetrical hypothesis: the pipe is modelled as its meridian
 section, which removes the rigid body modes of the full cylinder. The
-`pressurized-pipe-3d` case reproduces the elasticity family under the
-`Tridimensional` hypothesis, on the 22.5 degree sector wedge of the
-tridimensional prototype.
+tridimensional cases (`pressurized-pipe-3d`, `pressurized-pipe-end-cap-3d`,
+`pressurized-pipe-tightpipe-3d` and `pressurized-pipe-orthotropic-3d`)
+reproduce the elasticity, end cap, tight pipe and orthotropic families
+under the `Tridimensional` hypothesis, on the 22.5 degree sector wedge of
+the tridimensional prototype.
 
 ## Running the test-suite
 
@@ -103,6 +105,47 @@ python path.
   tolerances are larger than those of the ptest function tests. The stress
   profile checks are not reproduced: the Gauss points of the unstructured
   wedge mesh do not align with any reference profile.
+- `pressurized-pipe-end-cap-3d`: the end cap effect test cases reproduced in
+  three dimensions under the `Tridimensional` hypothesis: the same sector
+  wedge as `pressurized-pipe-3d`, with a uniform pressure `Q = -sigma_zz`
+  over the top boundary to reproduce the end cap effect. The radial
+  displacements are compared to the Lamé solution under the end cap effect,
+  with the mean values over the nodes away from the constrained bottom face:
+  the tolerances are dominated by the geometric error of the wedge mesh (5e-8
+  m at the linear order, 1e-8 m at the quadratic and cubic orders), larger
+  than those of the ptest function tests. The stress profile checks are not
+  reproduced: the Gauss points of the unstructured wedge mesh do not align
+  with any reference profile.
+- `pressurized-pipe-tightpipe-3d`: the tight pipe test cases reproduced in
+  three dimensions under the `Tridimensional` hypothesis: the pipe is closed
+  and filled with an ideal gas which is heated up (`Pi(t) = P0 T(t) / T0`),
+  with the end cap pressure over the top boundary. The small strain runs use
+  the castem `Elasticity` behaviour and the finite strain runs use the
+  castem `LogarithmicStrainElasticity` behaviour (the same Hencky strain
+  measure). The radial displacements are compared to the Lamé solution under
+  the end cap effect at the end of the heating: the displacements being
+  small (about 5e-8 m, the heating pressure being low), the geometric error
+  of the wedge mesh is small too (3.1e-10 m at the linear order, 3.7e-11 m
+  at the quadratic order), so the tolerances are 2e-9 m and 5e-10 m. The
+  finite strain corrections are of the order of the strains and are absorbed.
+- `pressurized-pipe-orthotropic-3d`: the orthotropic elastic test cases
+  reproduced in three dimensions under the `Tridimensional` hypothesis. The
+  material axes are aligned with the cylindrical directions through the
+  field-based rotation matrix: the first material axis is the radial
+  direction `e_r(theta)`, given as a field over the quadrature space of the
+  material, the second is the fixed axial direction `e_z` and the third is
+  their vector cross product. This is the tridimensional use of the field
+  mechanism mentioned in the note commented on issue #622. The radial
+  displacements are compared to the analytical solution of the orthotropic
+  thick-walled cylinder under the generalized plane strain hypothesis with a
+  vanishing resultant axial force: the tolerances are dominated by the
+  geometric error of the wedge mesh (1.8e-8 m at the linear order, 2.8e-9 m
+  at the quadratic order). The stress and strain profile checks are not
+  reproduced: the Gauss points of the unstructured wedge mesh do not align
+  with any reference profile. The shear moduli, which the ptest cases do not
+  declare, have no influence on the solution: fake values are computed with
+  the isotropic formula. The original ptest cases are shipped alongside the
+  script for reference.
 
 ## Remaining cases
 
