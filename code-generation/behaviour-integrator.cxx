@@ -1,3 +1,12 @@
+/*!
+ * \file   code-generation/behaviour-integrator.cxx
+ * \brief  This file implements the generator of the behaviour integrators
+ * \author Thomas Helfer
+ * \copyright Copyright (C) 2020-present CEA.
+ * Use, modification and distribution are subject to the GNU Lesser General
+ * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
+ */
+
 #include <map>
 #include <string>
 #include <vector>
@@ -143,7 +152,12 @@ static void writeFileDescription(std::ostream &os,
     os << " * `" << cn << "`\n"
        << " * class\n";
   }
-  os << " */\n\n";
+  os << " * \\copyright Copyright (C) 2020-present CEA.\n"
+     << " * Use, modification and distribution are subject to the GNU Lesser "
+     << "General\n"
+     << " * Public License (LGPL), Version 3.0. (See accompanying file "
+     << "LICENSE)\n"
+     << " */\n\n";
 }  // end of writeFileDescription
 
 static void writeHeaderGuardAtBeginnnigOfFile(std::ostream &os,
@@ -956,12 +970,11 @@ void generateSourceFile(std::ostream &os,
      << "      -> const mfem::IntegrationRule & {\n"
      << "    return selectIntegrationRule(e, tr);\n"
      << "  };  // end of selector\n"
-     << "  return PartialQuadratureSpace(\n"
-     << "      fed, LocationIdentifier{MaterialIdentifier{m}}, selector"
+     << "  return {fed, LocationIdentifier{MaterialIdentifier{m}}, selector"
      << (isAxisymmetricalHypothesis(d.hypothesis)
              ? ", Hypothesis::" + getHypothesisEnumeration(d.hypothesis)
              : std::string{})
-     << ");\n"
+     << "};\n"
      << "}  // end of buildQuadratureSpace\n"
      << '\n'
      << d.name << "::" << d.name << "(\n"
@@ -994,8 +1007,9 @@ void generateSourceFile(std::ostream &os,
     }
     os << "}});\n";
   }
-  os << "}  // end of " << d.name << '\n' << '\n';
-  os << "const mfem::IntegrationRule &\n"
+  os << "}  // end of " << d.name << '\n'
+     << '\n'
+     << "const mfem::IntegrationRule &\n"
      << d.name << "::getIntegrationRule(\n"
      << "const mfem::FiniteElement &e, "
      << "const mfem::ElementTransformation &t)const  {\n"

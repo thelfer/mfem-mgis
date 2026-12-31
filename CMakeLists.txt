@@ -42,6 +42,14 @@ if(MFEM_DIR)
 endif(MFEM_DIR)
 find_package(MFEM REQUIRED)
 
+# The tests use the std::function overload of mfem::Mesh::Transform, which was
+# introduced in MFEM 4.9: MFEM 4.8 only provides the function pointer overload,
+# which prevents capturing lambdas
+if(MFEM_VERSION VERSION_LESS 40900)
+  message(FATAL_ERROR
+    "MFEM ${MFEM_VERSION_STRING} (${MFEM_VERSION}) is too old: mfem-mgis requires MFEM 4.9 or a newer version")
+endif()
+
 if (MFEM_USE_MPI)
   message(STATUS "MFEM: using MPI, so mfem_mgis will use MPI")
   find_package(MPI REQUIRED)
@@ -153,6 +161,13 @@ install(FILES
    ${PROJECT_SOURCE_DIR}/cmake/modules/FindMFEM.cmake
    ${PROJECT_SOURCE_DIR}/cmake/modules/ParELAGCMakeUtilities.cmake
    DESTINATION share/mfem-mgis/cmake)
+
+# install the texts of the licence. The LGPL supplements the GPL, whose text is
+# hence also provided
+install(FILES
+   ${PROJECT_SOURCE_DIR}/LICENSE
+   ${PROJECT_SOURCE_DIR}/docs/licences/LICENCE-GNU-GPL
+   DESTINATION share/doc/mfem-mgis)
 
 # install the demo test-suite, which is run with tfel-check. The src, include
 # and results directories are generated when a demo is run and are not

@@ -3,6 +3,9 @@
  * \brief  This file implements the functions declared in `MFEMMGIS/MPI.hxx`
  * \author Thomas Helfer
  * \date   25/02/2026
+ * \copyright Copyright (C) 2020-present CEA.
+ * Use, modification and distribution are subject to the GNU Lesser General
+ * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
 #include "mfem/config/config.hpp"

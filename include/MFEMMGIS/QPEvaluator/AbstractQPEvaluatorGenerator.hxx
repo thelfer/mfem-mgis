@@ -3,6 +3,9 @@
  * \brief  This file declares the `AbstractQPEvaluatorGenerator` class
  * \author Thomas Helfer
  * \date   20/10/2022
+ * \copyright Copyright (C) 2020-present CEA.
+ * Use, modification and distribution are subject to the GNU Lesser General
+ * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
 #ifndef LIB_MFEMMGIS_QPEVALUATOR_ABSTRACTQPEVALUATORGENERATOR_HXX

@@ -4,6 +4,9 @@
  * `MFEMMGIS/QPEvaluator/QPEvaluator.hxx`
  * \author Thomas Helfer
  * \date   29/04/2025
+ * \copyright Copyright (C) 2020-present CEA.
+ * Use, modification and distribution are subject to the GNU Lesser General
+ * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
 #ifndef LIB_MFEM_MGIS_QPEVALUATOR_IXX

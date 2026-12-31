@@ -79,6 +79,15 @@ interesting to take a platform designed from the start for high
 performance computing, adapt it to engineering needs, and evaluate
 the resulting performance.
 
+License
+=======
+
+``MFEM/MGIS`` is distributed under the
+`LGPL-3.0 <https://github.com/thelfer/mfem-mgis/blob/master/LICENSE>`_
+license.
+
+Copyright (C) 2020-present CEA.
+
 References
 ==========
 

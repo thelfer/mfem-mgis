@@ -2,6 +2,9 @@
  * \file   tests/PredictionTest.cxx
  * \brief  Tests of the prediction of the unknowns at the beginning of a time
  * step
+ * \copyright Copyright (C) 2020-present CEA.
+ * Use, modification and distribution are subject to the GNU Lesser General
+ * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
 #include <cstdlib>

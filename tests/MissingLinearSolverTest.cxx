@@ -3,6 +3,9 @@
  * \brief  Test of the check performed at the beginning of the solve step:
  * the linear solver must be set
  * \date   22/12/2026
+ * \copyright Copyright (C) 2020-present CEA.
+ * Use, modification and distribution are subject to the GNU Lesser General
+ * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
 #include <cstdlib>

@@ -2,6 +2,9 @@
  * \file   src/PhysicalSystem.cxx
  * \brief  This file implements the `PhysicalSystem` class
  * \date   05/12/2022
+ * \copyright Copyright (C) 2020-present CEA.
+ * Use, modification and distribution are subject to the GNU Lesser General
+ * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
 #include <sstream>

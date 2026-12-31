@@ -25,6 +25,9 @@
  * time step, and the state at the constant-load step is checked to be the
  * state at the end of the slipping step: a constant load does not move the
  * equilibrium.
+ * \copyright Copyright (C) 2020-present CEA.
+ * Use, modification and distribution are subject to the GNU Lesser General
+ * Public License (LGPL), Version 3.0. (See accompanying file LICENSE)
  */
 
 #include <cmath>
