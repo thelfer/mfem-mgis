@@ -65,6 +65,9 @@ namespace mfem_mgis {
     }
   }  // end of CastemAcceleration::initialize
 
+  void CastemAcceleration::reset() noexcept {
+  }  // end of CastemAcceleration::reset
+
   void CastemAcceleration::execute(const mfem::Vector& lambda,
                                    const mfem::Vector& lambda_new,
                                    mfem::Vector& lambda_acc,

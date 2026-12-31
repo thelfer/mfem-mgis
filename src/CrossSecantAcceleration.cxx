@@ -61,6 +61,9 @@ namespace mfem_mgis {
     this->csa_dr = 0.0;
   }  // end of CrossSecantAcceleration::initialize
 
+  void CrossSecantAcceleration::reset() noexcept {
+  }  // end of CrossSecantAcceleration::reset
+
   void CrossSecantAcceleration::execute(const mfem::Vector& lambda,
                                         const mfem::Vector& lambda_new,
                                         mfem::Vector& lambda_acc,

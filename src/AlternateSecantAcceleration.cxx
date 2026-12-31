@@ -58,6 +58,9 @@ namespace mfem_mgis {
     this->as_r1 = 0.0;
   }  // end of AlternateSecantAcceleration::initialize
 
+  void AlternateSecantAcceleration::reset() noexcept {
+  }  // end of AlternateSecantAcceleration::reset
+
   void AlternateSecantAcceleration::execute(const mfem::Vector& lambda,
                                             const mfem::Vector& lambda_new,
                                             mfem::Vector& lambda_acc,

@@ -59,8 +59,7 @@ struct Alternate2DeltaAcceleration final : AccelerationAlgorithm {
       = delete;
   [[nodiscard]] std::string get_name() const override;
   //! \brief the history is left untouched across the resolution boundaries
-  void reset() noexcept override {
-  }
+  void reset() noexcept override;
   void execute(const mfem::Vector& lambda, const mfem::Vector& lambda_new,
                mfem::Vector& lambda_acc, size_type iter) override;
   //! \brief destructor

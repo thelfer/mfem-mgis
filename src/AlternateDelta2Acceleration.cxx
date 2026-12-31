@@ -56,6 +56,9 @@ namespace mfem_mgis {
     }
   }  // end of AlternateDelta2Acceleration::initialize
 
+  void AlternateDelta2Acceleration::reset() noexcept {
+  }  // end of AlternateDelta2Acceleration::reset
+
   void AlternateDelta2Acceleration::execute(const mfem::Vector& lambda,
                                             const mfem::Vector& lambda_new,
                                             mfem::Vector& lambda_acc,

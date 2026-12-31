@@ -56,6 +56,9 @@ namespace mfem_mgis {
     this->st_u2 = 0.0;
   }  // end of SteffensenAcceleration::initialize
 
+  void SteffensenAcceleration::reset() noexcept {
+  }  // end of SteffensenAcceleration::reset
+
   void SteffensenAcceleration::execute(const mfem::Vector& lambda,
                                        const mfem::Vector& lambda_new,
                                        mfem::Vector& lambda_acc,

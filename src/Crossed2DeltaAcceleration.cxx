@@ -55,6 +55,9 @@ namespace mfem_mgis {
     }
   }  // end of Crossed2DeltaAcceleration::initialize
 
+  void Crossed2DeltaAcceleration::reset() noexcept {
+  }  // end of Crossed2DeltaAcceleration::reset
+
   void Crossed2DeltaAcceleration::execute(const mfem::Vector& lambda,
                                           const mfem::Vector& lambda_new,
                                           mfem::Vector& lambda_acc,

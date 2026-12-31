@@ -53,6 +53,9 @@ namespace mfem_mgis {
     this->it_r1 = 0.0;
   }  // end of IronsTuckAcceleration::initialize
 
+  void IronsTuckAcceleration::reset() noexcept {
+  }  // end of IronsTuckAcceleration::reset
+
   void IronsTuckAcceleration::execute(const mfem::Vector& lambda,
                                       const mfem::Vector& lambda_new,
                                       mfem::Vector& lambda_acc,
