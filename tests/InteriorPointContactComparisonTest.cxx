@@ -79,6 +79,11 @@ namespace mfem_mgis::unit_tests {
     real relative_tolerance = 1e-9;
     //! \brief largest difference with the reference solution
     real tolerance = 1e-7;
+    /*! \brief friction coefficient: zero is the frictionless limit, where
+     * the interior point contact resolution resolves the d = 1 cone of the
+     * normal complementarity and the reference is the frictionless augmented
+     * Lagrangian contact, left without friction model */
+    real friction_coefficient = 0.3;
   };
 
   /*!
@@ -179,10 +184,19 @@ namespace mfem_mgis::unit_tests {
     auto contact = std::make_unique<RigidBodyUnilateralContact>(
         fed, std::vector<size_type>{1});
     contact->setStrategy(mfem_mgis::Strategy::LagrangeMultipliers);
-    contact->setFrictionModel(
-        ctx, dict{{"Coulomb",
-                   dict{{"Method", method}, {"FrictionCoefficient", 0.3}}}}) |
-        or_die;
+    // the frictionless reference: the augmented Lagrangian resolution of a
+    // contact left without friction model. A zero coefficient with the
+    // InteriorPointContact resolution is the frictionless limit of the
+    // interior point machinery: the d = 1 cone of the normal complementarity
+    const auto frictionless = (problem.friction_coefficient == 0.0) &&
+                              (method == "AugmentedLagrangian");
+    if (!frictionless) {
+      contact->setFrictionModel(
+          ctx, dict{{"Coulomb", dict{{"Method", method},
+                                     {"FrictionCoefficient",
+                                      problem.friction_coefficient}}}}) |
+          or_die;
+    }
     if (problem.angular_velocity != real{}) {
       const auto center = tfel::math::makeTVector2D(l * problem.body.center[0],
                                                     l * problem.body.center[1]);
@@ -376,7 +390,17 @@ namespace mfem_mgis::unit_tests {
          .factor = -1},
         {.name = "concave body",
          .displacements = {{0.3, 0}},
-         .body = {.radius = 1.2, .hollow = true, .center = {0.5, 1.15}}}};
+         .body = {.radius = 1.2, .hollow = true, .center = {0.5, 1.15}}},
+        // the frictionless limit (mu = 0): the d = 1 cone of the interior
+        // point contact resolution, compared to the frictionless augmented
+        // Lagrangian contact, left without friction model
+        {.name = "frictionless contact",
+         .displacements = {{0, 0}},
+         .body_displacement = 0.01,
+         .friction_coefficient = 0},
+        {.name = "frictionless sliding",
+         .displacements = {{0, -0.01}, {0.02, -0.01}},
+         .friction_coefficient = 0}};
     auto success = true;
     for (const auto& p : units) {
       success =

@@ -211,8 +211,8 @@ namespace mfem_mgis {
    * the paper models declared near-contact points. The withheld nodes carry
    * no contact load. The clearances are evaluated again at each Newton
    * iteration, and an estimate at which a node penetrates the body is not
-   * accepted, see `resolveInteriorPointContact` and the clearance cutoff
-   * member
+   * accepted, see `collectInteriorPointContactCandidates` and the clearance
+   * cutoff member
    * \see FractureSurfaceConstraint
    */
   struct MFEM_MGIS_EXPORT RigidBodyUnilateralContact
@@ -260,7 +260,8 @@ namespace mfem_mgis {
      * `{"FrictionModel", mfem_mgis::dict{{"Coulomb",
      * mfem_mgis::dict{{"FrictionCoefficient", 0.7}}}}}`. The only valid model
      * is `Coulomb`, whose dictionary accepts the required
-     * `FrictionCoefficient` key, associated with a strictly positive value,
+     * `FrictionCoefficient` key, associated with a non-negative value, zero
+     * being the frictionless limit,
      * the optional `Method` key, selecting the friction resolution method,
      * `AugmentedLagrangian` by default: the augmented Lagrangian friction
      * law, whose augmentation parameter is deduced from the stiffness of the
@@ -277,7 +278,11 @@ namespace mfem_mgis {
      * The Elimination strategy is rejected with an explicit message, when the
      * problem is solved, under both interior point methods. Any other form
      * is rejected when the constraint is created. The contact is frictionless
-     * when the parameter is absent
+     * when the parameter is absent; a zero coefficient is the frictionless
+     * limit of the Coulomb model: the `InteriorPointContact` resolution
+     * resolves it as the one-dimensional cone of the normal complementarity,
+     * and the `InteriorPoint` resolution requires a strictly positive
+     * coefficient, the ball section of the cone degenerating at zero radius
      * - `Strategy`: enforcement strategy, `Elimination` (the default) or
      * `LagrangeMultipliers`, see `AbstractConstraint::getStrategy`.
      * \warning an exception is thrown if the `Body` parameter is missing, if
@@ -382,8 +387,9 @@ namespace mfem_mgis {
      * the constraint is added to the problem
      * \return true on success
      * \warning an exception is registered in the context if the model name is
-     * not `Coulomb`, if the `FrictionCoefficient` parameter is missing or not
-     * strictly positive, or if the dictionary has an unexpected shape
+     * not `Coulomb`, if the `FrictionCoefficient` parameter is missing or
+     * negative, if the `InteriorPoint` method is selected with a zero
+     * coefficient, or if the dictionary has an unexpected shape
      * \see hasFriction, getFrictionModel
      */
     [[nodiscard]] bool setFrictionModel(Context& ctx,
@@ -753,40 +759,59 @@ namespace mfem_mgis {
     [[nodiscard]] bool hasInteriorPointContactResolution()
         const noexcept override;
     /*!
-     * \brief resolve the contact-friction problem at a Newton iterate by
-     * an interior point method: gather the candidate rows, follow the path and
-     * store the resolved forces
+     * \brief the cone dimension of the interior point contact resolution:
+     * mesh_dimension for a contact with friction, one in the frictionless
+     * limit (zero friction coefficient), where the single cone of each
+     * candidate node is the normal complementarity (issue #627)
+     */
+    [[nodiscard]] int getInteriorPointContactConeDimension()
+        const noexcept override;
+    /*!
+     * \brief collect the candidate nodes of the contact into the merged
+     * interior point contact problem (issue #627): the candidate nodes of
+     * this constraint are appended to the merged arrays, in the order of the
+     * candidate rows, and the record of the constraint is appended to the
+     * records
      * \param[in, out] ctx: execution context
      * \param[in] u: current estimate of the solution
-     * \param[in] ls: linear solver for the free structural tangent, only used
-     * without candidate node, or in parallel computations without `MUMPS`
-     * \param[in] A: the free structural tangent (the reduced jacobian
-     * without the friction tangent and without the rows of this constraint),
-     * primary space
-     * \param[in] res_primary: the structural residual without the contact
-     * loads, primary space
      * \param[in] primary_dofs: primary degrees of freedom of the problem
-     * \param[in] tol: tolerance of the stopping test of the driver
-     * \param[out] result: the resolution result, carrying the displacement
-     * correction (primary space) and the resolved reactions
+     * \param[in, out] candidates: the merged candidate nodes and records
      * \return true on success
-     * \note the essential degrees of freedom do not appear in the rows of the
-     * linearized problem. The nodes whose normal displacement is wholly
+     * \note the essential degrees of freedom do not appear in the rows of
+     * the linearized problem. The nodes whose normal displacement is wholly
      * imposed are withheld: their contact force is the boundary reaction
      * \note the candidate nodes whose clearance at the current estimate
      * exceeds the clearance cutoff are withheld from the second-order cone
      * complementarity problem, see the clearance cutoff member
-     * \see InteriorPointContactResolution
+     * \see InteriorPointContactResolution::solve,
+     * ContactConstraintBase::collectInteriorPointContactCandidates
      */
-    [[nodiscard]] bool resolveInteriorPointContact(
+    [[nodiscard]] bool collectInteriorPointContactCandidates(
         Context& ctx,
         const mfem::Vector& u,
-        mfem::Solver& ls,
-        const mfem::Operator& A,
-        const mfem::Vector& res_primary,
         const std::vector<int>& primary_dofs,
-        const real tol,
-        InteriorPointContactResolution::Result& result) noexcept override;
+        InteriorPointContactCandidates& candidates) noexcept override;
+    /*!
+     * \brief scatter the resolved forces of the merged interior point contact
+     * problem back to the candidate layout of the constraint (issue #627):
+     * the forces of the record of this constraint are stored, the gaps and
+     * the slips in balance with them are updated, and the diagnostics of
+     * `areInteriorPointContactLawsSatisfied` are recorded
+     * \param[in, out] ctx: execution context
+     * \param[in] u: current estimate of the solution
+     * \param[in] result: the merged resolution result
+     * \param[in] candidates: the merged candidate nodes collected by
+     * `collectInteriorPointContactCandidates`
+     * \param[in] record: the record of this constraint
+     * \return true on success
+     * \see ContactConstraintBase::applyInteriorPointContactResult
+     */
+    [[nodiscard]] bool applyInteriorPointContactResult(
+        Context& ctx,
+        const mfem::Vector& u,
+        const InteriorPointContactResolution::Result& result,
+        const InteriorPointContactCandidates& candidates,
+        const InteriorPointContactCandidates::Record& record) noexcept override;
     [[nodiscard]] bool areInteriorPointContactLawsSatisfied(
         const mfem::Vector& u,
         const real largest_displacement) const noexcept override;
@@ -890,7 +915,9 @@ namespace mfem_mgis {
      * static so that the assembly is validated on synthetic geometry,
      * without a discretization.
      * \param[in, out] ctx: execution context
-     * \param[in] d: cone dimension, mesh_dimension
+     * \param[in] d: cone dimension: mesh_dimension for a contact with
+     * friction, 1 in the frictionless limit, where the single row of each
+     * node is the normal row and the friction coefficient is zero
      * \param[in] mu: friction coefficient
      * \param[in] normals: unit contact normal of each candidate node,
      * pointing from the structure into the rigid body: zero nodes are valid,
@@ -911,6 +938,41 @@ namespace mfem_mgis {
         Context& ctx,
         const int d,
         const real mu,
+        const std::vector<mfem::Vector>& normals,
+        const std::vector<std::vector<int>>& node_dofs,
+        mfem::SparseMatrix& B_t,
+        const std::vector<real>& gaps,
+        const std::vector<mfem::Vector>& slips,
+        mfem::Vector& w_t);
+    /*!
+     * \brief assemble the rescaled contact rows of the interior point
+     * contact resolution, the friction coefficient being that of each
+     * candidate node (the merged resolution of several contact constraints,
+     * issue #627): see the overload above
+     * \param[in, out] ctx: execution context
+     * \param[in] d: cone dimension: mesh_dimension for a contact with
+     * friction, 1 in the frictionless limit, where the friction coefficients
+     * are all zero
+     * \param[in] mus: friction coefficient of each candidate node
+     * \param[in] normals: unit contact normal of each candidate node,
+     * pointing from the structure into the rigid body: zero nodes are valid,
+     * a parallel process owning no local contact row builds empty rows
+     * \param[in] node_dofs: degrees of freedom of each candidate node,
+     * ordered by component
+     * \param[in, out] B_t: the rescaled contact rows, `(n d) x N`,
+     * accumulated by the method
+     * \param[in] gaps: gap of each candidate node at the current estimate
+     * \param[in] slips: slip of each candidate node, the tangential
+     * displacement since the beginning of the time step in the physical
+     * space (`computeSlip`)
+     * \param[out] w_t: the gap-driven kinematic term, `n d` entries
+     * \return true on success
+     * \see buildInteriorPointContactRows, InteriorPointContact
+     */
+    [[nodiscard]] static bool buildInteriorPointContactRows(
+        Context& ctx,
+        const int d,
+        const std::vector<real>& mus,
         const std::vector<mfem::Vector>& normals,
         const std::vector<std::vector<int>>& node_dofs,
         mfem::SparseMatrix& B_t,
@@ -1144,10 +1206,10 @@ namespace mfem_mgis {
      * \brief clearance cutoff of the interior point resolution: a candidate
      * node whose clearance at the current estimate exceeds it is withheld
      * from the second-order cone complementarity problem, see
-     * `resolveInteriorPointContact`. It is ten times the characteristic
-     * length of the contacted boundary (the largest edge length of its
-     * boundary elements), computed once in the constructor. The clearances
-     * are evaluated again at each resolution, and
+     * `collectInteriorPointContactCandidates`. It is ten times the
+     * characteristic length of the contacted boundary (the largest edge length
+     * of its boundary elements), computed once in the constructor. The
+     * clearances are evaluated again at each resolution, and
      * `areInteriorPointContactLawsSatisfied` rejects an estimate at which a
      * withheld node penetrates the rigid body: the converged solution does not
      * depend on the cutoff. It is infinite when the characteristic length

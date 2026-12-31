@@ -132,6 +132,29 @@ if(MFEM_USE_MUMPS)
   set_property(TEST InteriorPointContactComparisonTestP
                PROPERTY DEPENDS BehaviourTest)
 endif()
+# InteriorPointContactMultipleContactsTest: the interior point contact
+# resolution with several contact constraints (issue #627): the candidate
+# nodes of all the constraints are merged into one second-order cone
+# complementarity problem
+add_test_executable(InteriorPointContactMultipleContactsTest)
+set(InteriorPointContactMultipleContactsTestParameters
+    "--library" "$<TARGET_FILE:BehaviourTest>" "--behaviour"
+    IsotropicLinearElasticity)
+add_test(NAME InteriorPointContactMultipleContactsTest
+         COMMAND ./InteriorPointContactMultipleContactsTest
+                 ${InteriorPointContactMultipleContactsTestParameters}
+                 "--parallel" "0" "--linearsolver" "2")
+set_property(TEST InteriorPointContactMultipleContactsTest
+             PROPERTY DEPENDS BehaviourTest)
+if(MFEM_USE_MUMPS)
+  add_test(NAME InteriorPointContactMultipleContactsTestP
+           COMMAND mpirun ${MPIRUN_OVERSUBSCRIBE} -n 2
+                   ./InteriorPointContactMultipleContactsTest
+                   ${InteriorPointContactMultipleContactsTestParameters}
+                   "--parallel" "1" "--linearsolver" "6")
+  set_property(TEST InteriorPointContactMultipleContactsTestP
+               PROPERTY DEPENDS BehaviourTest)
+endif()
 add_tfel_test_executable(MaximumNumberOfTimeStepsTest)
 add_test(NAME MaximumNumberOfTimeStepsTest COMMAND ./MaximumNumberOfTimeStepsTest
          "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/cube2d.msh")

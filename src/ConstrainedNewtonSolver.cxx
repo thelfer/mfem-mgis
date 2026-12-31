@@ -20,6 +20,7 @@
 #include <mfem/linalg/hypre.hpp>
 #endif /* MFEM_USE_MPI */
 #include "MGIS/Raise.hxx"
+#include "MGIS/ErrorBacktrace.hxx"
 #include "MGIS/Profiling.hxx"
 #include "MFEMMGIS/Profiler.hxx"
 #include "MFEMMGIS/MPI.hxx"
@@ -135,6 +136,13 @@ namespace mfem_mgis {
     // sequential computation: the barrier system is indefinite, and the
     // parallel coupled assembly does not carry the friction blocks yet
     auto n_ip_contact = 0;
+    // the contact-friction SOCCP is a product of Lorentz cones, one family
+    // per candidate node: several contact constraints resolved by the
+    // interior point method are merged into one problem, coupled only
+    // through the structural tangent (issue #627). The cone dimension must
+    // be common to all the constraints: mesh_dimension for a contact with
+    // friction, one in the frictionless limit
+    auto ip_contact_cone_dimension = 0;
     for (const auto& c : constraints) {
       if (const auto* const contact =
               dynamic_cast<const ContactConstraintBase*>(c.get())) {
@@ -162,16 +170,20 @@ namespace mfem_mgis {
           }
           // the parallel computations are supported: the coupled system is
           // assembled in parallel
+          const auto d = contact->getInteriorPointContactConeDimension();
+          if ((n_ip_contact != 0) && (d != ip_contact_cone_dimension)) {
+            std::ignore = ctx.registerErrorMessage(
+                "ConstrainedNewtonSolver::buildConstraintData: the interior "
+                "point contact resolution requires a common cone dimension "
+                "for all the contact constraints: a frictionless contact "
+                "cannot be merged with a contact with friction, see "
+                "issue #627");
+            return false;
+          }
+          ip_contact_cone_dimension = d;
           ++n_ip_contact;
         }
       }
-    }
-    if (n_ip_contact > 1) {
-      std::ignore = ctx.registerErrorMessage(
-          "ConstrainedNewtonSolver::buildConstraintData: the interior point "
-          "contact resolution supports a single contact constraint, see "
-          "issue #599");
-      return false;
     }
     const auto essential_dofs =
         this->problem.getEssentialDegreesOfFreedom();
@@ -1648,26 +1660,28 @@ namespace mfem_mgis {
     // at each Newton iterate, the outer Newton loop re-linearizing the
     // materials and the geometry and re-running the path following (study
     // note, phase 2). The free structural tangent is the reduced jacobian
-    // without the friction tangent (the constraint contributes none to it)
-    // and without the rows of the constraint (no row is exposed); the
+    // without the friction tangent (the constraints contribute none to it)
+    // and without the rows of the constraints (no row is exposed); the
     // structural residual without the contact loads is the base residual,
-    // primary part. The jacobian is dispatched inside the constraint between
-    // the sparse matrix (sequential computations) and the hypre parallel
-    // matrix (parallel computations), where the coupled system is assembled
-    // in the interleaved ordering, see issue #599
-    ContactConstraintBase* ip_contact = nullptr;
+    // primary part. The candidate nodes of all the contact constraints
+    // resolved by the interior point method are merged into one SOCCP,
+    // coupled only through the structural tangent (issue #627), and the
+    // jacobian is dispatched inside the resolution between the sparse matrix
+    // (sequential computations) and the hypre parallel matrix (parallel
+    // computations), where the coupled system is assembled in the interleaved
+    // ordering, see issue #599
+    std::vector<ContactConstraintBase*> ip_contacts;
     for (const auto& c : this->problem.getConstraints()) {
       // the constraints are not const objects: the pointer is non-const
       // even in a const method (unique_ptr::get)
       if (auto* const contact = dynamic_cast<ContactConstraintBase*>(c.get())) {
         if (contact->hasInteriorPointContactResolution()) {
-          ip_contact = contact;
-          break;
+          ip_contacts.push_back(contact);
         }
       }
     }
-    if (ip_contact != nullptr) {
-      return this->computeInteriorPointCorrection(*ip_contact, c, u, ls);
+    if (!ip_contacts.empty()) {
+      return this->computeInteriorPointCorrection(ip_contacts, c, u, ls);
     }
 #ifdef MFEM_USE_MPI
     if (this->is_parallel_computation) {
@@ -1843,7 +1857,7 @@ namespace mfem_mgis {
   }  // end of computeNewtonCorrection
 
   bool ConstrainedNewtonSolver::computeInteriorPointCorrection(
-      ContactConstraintBase& ip_contact,
+      const std::vector<ContactConstraintBase*>& ip_contacts,
       mfem::Vector& c,
       const mfem::Vector& u,
       mfem::Solver& ls) const noexcept {
@@ -1862,32 +1876,64 @@ namespace mfem_mgis {
     // the reference applies the holder's conversion: the downstream code
     // uses the context unchanged
     Context& ipm_ctx = ipm_ctx_holder;
-    mfem::Vector r0(this->Height());
-    NonLinearSolverBase::computeResidual(r0, u);
-    // the primary dofs of this process: in parallel computations the work
-    // vector is sized as the local space, which may be larger than the
-    // primary space (the coarse couplings are bypassed by the scope 2
-    // resolution): the loop is bounded by the primary dofs
-    std::vector<int> primary_dofs(this->enforcement.primaryDofs().begin(),
-                                  this->enforcement.primaryDofs().end());
-    // the residual is projected onto the null space of the constraints enforced
-    // by elimination, as the jacobian
-    auto projected_residual =
-        mfem::Vector(static_cast<int>(primary_dofs.size()));
-    this->enforcement.projectTranspose(r0, projected_residual);
-    auto& J_ref = this->getJacobian(u);
-    InteriorPointContactResolution::Result result;
-    if (!ip_contact.resolveInteriorPointContact(
-            ipm_ctx, u, ls, J_ref, projected_residual, primary_dofs,
-            inner_tolerance, result)) {
+    // the resolution and the scattering are exception-safe: the caller is
+    // noexcept, and the driver may throw through the linear algebra of the
+    // routes
+    try {
+      mfem::Vector r0(this->Height());
+      NonLinearSolverBase::computeResidual(r0, u);
+      // the primary dofs of this process: in parallel computations the work
+      // vector is sized as the local space, which may be larger than the
+      // primary space (the coarse couplings are bypassed by the scope 2
+      // resolution): the loop is bounded by the primary dofs
+      std::vector<int> primary_dofs(this->enforcement.primaryDofs().begin(),
+                                    this->enforcement.primaryDofs().end());
+      // the residual is projected onto the null space of the constraints enforced
+      // by elimination, as the jacobian
+      auto projected_residual =
+          mfem::Vector(static_cast<int>(primary_dofs.size()));
+      this->enforcement.projectTranspose(r0, projected_residual);
+      auto& J_ref = this->getJacobian(u);
+      // the candidate nodes of all the contact constraints resolved by the
+      // interior point method are merged into one SOCCP, coupled only through
+      // the structural tangent (issue #627): the candidate nodes are collected,
+      // in the order of the constraints, the merged problem is resolved, and
+      // the resolved forces are scattered back to the candidate layout of each
+      // constraint
+      InteriorPointContactCandidates candidates;
+      for (auto* const ip_contact : ip_contacts) {
+        if (!ip_contact->collectInteriorPointContactCandidates(
+                ipm_ctx, u, primary_dofs, candidates)) {
+          return false;
+        }
+      }
+      const auto cone_dim =
+          ip_contacts.front()->getInteriorPointContactConeDimension();
+      auto result = InteriorPointContactResolution::solve(
+          ipm_ctx, ls, J_ref, projected_residual, primary_dofs, cone_dim,
+          inner_tolerance, candidates);
+      if (!result.failure.empty()) {
+        std::ignore = ipm_ctx.registerErrorMessage(
+            "ConstrainedNewtonSolver::computeInteriorPointCorrection: " +
+            result.failure);
+        return false;
+      }
+      for (std::size_t k = 0; k != ip_contacts.size(); ++k) {
+        if (!ip_contacts[k]->applyInteriorPointContactResult(
+                ipm_ctx, u, result, candidates, candidates.records[k])) {
+          return false;
+        }
+      }
+      // the caller computes x <- x - c: the correction is -du
+      for (std::size_t i = 0; i != primary_dofs.size(); ++i) {
+        this->work_correction[i] = -result.du[i];
+      }
+      this->enforcement.lift(this->work_correction, c);
+      return true;
+    } catch (...) {
+      std::ignore = mgis::registerExceptionInErrorBacktrace(ipm_ctx);
       return false;
     }
-    // the caller computes x <- x - c: the correction is -du
-    for (std::size_t i = 0; i != primary_dofs.size(); ++i) {
-      this->work_correction[i] = -result.du[i];
-    }
-    this->enforcement.lift(this->work_correction, c);
-    return true;
   }  // end of ConstrainedNewtonSolver::computeInteriorPointCorrection
 
   LinearSolver& ConstrainedNewtonSolver::getCorrectionLinearSolver()

@@ -6,7 +6,8 @@
  * with a dictionary of the parameters of the model, as extracted by
  * extractFactoryArgument. The only valid key is Coulomb and its
  * dictionary accepts the required FrictionCoefficient key, associated with a
- * strictly positive value, and the optional Method key, selecting the
+ * non-negative value, zero being the frictionless limit, and the optional
+ * Method key, selecting the
  * friction resolution method, AugmentedLagrangian by default: the
  * augmentation parameter of the friction law is deduced from the stiffness
  * of the contacted nodes and of their Coulomb bound, or InteriorPoint, the
@@ -154,11 +155,28 @@ int main(int argc, char** argv) {
               {"Coulomb",
                mfem_mgis::dict{{"FrictionCoefficient", -0.5}}}}}},
         false, std::string{}, 0.0, std::string{});
+  // the frictionless limit: a zero coefficient is accepted, except with the
+  // InteriorPoint resolution, where the ball section of the Coulomb cone
+  // degenerates at zero radius
   check({{"Boundaries", mfem_mgis::list{4}},
          {"FrictionModel",
           mfem_mgis::dict{
               {"Coulomb",
                mfem_mgis::dict{{"FrictionCoefficient", 0.0}}}}}},
+        true, "Coulomb", 0.0, "AugmentedLagrangian");
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Coulomb",
+               mfem_mgis::dict{{"Method", "InteriorPointContact"},
+                               {"FrictionCoefficient", 0.0}}}}}},
+        true, "Coulomb", 0.0, "InteriorPointContact");
+  check({{"Boundaries", mfem_mgis::list{4}},
+         {"FrictionModel",
+          mfem_mgis::dict{
+              {"Coulomb",
+               mfem_mgis::dict{{"Method", "InteriorPoint"},
+                               {"FrictionCoefficient", 0.0}}}}}},
         false, std::string{}, 0.0, std::string{});
   check({{"Boundaries", mfem_mgis::list{4}},
          {"FrictionModel",

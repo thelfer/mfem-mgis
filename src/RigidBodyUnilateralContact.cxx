@@ -97,8 +97,8 @@ namespace mfem_mgis {
      * candidate node farther than ten times the largest boundary edge from
      * the rigid body outer surface cannot participate in the contact during
      * the incremental step and is withheld from the second-order cone
-     * complementarity problem, see `resolveInteriorPointContact` and the
-     * clearance cutoff member
+     * complementarity problem, see `collectInteriorPointContactCandidates`
+     * and the clearance cutoff member
      */
     constexpr const auto clearance_cutoff_factor = real{10};
 
@@ -917,9 +917,9 @@ namespace mfem_mgis {
         }
         coefficient =
             get<real>(throwing, model_parameters, "FrictionCoefficient");
-        if ((!std::isfinite(coefficient)) || (coefficient <= 0.0)) {
+        if ((!std::isfinite(coefficient)) || (coefficient < 0.0)) {
           raise(
-              "the FrictionCoefficient parameter must be strictly positive");
+              "the FrictionCoefficient parameter must be non-negative");
         }
         coefficient_found = true;
       } else if (name == "Acceleration") {
@@ -1087,6 +1087,19 @@ namespace mfem_mgis {
       raise(
           "the Coulomb friction model requires the FrictionCoefficient "
           "parameter");
+    }
+    // the frictionless limit: the interior point resolution of the contact
+    // resolves the d = 1 cone of the frictionless contact, but the ball
+    // section of the friction-only resolution degenerates at zero radius:
+    // the friction blocks of the coupled system vanish and the system is
+    // singular
+    if ((method == "InteriorPoint") && (coefficient == 0.0)) {
+      raise(
+          "the InteriorPoint friction resolution requires a strictly "
+          "positive FrictionCoefficient: the ball section of the Coulomb "
+          "cone degenerates at zero radius; leave the friction model "
+          "absent for a frictionless contact, or use the InteriorPointContact "
+          "resolution");
     }
     // the InteriorPoint* parameters of the friction model tune the schedule of
     // the friction-only interior point resolution
@@ -3692,15 +3705,21 @@ namespace mfem_mgis {
     return this->friction_method == "InteriorPointContact";
   }
 
-  bool RigidBodyUnilateralContact::resolveInteriorPointContact(
+  int RigidBodyUnilateralContact::getInteriorPointContactConeDimension()
+      const noexcept {
+    // the cone dimension: mesh_dimension for a contact with friction, one
+    // in the frictionless limit (zero coefficient), where the single cone
+    // of each node is the normal complementarity
+    return this->friction_coefficient > 0.0
+               ? static_cast<int>(this->mesh_dimension)
+               : 1;
+  }  // end of RigidBodyUnilateralContact::getInteriorPointContactConeDimension
+
+  bool RigidBodyUnilateralContact::collectInteriorPointContactCandidates(
       Context& ctx,
       const mfem::Vector& u,
-      mfem::Solver& ls,
-      const mfem::Operator& A,
-      const mfem::Vector& res_primary,
       const std::vector<int>& primary_dofs,
-      const real tol,
-      InteriorPointContactResolution::Result& result) noexcept {
+      InteriorPointContactCandidates& candidates) noexcept {
     try {
       const auto dim = this->mesh_dimension;
       const auto n_rows = this->candidate_matrix->Height();
@@ -3716,22 +3735,15 @@ namespace mfem_mgis {
           primary_of[dof] = -1;
         }
       }
-      std::vector<mfem::Vector> normals;
-      std::vector<std::vector<int>> node_dofs;
-      std::vector<real> gaps;
-      std::vector<mfem::Vector> slips;
-      // the candidate row of each SOCCP node: the resolved forces are
-      // compacted (some rows are withheld), and they are scattered back to
-      // the candidate layout for the residual contribution
+      // the record of this constraint in the merged problem: the offset of
+      // the constraint in the merged arrays, the candidate row of each of
+      // its nodes and the candidate rows whose normal displacement is imposed
+      InteriorPointContactCandidates::Record record;
+      record.offset = candidates.normals.size();
       std::vector<int> row_of;
-      // the candidate rows whose normal displacement is imposed
       std::vector<int> imposed_rows;
       mfem::Vector row_u(n_rows);
       this->candidate_matrix->Mult(u, row_u);
-      normals.reserve(n_rows);
-      node_dofs.reserve(n_rows);
-      gaps.reserve(n_rows);
-      slips.reserve(n_rows);
       for (int r = 0; r != n_rows; ++r) {
         std::vector<int> dofs(dim);
         auto is_free = false;
@@ -3766,114 +3778,36 @@ namespace mfem_mgis {
           continue;
         }
         row_of.push_back(r);
-        normals.push_back(this->row_normals[r]);
-        node_dofs.push_back(std::move(dofs));
-        gaps.push_back(gap);
-        slips.push_back(this->computeSlip(r, u));
+        candidates.normals.push_back(this->row_normals[r]);
+        candidates.node_dofs.push_back(std::move(dofs));
+        candidates.gaps.push_back(gap);
+        candidates.slips.push_back(this->computeSlip(r, u));
+        candidates.mus.push_back(this->friction_coefficient);
       }
-#ifdef MFEM_USE_MPI
-      const auto* A_par = dynamic_cast<const mfem::HypreParMatrix*>(&A);
-#endif
-      const auto* A_sp = dynamic_cast<const mfem::SparseMatrix*>(&A);
-      if ((A_sp == nullptr)
-#ifdef MFEM_USE_MPI
-          && (A_par == nullptr)
-#endif
-      ) {
-        return ctx.registerErrorMessage(
-            "RigidBodyUnilateralContact::resolveInteriorPointContact: the "
-            "jacobian must be a sparse or a hypre parallel matrix");
-      }
-#ifdef MFEM_USE_MPI
-      if (A_par != nullptr) {
-        // the parallel computations: the coupled system is assembled in
-        // the interleaved ordering (see InteriorPointContactParallelModel).
-        // Every rank participates, whether or not it owns contact rows: the
-        // collectives of the driver must stay uniform across the
-        // processes. The builder and the driver accept an empty contact row
-        // set: an early return here would deadlock the other ranks
-        const auto n_loc = static_cast<int>(normals.size());
-        mfem::SparseMatrix B_t(n_loc * dim, A_par->NumCols());
-        mfem::Vector w_t(n_loc * dim);
-        const auto valid_rows = buildInteriorPointContactRows(
-            ctx, dim, this->friction_coefficient, normals, node_dofs, B_t, gaps,
-            slips, w_t);
-        if (!isTrueOnAllProcesses(A_par->GetComm(), valid_rows)) {
-          return ctx.registerErrorMessage(
-              "RigidBodyUnilateralContact::resolveInteriorPointContact: "
-              "invalid contact rows");
-        }
-        B_t.Finalize();
-        // the dimensionless problem, as in the sequential computations
-        mfem::Vector diagonal;
-        A_par->GetDiag(diagonal);
-        const auto scaling = InteriorPointContactScaling(
-            diagonal, B_t, res_primary, w_t, static_cast<int>(dim),
-            [comm = A_par->GetComm()](const real v) {
-              auto maximum = v;
-              MPI_Allreduce(MPI_IN_PLACE, &maximum, 1,
-                            mfem_mgis::mpi_type<real>, MPI_MAX, comm);
-              return maximum;
-            });
-        mfem::SparseMatrix factors(scaling.getFactors());
-        const mfem::HypreParMatrix parallel_factors(
-            A_par->GetComm(), A_par->GetGlobalNumCols(),
-            const_cast<HYPRE_BigInt*>(A_par->GetColStarts()), &factors);
-        const auto scaled_A = std::unique_ptr<mfem::HypreParMatrix>(
-            mfem::RAP(A_par, &parallel_factors));
-        *scaled_A *= 1 / scaling.getStiffness();
-        auto scaled_res = res_primary;
-        scaling.scale(scaled_res, w_t);
-        auto params = InteriorPointContact::Parameters{};
-        params.complementarity = scaling.getComplementarity();
-        // the resolution of the condensed problem is the default one
-        if (!InteriorPointContactResolution::solveCondensedProblem(
-                ctx, *scaled_A, B_t, scaled_res, w_t, static_cast<int>(dim),
-                tol, params, false, 300, result.driver)) {
-#ifdef MFEM_USE_MUMPS
-          // the coupled system is factorized by MUMPS (the parallel direct
-          // solver): the iterative solver of the problem is not robust on
-          // the ill-conditioned saddle systems of the interior point
-          // iterations, and the sequential route factorizes its system with
-          // a direct solver as well (UMFPack)
-          mfem::MUMPSSolver coupled_ls(A_par->GetComm());
-          const InteriorPointContactParallelModel model(
-              ctx, A_par->GetComm(), *scaled_A, B_t, scaled_res, w_t,
-              primary_dofs, n_loc, dim, coupled_ls);
-#else
-          const InteriorPointContactParallelModel model(
-              ctx, A_par->GetComm(), *scaled_A, B_t, scaled_res, w_t,
-              primary_dofs, n_loc, dim, ls);
-#endif
-          result.driver =
-              InteriorPointContactResolution::solveFromSeveralStartingPoints(
-                  ctx, model, n_loc, static_cast<int>(dim), tol, params);
-        }
-        if (!result.driver.converged) {
-          return ctx.registerErrorMessage(
-              "RigidBodyUnilateralContact::resolveInteriorPointContact: " +
-              (result.driver.failure.empty() ? "the driver did not converge"
-                                             : result.driver.failure));
-        }
-        scaling.unscale(result.driver);
-        InteriorPointContactResolution::mapBack(
-            result, B_t, static_cast<int>(dim), this->friction_coefficient);
-        result.stiffness = scaling.getStiffness();
-      }
-#endif
-      if (A_sp != nullptr) {
-        result = InteriorPointContactResolution::solve(
-            ctx, ls, *A_sp, res_primary, dim, this->friction_coefficient,
-            normals, node_dofs, gaps, slips, tol);
-        if (!result.failure.empty()) {
-          return ctx.registerErrorMessage(
-              "RigidBodyUnilateralContact::resolveInteriorPointContact: " +
-              result.failure);
-        }
-      }
+      record.row_of = std::move(row_of);
+      record.imposed_rows = std::move(imposed_rows);
+      candidates.records.push_back(std::move(record));
+      return true;
+    } catch (...) {
+      std::ignore = registerExceptionInErrorBacktrace(ctx);
+      return false;
+    }
+  }  // end of RigidBodyUnilateralContact::collectInteriorPointContactCandidates
+
+  bool RigidBodyUnilateralContact::applyInteriorPointContactResult(
+      Context& ctx,
+      const mfem::Vector& u,
+      const InteriorPointContactResolution::Result& result,
+      const InteriorPointContactCandidates& candidates,
+      const InteriorPointContactCandidates::Record& record) noexcept {
+    try {
+      const auto dim = this->mesh_dimension;
+      const auto n_rows = this->candidate_matrix->Height();
+      const auto cone_dim = this->getInteriorPointContactConeDimension();
       // the forces, and the gaps and slips in balance with them, are scattered
       // back to the candidate layout. The withheld rows carry no contact load
-      const auto n_t = dim - 1;
+      const auto n_t = static_cast<int>(dim) - 1;
+      const auto n_t_cone = cone_dim - 1;
       this->ip_contact_stiffness = result.stiffness;
       this->ip_contact_normal_forces.SetSize(n_rows);
       this->ip_contact_friction_forces.SetSize(n_rows * n_t);
@@ -3882,54 +3816,71 @@ namespace mfem_mgis {
       this->ip_contact_normal_forces = 0.0;
       this->ip_contact_friction_forces = 0.0;
       this->ip_contact_gaps = 0.0;
-      for (const auto r : imposed_rows) {
+      mfem::Vector row_u(n_rows);
+      this->candidate_matrix->Mult(u, row_u);
+      for (const auto r : record.imposed_rows) {
         this->ip_contact_gaps[r] = RigidBodyUnilateralContact::physicalGap(
             row_u[r], this->row_gaps[r], this->row_scales[r]);
       }
+      // the nodes of this constraint in the merged arrays
+      const auto offset = record.offset;
+      const auto n = record.row_of.size();
+      // the gaps and the slips at the current estimate, in balance with the
+      // resolved forces: they are updated by the displacement correction of
+      // the merged resolution
+      auto gaps = std::vector<real>(candidates.gaps.begin() + offset,
+                                    candidates.gaps.begin() + offset + n);
+      auto slips = std::vector<mfem::Vector>(
+          candidates.slips.begin() + offset,
+          candidates.slips.begin() + offset + n);
       // largest normal force and largest product of a contact force and of the
       // associated gap and slip, which is null if the contact laws are
       // satisfied
       auto maxima = std::array<real, 2>{};
-      for (std::size_t i = 0; i != row_of.size(); ++i) {
-        const auto rt = mfem::Vector(result.driver.rt.GetData() + i * dim, dim);
-        const auto wt = mfem::Vector(result.driver.wt.GetData() + i * dim, dim);
-        maxima[0] = std::max(maxima[0], static_cast<real>(result.P[i]));
+      for (std::size_t i = 0; i != n; ++i) {
+        const auto rt = mfem::Vector(
+            result.driver.rt.GetData() + (offset + i) * cone_dim, cone_dim);
+        const auto wt = mfem::Vector(
+            result.driver.wt.GetData() + (offset + i) * cone_dim, cone_dim);
+        maxima[0] =
+            std::max(maxima[0], static_cast<real>(result.P[offset + i]));
         maxima[1] = std::max(maxima[1], static_cast<real>(rt * wt));
       }
 #ifdef MFEM_USE_MPI
-      if (A_par != nullptr) {
+      if (this->comm != MPI_COMM_NULL) {
         MPI_Allreduce(MPI_IN_PLACE, maxima.data(), 2, mfem_mgis::mpi_type<real>,
-                      MPI_MAX, A_par->GetComm());
+                      MPI_MAX, this->comm);
       }
 #endif /* MFEM_USE_MPI */
       this->ip_contact_largest_force = maxima[0];
       this->ip_contact_complementarity = maxima[1];
-      for (std::size_t i = 0; i != row_of.size(); ++i) {
-        const auto r = row_of[i];
+      for (std::size_t i = 0; i != n; ++i) {
+        const auto r = record.row_of[i];
         for (int d = 0; d != dim; ++d) {
-          if (node_dofs[i][d] != -1) {
-            gaps[i] -= normals[i][d] * result.du[node_dofs[i][d]];
-            slips[i][d] += result.du[node_dofs[i][d]];
+          const auto dof = candidates.node_dofs[offset + i][d];
+          if (dof != -1) {
+            gaps[i] -= candidates.normals[offset + i][d] * result.du[dof];
+            slips[i][d] += result.du[dof];
           }
         }
-        this->ip_contact_normal_forces[r] = result.P[i];
+        this->ip_contact_normal_forces[r] = result.P[offset + i];
         this->ip_contact_gaps[r] = gaps[i];
         this->ip_contact_slips[r] = slips[i];
         mfem::Vector t1(dim), t2(dim);
         computeTangentBasis(this->row_normals[r], this->mesh_dimension, t1, t2);
-        for (int k = 0; k != n_t; ++k) {
+        for (int k = 0; k != n_t_cone; ++k) {
           // the friction force is undetermined in a direction whose
           // displacement is imposed: it belongs to the boundary reaction
           const auto& t = (k == 0) ? t1 : t2;
           auto is_free = false;
           for (int d = 0; d != dim; ++d) {
             is_free =
-                is_free || ((node_dofs[i][d] != -1) &&
+                is_free || ((candidates.node_dofs[offset + i][d] != -1) &&
                             (std::abs(t[d]) > discarded_component_tolerance));
           }
           if (is_free) {
             this->ip_contact_friction_forces[r * n_t + k] =
-                result.T[i * n_t + k];
+                result.T[(offset + i) * n_t_cone + k];
           }
         }
       }
@@ -3938,8 +3889,7 @@ namespace mfem_mgis {
       std::ignore = registerExceptionInErrorBacktrace(ctx);
       return false;
     }
-  }  // end of RigidBodyUnilateralContact::resolveInteriorPointContact
-
+  }  // end of RigidBodyUnilateralContact::applyInteriorPointContactResult
   bool RigidBodyUnilateralContact::areInteriorPointContactLawsSatisfied(
       const mfem::Vector& u, const real largest_displacement) const noexcept {
     const auto n_rows = this->candidate_matrix->Height();
@@ -4220,7 +4170,7 @@ namespace mfem_mgis {
   bool RigidBodyUnilateralContact::buildInteriorPointContactRows(
       Context& ctx,
       const int d,
-      const real mu,
+      const std::vector<real>& mus,
       const std::vector<mfem::Vector>& normals,
       const std::vector<std::vector<int>>& node_dofs,
       mfem::SparseMatrix& B_t,
@@ -4234,27 +4184,54 @@ namespace mfem_mgis {
     // function)
     if ((n < 0) || (static_cast<int>(node_dofs.size()) != n) ||
         (static_cast<int>(gaps.size()) != n) ||
-        (static_cast<int>(slips.size()) != n) || (B_t.Height() != n * d) ||
-        (w_t.Size() != n * d)) {
+        (static_cast<int>(slips.size()) != n) ||
+        (static_cast<int>(mus.size()) != n) || (B_t.Height() != n * d) ||
+        (w_t.Size() != n * d) || (d < 1)) {
       std::ignore = ctx.registerErrorMessage(
           "RigidBodyUnilateralContact::buildInteriorPointContactRows: the "
-          "sizes of normals, node_dofs, gaps, slips, B_t and w_t are "
+          "sizes of mus, normals, node_dofs, gaps, slips, B_t and w_t are "
           "inconsistent");
       return false;
     }
     const auto N = B_t.Width();
-    for (int i = 0; i < n; ++i) {
-      if ((static_cast<int>(normals[i].Size()) != d) ||
-          (static_cast<int>(slips[i].Size()) != d) ||
-          (static_cast<int>(node_dofs[i].size()) != d)) {
+    if (n != 0) {
+      // the spatial dimension of the nodes: the normal, the slip and the dofs
+      // of a node are spatial vectors, of a fixed size. The cone dimension is
+      // the spatial dimension for a contact with friction, and one in the
+      // frictionless limit, where the friction coefficients are all zero
+      const auto sd = static_cast<int>(normals[0].Size());
+      auto has_friction = false;
+      for (int i = 0; i < n; ++i) {
+        has_friction = has_friction || (mus[i] != 0.0);
+      }
+      if (((d != 1) && (d != sd)) || ((d == 1) && has_friction)) {
         std::ignore = ctx.registerErrorMessage(
             "RigidBodyUnilateralContact::buildInteriorPointContactRows: the "
-            "normal, the slip and the dofs of a node must have a size of d");
+            "cone dimension must be the spatial dimension of the nodes, or "
+            "one in the frictionless limit, where the friction coefficients "
+            "are zero");
         return false;
       }
-      // the tangent basis of the contact plane
-      mfem::Vector t1(d), t2(d);
-      computeTangentBasis(normals[i], d, t1, t2);
+      for (int i = 0; i < n; ++i) {
+        if ((static_cast<int>(normals[i].Size()) != sd) ||
+            (static_cast<int>(slips[i].Size()) != sd) ||
+            (static_cast<int>(node_dofs[i].size()) != sd)) {
+          std::ignore = ctx.registerErrorMessage(
+              "RigidBodyUnilateralContact::buildInteriorPointContactRows: the "
+              "normal, the slip and the dofs of a node must have the spatial "
+              "dimension of the nodes");
+          return false;
+        }
+      }
+    }
+    for (int i = 0; i < n; ++i) {
+      // the tangent basis of the contact plane: no tangent direction in the
+      // frictionless limit, where the cone dimension is one
+      const auto sd = static_cast<int>(normals[i].Size());
+      mfem::Vector t1(sd), t2(sd);
+      if (d > 1) {
+        computeTangentBasis(normals[i], sd, t1, t2);
+      }
       // the normal row: the unit contact normal reversed, pointing from the
       // rigid body into the structure. In the paper's kinematic equation
       // (`M v + f = H^T r`, `r` in the Coulomb cone, its normal component
@@ -4262,7 +4239,7 @@ namespace mfem_mgis {
       // `H^T r`: the normal row must push the node away from the body, hence
       // the opposite of the contact normal of the constraint (pointing from
       // the structure into the body, `row_normals`)
-      for (int k = 0; k != d; ++k) {
+      for (int k = 0; k != sd; ++k) {
         const int dof = node_dofs[i][k];
         if (dof == -1) {
           // the displacement of this dof is imposed
@@ -4277,13 +4254,13 @@ namespace mfem_mgis {
         B_t.Add(i * d + 0, dof, -normals[i][k]);
       }
       // the tangential rows: the tangent basis, scaled by the friction
-      // coefficient
+      // coefficient of the node
       for (int j = 0; j != d - 1; ++j) {
         const auto& t = (j == 0) ? t1 : t2;
-        for (int k = 0; k != d; ++k) {
+        for (int k = 0; k != sd; ++k) {
           const int dof = node_dofs[i][k];
           if (dof >= 0) {
-            B_t.Add(i * d + 1 + j, dof, mu * t[k]);
+            B_t.Add(i * d + 1 + j, dof, mus[i] * t[k]);
           }
         }
       }
@@ -4314,13 +4291,29 @@ namespace mfem_mgis {
       for (int j = 1; j != d; ++j) {
         const auto& t = (j == 1) ? t1 : t2;
         auto s = real{};
-        for (int k = 0; k != d; ++k) {
+        for (int k = 0; k != sd; ++k) {
           s += slips[i][k] * t[k];
         }
-        w_t[i * d + j] = mu * s;
+        w_t[i * d + j] = mus[i] * s;
       }
     }
     return true;
+  }  // end of RigidBodyUnilateralContact::buildInteriorPointContactRows
+
+  bool RigidBodyUnilateralContact::buildInteriorPointContactRows(
+      Context& ctx,
+      const int d,
+      const real mu,
+      const std::vector<mfem::Vector>& normals,
+      const std::vector<std::vector<int>>& node_dofs,
+      mfem::SparseMatrix& B_t,
+      const std::vector<real>& gaps,
+      const std::vector<mfem::Vector>& slips,
+      mfem::Vector& w_t) {
+    return buildInteriorPointContactRows(ctx, d,
+                                         std::vector<real>(normals.size(), mu),
+                                         normals, node_dofs, B_t, gaps, slips,
+                                         w_t);
   }  // end of RigidBodyUnilateralContact::buildInteriorPointContactRows
 
   mfem::Vector RigidBodyUnilateralContact::computeContactReaction(

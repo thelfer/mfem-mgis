@@ -518,6 +518,32 @@ namespace mfem_mgis {
         std::string{n} + "' declared");
   }  // end of addBoundaryCondition
 
+  /*!
+   * \return true if both constraints are contact constraints resolved by one
+   * of the interior point methods: they own their contact state machinery,
+   * and their candidate rows may overlap (issue #627). For the scope-2
+   * resolution the rows are not exposed: the merged second-order cone
+   * complementarity problem acts on the shared candidate degrees of freedom
+   * as a product of cone families. For the scope-1 resolution the friction
+   * unknowns are carried per constraint record in the coupled system, and
+   * the exposed normal rows are decided by each constraint's own active set.
+   * Any other sharing is rejected by the guard: the elimination strategy
+   * requires disjoint blocks, see ConstraintEnforcement::build, and two
+   * Lagrange multiplier row families acting on the same degrees of freedom
+   * would leave the split of the contact forces undetermined
+   */
+  static bool shareInteriorPointDofs(const AbstractConstraint& a,
+                                     const AbstractConstraint& b) {
+    const auto is_ip = [](const AbstractConstraint& c) {
+      const auto* const contact =
+          dynamic_cast<const ContactConstraintBase*>(&c);
+      return (contact != nullptr) &&
+             (contact->hasInteriorPointFriction() ||
+              contact->hasInteriorPointContactResolution());
+    };
+    return is_ip(a) && is_ip(b);
+  }  // end of shareInteriorPointDofs
+
   bool NonLinearEvolutionProblemImplementationBase::checkDofsAreNotShared(
       Context& ctx,
       const std::vector<size_type>& dofs,
@@ -543,6 +569,12 @@ namespace mfem_mgis {
     // multi-point constraints
     for (const auto& c : this->constraints) {
       if ((new_constraint == nullptr) && (c->isUnilateral())) {
+        continue;
+      }
+      // two constraints resolved by the interior point methods may share
+      // degrees of freedom, see shareInteriorPointDofs
+      if ((new_constraint != nullptr) &&
+          shareInteriorPointDofs(*new_constraint, *c)) {
         continue;
       }
       for (const auto col : getInvolvedDegreesOfFreedom(*c)) {

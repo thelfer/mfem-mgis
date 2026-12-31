@@ -14,8 +14,8 @@
  * - flat plane and low friction coefficients: the changes of all the stick/slip
  *   statuses at once cycle around the node where the slip reverses. The
  *   resolution shall still converge;
- * - friction parameters which are not strictly positive numbers: they shall be
- *   refused.
+ * - friction parameters which are negative or not numbers: they shall be
+ *   refused; the zero coefficient, the frictionless limit, is accepted.
  *
  * \date   28/12/2026
  * \copyright Copyright (C) 2020-present CEA.
@@ -402,7 +402,7 @@ namespace mfem_mgis::unit_tests {
     }
   }  // end of checkStatusCycles
 
-  //! \brief the parameters which are not strictly positive numbers are refused
+  //! \brief the parameters which are not non-negative numbers are refused
   template <bool parallel>
   static void checkInvalidParameters(const TestParameters& parameters) {
     auto ctx = Context{};
@@ -418,8 +418,11 @@ namespace mfem_mgis::unit_tests {
     };
     check(isAccepted({{"FrictionCoefficient", 0.1}}),
           "invalid parameters: a valid coefficient is refused");
+    // the frictionless limit: the zero coefficient is accepted
+    check(isAccepted({{"FrictionCoefficient", 0.0}}),
+          "invalid parameters: the frictionless limit is refused");
     for (const auto v :
-         {real{0}, real{-1}, std::numeric_limits<real>::infinity(),
+         {real{-1}, std::numeric_limits<real>::infinity(),
           std::numeric_limits<real>::quiet_NaN()}) {
       check(!isAccepted({{"FrictionCoefficient", v}}),
             "invalid parameters: an invalid friction coefficient is accepted");
