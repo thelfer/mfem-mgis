@@ -11,9 +11,11 @@
 #include <array>
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <limits>
 #include <map>
 #include <memory>
+#include <numeric>
 #include <string>
 #include <vector>
 #include <mfem/mesh/mesh.hpp>
@@ -813,6 +815,15 @@ namespace mfem_mgis {
     // characteristic length of the contacted boundary, see the helper
     this->clearance_cutoff =
         computeClearanceCutoff(fed, this->boundary_attributes);
+    // the mortar contact elements are built here, from the reference
+    // geometry: they are used by the mortar discretization selected with
+    // `setDiscretization`, see issue #553. They are built in sequential
+    // computations only: the mortar discretization does not support parallel
+    // computations yet, and the node-to-segment discretization does not use
+    // them
+    if (!fed.describesAParallelComputation()) {
+      this->buildMortarContactElements(fed, this->boundary_attributes);
+    }
   }  // end of
      // RigidBodyUnilateralContact::RigidBodyUnilateralContact
 
@@ -850,8 +861,30 @@ namespace mfem_mgis {
                 "FrictionModel",
                 "friction model, a dictionary whose single key is the name of "
                 "the model ('Coulomb') and whose value is a dictionary of the "
-                "parameters of the model");
+                "parameters of the model")
+            .add<std::string>(
+                "Discretization",
+                "contact discretization, 'NodeToSegment' by default or "
+                "'Mortar', see setDiscretization and issue #553");
     validator.validate(ctx, params) | or_raise;
+    // the contact discretization is selected by the optional Discretization
+    // parameter: the mortar discretization is rejected when the friction
+    // model is present, as it does not handle friction yet, and in parallel
+    // computations, see setDiscretization and issue #553
+    if (contains(params, "Discretization")) {
+      const auto& discretization =
+          get<std::string>(may_throw, params, "Discretization");
+      if ((discretization == "Mortar") && (contains(params, "FrictionModel"))) {
+        raise("RigidBodyUnilateralContact: the mortar discretization does "
+              "not handle friction yet, see issue #553");
+      }
+      if ((discretization == "Mortar") &&
+          (fed.describesAParallelComputation())) {
+        raise("RigidBodyUnilateralContact: the mortar discretization does "
+              "not support parallel computations yet, see issue #553");
+      }
+      this->setDiscretization(discretization);
+    }
     this->setStrategySpecifications(
         extractStrategySpecifications(may_throw, params));
     // the friction model is selected by the FrictionModel parameter, whose
@@ -1151,6 +1184,10 @@ namespace mfem_mgis {
   bool RigidBodyUnilateralContact::setFrictionModel(
       Context& ctx, const Parameters& fm) noexcept {
     try {
+      if (this->isMortar()) {
+        raise("RigidBodyUnilateralContact::setFrictionModel: the mortar "
+              "discretization does not handle friction yet, see issue #553");
+      }
       this->parseFrictionModel(attributes::Throwing{}, fm);
       return true;
     } catch (...) {
@@ -1314,6 +1351,26 @@ namespace mfem_mgis {
     this->small_strain = b;
   }  // end of setSmallStrainHypothesis
 
+  void RigidBodyUnilateralContact::setDiscretization(const std::string& d) {
+    if ((d != node_to_segment_discretization_name) &&
+        (d != mortar_discretization_name)) {
+      raise("RigidBodyUnilateralContact::setDiscretization: invalid "
+            "discretization '" +
+            d + "': expected '" + node_to_segment_discretization_name +
+            "' or '" + mortar_discretization_name + "'");
+    }
+    if (this->rigid_body.has_value()) {
+      raise("RigidBodyUnilateralContact::setDiscretization: the discretization "
+            "shall be set before the rigid body is defined, the candidate "
+            "rows being built with it");
+    }
+    if ((d == mortar_discretization_name) && (this->hasFriction())) {
+      raise("RigidBodyUnilateralContact::setDiscretization: the mortar "
+            "discretization does not handle friction yet, see issue #553");
+    }
+    this->discretization = d;
+  }  // end of setDiscretization
+
   bool RigidBodyUnilateralContact::defineRigidBodyOuterSurface(
       Context& ctx,
       std::function<real(real, real, real)> f,
@@ -1400,6 +1457,11 @@ namespace mfem_mgis {
 
   bool RigidBodyUnilateralContact::buildCandidateRows(Context& ctx,
                                                       const bool orient) {
+    // the mortar discretization builds its rows by integration over the
+    // contact elements, see issue #553
+    if (this->isMortar()) {
+      return this->buildCandidateRowsMortar(ctx, orient);
+    }
     const auto getOrientation =
         [&ctx, orient](const real dot) -> std::optional<real> {
       if (!orient) {
@@ -1668,6 +1730,38 @@ namespace mfem_mgis {
       this->visited_active_sets.clear();
       this->single_status_updates = false;
       this->visited_statuses.clear();
+      if (this->isMortar()) {
+        // the rows and the weighted gaps of the mortar discretization are
+        // rebuilt at the reference position of the quadrature points: under
+        // the finite strain hypothesis, the normal of the rigid body outer
+        // surface follows the motion of the body, as the node-to-segment
+        // normals, and the rows are rebuilt with it; under the small strain
+        // hypothesis, the rows are frozen at their initial evaluation and
+        // only the weighted gaps are refreshed, see the class documentation
+        auto new_matrix = std::unique_ptr<mfem::SparseMatrix>{};
+        auto new_normals = std::vector<mfem::Vector>{};
+        auto new_gaps = this->row_gaps;
+        auto normal_change = real{};
+        auto gap_change = real{};
+        if (!this->computeMortarQuadrature(ctx, t, nullptr, !this->small_strain,
+                                           new_matrix, new_normals, new_gaps,
+                                           normal_change, gap_change)) {
+          return false;
+        }
+        if (!this->small_strain) {
+          this->candidate_matrix = std::move(new_matrix);
+          this->row_normals = std::move(new_normals);
+        }
+        this->row_gaps = std::move(new_gaps);
+        if (!this->small_strain) {
+          // the candidate rows have been rebuilt: the exposed rows are rebuilt
+          // with them, see rebuildExposedData
+          this->rebuildExposedData();
+        } else {
+          this->fillExposedRHS();
+        }
+        return true;
+      }
       // the contact normal follows the motion of the rigid body under the
       // finite strain hypothesis: it is evaluated again at the reference
       // position of the nodes and at the time at the end of the time step,
@@ -2055,6 +2149,107 @@ namespace mfem_mgis {
           this->initializeRowStatus(r, u, gap_tolerance * umax);
           changed = true;
         }
+      } else if (this->isMortar()) {
+        // the gap is measured at the deformed position of the quadrature
+        // points: a node belongs to the active set as soon as the weighted
+        // gap is negative, i.e. as soon as the integrated gap penetrates the
+        // rigid body, and the right-hand side of the exposed rows is
+        // refreshed at each active-set iteration, so that the fixed point of
+        // the iteration places the contact on the rigid body outer surface.
+        // The weighted gaps, the row normals, the candidate rows and the row
+        // gaps are refreshed by the mortar geometry helper, which commits
+        // them on success only, so that the active set is left unchanged on
+        // failure. The weighted gap of a row is divided by the nodal weight
+        // of the dual basis: it is the effective gap, a length, which the
+        // tolerances of the node-to-segment method apply to
+        auto gap_settled = true;
+        auto gap_error = real{};
+        auto max_position = real{};
+        auto gaps = std::vector<real>{};
+        auto normal_change = real{};
+        auto gap_change = real{};
+        auto refreshed = this->refreshMortarRowGeometry(ctx, u, gaps,
+                                                        normal_change,
+                                                        gap_change);
+        if (!refreshed) {
+          return std::nullopt;
+        }
+        auto penetrations = std::vector<real>(this->active_rows.size(), 0.0);
+        auto tolerances = std::vector<real>(this->active_rows.size(), 0.0);
+        for (int r = 0; r != this->candidate_matrix->Height(); ++r) {
+          // the effective gap: the weighted gap divided by the nodal weight
+          const auto gap = gaps[r] / this->row_scales[r];
+          // the position of the node: the distance is computed from the
+          // deformed position of the node, as in the node-to-segment method
+          auto position = real{};
+          for (int d = 0; d != this->mesh_dimension; ++d) {
+            position = std::max(position, std::abs(this->row_coordinates[r][d] +
+                                                   u[this->row_dofs[r][d]]));
+          }
+          max_position = std::max(max_position, position);
+          const auto tolerance =
+              std::max(gap_tolerance * umax,
+                       contact_roundoff_amplification *
+                           std::numeric_limits<real>::epsilon() * position);
+          tolerances[r] = tolerance;
+          if ((!this->active_rows[r]) && (gap < -tolerance)) {
+            penetrations[r] = -gap;
+          }
+        }
+        for (const auto r : this->selectPenetratingRows(penetrations)) {
+          this->active_rows[r] = 1;
+          this->initializeRowStatus(r, u, gap_tolerance * umax);
+          changed = true;
+        }
+        for (int r = 0; r != this->candidate_matrix->Height(); ++r) {
+          const auto gap = gaps[r] / this->row_scales[r];
+          const auto tolerance = tolerances[r];
+          if (this->active_rows[r] && (this->exposed_normal_rows[r] < 0)) {
+            // the row is withheld, the displacement of the node being imposed
+            // by the Dirichlet boundary conditions: no iteration can change
+            // its gap, as in the node-to-segment method
+            continue;
+          }
+          if (this->active_rows[r] && (std::abs(gap) > tolerance)) {
+            // the gap has not reached its fixed point yet: another active-set
+            // iteration is required
+            gap_settled = false;
+          }
+          if (this->active_rows[r]) {
+            gap_error = std::max(gap_error, std::abs(gap));
+          }
+        }
+        // the error on the gaps decreases at each iteration until it reaches
+        // the level of the round-off errors, as in the node-to-segment method
+        gap_settled = gap_settled ||
+                      ((gap_error <= std::max(stagnation_tolerance * umax,
+                                              stagnation_position_tolerance *
+                                                  max_position)) &&
+                       (gap_error >= this->previous_gap_error));
+        this->previous_gap_error = (changed || this->has_released_rows)
+                                       ? std::numeric_limits<real>::infinity()
+                                       : gap_error;
+        // the change of the row normals decreases at each iteration until it
+        // reaches the level of the round-off errors, as in the node-to-segment
+        // method: a normal which has not settled drives another active-set
+        // iteration, so that the direction of the constraint follows the
+        // deformed position of the contact
+        auto normal_settled = (normal_change <= normal_tolerance);
+        normal_settled =
+            normal_settled ||
+            ((normal_change <= stagnation_tolerance) &&
+             (normal_change >= this->previous_normal_change));
+        this->previous_normal_change =
+            (changed || this->has_released_rows)
+                ? std::numeric_limits<real>::infinity()
+                : normal_change;
+        this->has_released_rows = false;
+        changed |= !gap_settled;
+        changed |= !normal_settled;
+        changed |= this->body_displacement_change >
+                   std::max(gap_tolerance * umax,
+                            100 * std::numeric_limits<real>::epsilon() *
+                                max_position);
       } else {
         // the gap is measured at the deformed position of the nodes: a node
         // belongs to the active set as soon as it penetrates the rigid body,
@@ -2221,6 +2416,23 @@ namespace mfem_mgis {
       if (this->small_strain || !this->rigid_body.has_value()) {
         return true;
       }
+      if (this->isMortar()) {
+        // the distances and the normals at the deformed position of the
+        // quadrature points are refreshed by the mortar geometry helper: the
+        // active set is left untouched, it is decided by updateActiveSet at
+        // the active-set iterations, as in the node-to-segment method
+        std::vector<real> gaps;
+        auto normal_change = real{};
+        auto gap_change = real{};
+        if (!this->refreshMortarRowGeometry(ctx, u, gaps, normal_change,
+                                            gap_change)) {
+          return false;
+        }
+        // the exposed rows and their right-hand side are rebuilt from the
+        // refreshed candidate rows and gaps
+        this->rebuildExposedData();
+        return true;
+      }
       // the distances, the normals, the candidate rows and the row gaps are
       // refreshed at the deformed position of the nodes: the active set is
       // left untouched, it is decided by updateActiveSet at the active-set
@@ -2308,6 +2520,12 @@ namespace mfem_mgis {
     // position of the nodes, the rows of the constraint are constant with
     // respect to the unknowns and their curvature vanishes
     if (this->small_strain || !this->rigid_body.has_value()) {
+      return;
+    }
+    if (this->isMortar()) {
+      // the curvature of the weighted rows of the mortar discretization, see
+      // issue #553
+      this->accumulateMortarCurvatureHessian(hessian, row_multipliers, u);
       return;
     }
     const auto n_rows = this->constraint_matrix->Height();
@@ -2481,16 +2699,92 @@ namespace mfem_mgis {
       }
       return n;
     };
+    // the groups of rows which define the blocks of the exposed constraint
+    // matrix: the node-to-segment rows act on the degrees of freedom of
+    // their own node, so that each active node is its own block. The mortar
+    // rows are coupled by the dual basis: the row of a node acts on the
+    // degrees of freedom of all the nodes of the contact elements containing
+    // it, and the elimination strategy requires the blocks to have disjoint
+    // degrees of freedom: the active rows sharing a contact element, or
+    // sharing a node of the contact boundary, form a single block, found by
+    // union-find over the contact elements
+    auto row_groups = std::vector<std::vector<int>>{};
+    if (this->isMortar() && !ip_contact) {
+      auto parent = std::vector<int>(n_rows);
+      std::iota(parent.begin(), parent.end(), 0);
+      std::function<int(int)> find = [&parent, &find](const int r) -> int {
+        return parent[r] == r ? r : parent[r] = find(parent[r]);
+      };
+      const auto unite = [&parent, &find](const int a, const int b) {
+        const auto ra = find(a);
+        const auto rb = find(b);
+        if (ra != rb) {
+          parent[rb] = ra;
+        }
+      };
+      // the rows of a contact element are coupled by the dual basis
+      for (const auto& element : this->mortar_contact_elements) {
+        auto first = -1;
+        for (const auto r : element.rows) {
+          if (!this->active_rows[r]) {
+            continue;
+          }
+          if (first < 0) {
+            first = r;
+            continue;
+          }
+          unite(first, r);
+        }
+      }
+      // the rows of the contact elements sharing a node act on the degrees
+      // of freedom of this node: they are coupled as well
+      for (std::size_t k = 0; k != this->row_mortar_elements.size(); ++k) {
+        const auto& elements_of_k = this->row_mortar_elements[k];
+        if (elements_of_k.size() < 2) {
+          continue;
+        }
+        const auto e_ref = elements_of_k[0].first;
+        for (std::size_t m = 1; m != elements_of_k.size(); ++m) {
+          const auto e = elements_of_k[m].first;
+          for (const auto r : this->mortar_contact_elements[e].rows) {
+            if (this->active_rows[r]) {
+              unite(r, this->mortar_contact_elements[e_ref].rows[0]);
+            }
+          }
+        }
+      }
+      // the groups are ordered by their first row, the rows of a group in the
+      // candidate order
+      auto group_ids = std::map<int, std::size_t>{};
+      for (int r = 0; r != n_rows; ++r) {
+        if (!this->active_rows[r]) {
+          continue;
+        }
+        const auto root = find(r);
+        const auto it = group_ids.find(root);
+        if (it == group_ids.end()) {
+          group_ids.emplace(root, row_groups.size());
+          row_groups.emplace_back();
+        }
+        row_groups[group_ids.find(root)->second].push_back(r);
+      }
+    } else {
+      for (int r = 0; r != n_rows; ++r) {
+        if ((!this->active_rows[r]) || ip_contact) {
+          continue;
+        }
+        row_groups.push_back({r});
+      }
+    }
     auto n_total = 0;
-    for (int r = 0; r != n_rows; ++r) {
-      if ((!this->active_rows[r]) || ip_contact) {
-        continue;
-      }
-      if (!normal_withheld[r]) {
-        ++n_total;
-      }
-      if (has_state && this->sticking_rows[r] != 0) {
-        n_total += number_of_tangential_rows(r);
+    for (const auto& group : row_groups) {
+      for (const auto r : group) {
+        if (!normal_withheld[r]) {
+          ++n_total;
+        }
+        if (has_state && this->sticking_rows[r] != 0) {
+          n_total += number_of_tangential_rows(r);
+        }
       }
     }
     this->constraint_matrix =
@@ -2502,50 +2796,49 @@ namespace mfem_mgis {
     this->exposed_tangential_rows.assign(n_rows, -1);
     this->exposed_candidate_rows.resize(n_total);
     auto new_row = 0;
-    for (int r = 0; r != n_rows; ++r) {
-      if ((!this->active_rows[r]) || ip_contact) {
-        continue;
-      }
-      // the normal row: the candidate row itself
-      if (!normal_withheld[r]) {
-        for (int j = 0; j != this->candidate_matrix->RowSize(r); ++j) {
-          this->constraint_matrix->Add(
-              new_row, this->candidate_matrix->GetRowColumns(r)[j],
-              this->candidate_matrix->GetRowEntries(r)[j]);
-        }
-        this->exposed_normal_rows[r] = new_row;
-        this->exposed_candidate_rows[new_row] = r;
-        ++new_row;
-      }
-      // the tangential rows: t_k . u = t_k . u_ref, the right-hand side being
-      // filled by fillExposedRHS
-      if (has_state && (this->sticking_rows[r] != 0) &&
-          (number_of_tangential_rows(r) != 0)) {
-        mfem::Vector t1(this->mesh_dimension), t2(this->mesh_dimension);
-        computeTangentBasis(this->row_normals[r], this->mesh_dimension, t1, t2);
-        this->exposed_tangential_rows[r] = new_row;
-        for (int k = 0; k != n_tan; ++k) {
-          const auto row = this->getExposedTangentRow(r, k);
-          if (row < 0) {
-            continue;
+    for (const auto& group : row_groups) {
+      for (const auto r : group) {
+        // the normal row: the candidate row itself
+        if (!normal_withheld[r]) {
+          for (int j = 0; j != this->candidate_matrix->RowSize(r); ++j) {
+            this->constraint_matrix->Add(
+                new_row, this->candidate_matrix->GetRowColumns(r)[j],
+                this->candidate_matrix->GetRowEntries(r)[j]);
           }
-          const auto& t = (k == 0) ? t1 : t2;
-          for (int d = 0; d != this->mesh_dimension; ++d) {
-            // the components of the tangent which are only round-off errors
-            // are dropped, as for the normals, see buildCandidateRows
-            if (std::abs(t[d]) > discarded_component_tolerance) {
-              this->constraint_matrix->Add(row, this->row_dofs[r][d],
-                                           this->row_scales[r] * t[d]);
+          this->exposed_normal_rows[r] = new_row;
+          this->exposed_candidate_rows[new_row] = r;
+          ++new_row;
+        }
+        // the tangential rows: t_k . u = t_k . u_ref, the right-hand side
+        // being filled by fillExposedRHS
+        if (has_state && (this->sticking_rows[r] != 0) &&
+            (number_of_tangential_rows(r) != 0)) {
+          mfem::Vector t1(this->mesh_dimension), t2(this->mesh_dimension);
+          computeTangentBasis(this->row_normals[r], this->mesh_dimension, t1,
+                              t2);
+          this->exposed_tangential_rows[r] = new_row;
+          for (int k = 0; k != n_tan; ++k) {
+            const auto row = this->getExposedTangentRow(r, k);
+            if (row < 0) {
+              continue;
             }
+            const auto& t = (k == 0) ? t1 : t2;
+            for (int d = 0; d != this->mesh_dimension; ++d) {
+              // the components of the tangent which are only round-off errors
+              // are dropped, as for the normals, see buildCandidateRows
+              if (std::abs(t[d]) > discarded_component_tolerance) {
+                this->constraint_matrix->Add(row, this->row_dofs[r][d],
+                                             this->row_scales[r] * t[d]);
+              }
+            }
+            this->exposed_candidate_rows[row] = r;
           }
-          this->exposed_candidate_rows[row] = r;
+          new_row += number_of_tangential_rows(r);
         }
-        new_row += number_of_tangential_rows(r);
       }
-      // each node defines a block of the exposed constraint matrix
+      // each group of rows defines a block of the exposed constraint matrix
       this->row_starts.Append(new_row);
-    }
-    this->constraint_matrix->Finalize();
+    }    this->constraint_matrix->Finalize();
     this->are_exposed_data_outdated = false;
     // the directions of the slips are not settled any more when a status or the
     // contact membership changes, see updateFrictionState

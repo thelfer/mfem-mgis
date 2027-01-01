@@ -206,6 +206,7 @@ if(MGIS_HAVE_TFEL)
        Constraints/RigidBody/RigidBodyHandle.cxx
        Constraints/RigidBody/RigidBodyFactory.cxx
        RigidBodyUnilateralContact.cxx
+       RigidBodyUnilateralContactMortar.cxx
        DataLoadingEvolution.cxx
        FormulaLoadingEvolution.cxx)
 endif(MGIS_HAVE_TFEL)

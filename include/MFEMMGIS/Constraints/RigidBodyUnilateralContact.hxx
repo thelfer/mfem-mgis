@@ -15,6 +15,8 @@
 #include <limits>
 #include <memory>
 #include <optional>
+#include <string>
+#include <utility>
 #include <vector>
 #include <mfem/linalg/sparsemat.hpp>
 #include <mfem/linalg/vector.hpp>
@@ -105,6 +107,39 @@ namespace mfem_mgis {
    * until the nodes lie on the rigid body outer surface. If `lambda_i` is the
    * multiplier of an active row, the contact force on the node is
    * `h_i lambda_i`.
+   *
+   * The contact can be discretized by a mortar method instead of the
+   * node-to-segment collocation described above, with the `Discretization`
+   * parameter or the `setDiscretization` method: the no-penetration
+   * condition is then enforced weakly, the gap being integrated over the
+   * boundary elements of the contacted boundary against piecewise smooth
+   * dual Lagrange multiplier shape functions, which yields smooth contact
+   * pressures and passes the contact patch tests, see issue #553. The
+   * multiplier of a contact node is no longer the nodal contact force
+   * divided by the boundary element scale of the node: it is the weight
+   * conjugate to the integrated row, the force carried by a node being
+   * `lambda_i w_i`, `w_i` the nodal weight of the dual basis, the sum of the
+   * integrals of the primal shape functions of the node over the contact
+   * elements. The dual basis is built element-wise from the biorthogonality
+   * condition `int Phi_i N_j = delta_ij int N_j`, as described in
+   * Popp, Wohlmuth, Gee and Wall, "Dual quadratic mortar finite element
+   * methods for 3D finite deformation contact", SIAM J. Sci. Comput., 2012,
+   * and in the dual mortar report of the bibliography. The mortar
+   * discretization does not handle friction yet: the `FrictionModel`
+   * parameter is rejected with it, and it is restricted to sequential
+   * computations.
+   *
+   * \warning the mortar rows act on the degrees of freedom of all the nodes
+   * of the contact elements containing the node of the row: a contact
+   * boundary which meets a boundary handled by Dirichlet boundary conditions
+   * makes the rows act partially on essential degrees of freedom, which the
+   * enforcement rejects, as for the node-to-segment rows (see the note on
+   * the rows withheld by `notifyEssentialContactDofs`): the contacted
+   * boundary shall not meet a Dirichlet boundary, or the problem shall be
+   * split so that the contact patch is away from the essential degrees of
+   * freedom. The coupled rows also require the blocks of the exposed rows to
+   * be the connected components of the active rows sharing a contact
+   * element, which the mortar discretization builds, see `rebuildExposedData`
    *
    * Coulomb friction is selected by the optional `FrictionModel` parameter.
    * The friction law is the augmented Lagrangian law of the stabilized
@@ -228,6 +263,10 @@ namespace mfem_mgis {
      * `defineRigidBodyOuterSurface` before the constraint is added to the
      * problem, else a failure is registered when the constraint values are
      * updated
+     * \note the mortar contact elements are built here, from the reference
+     * geometry, whatever the contact discretization: they are used by the
+     * mortar discretization selected with `setDiscretization`, see issue
+     * #553
      */
     RigidBodyUnilateralContact(const FiniteElementDiscretization& fed,
                                std::vector<size_type> boundary_attributes);
@@ -280,11 +319,17 @@ namespace mfem_mgis {
      * when the parameter is absent
      * - `Strategy`: enforcement strategy, `Elimination` (the default) or
      * `LagrangeMultipliers`, see `AbstractConstraint::getStrategy`.
+     * - `Discretization` (optional): the contact discretization,
+     * `NodeToSegment` by default or `Mortar`, see the class documentation and
+     * `setDiscretization`. The mortar discretization is rejected when the
+     * `FrictionModel` parameter is present, as it does not handle friction
+     * yet, and in parallel computations
      * \warning an exception is thrown if the `Body` parameter is missing, if
      * it is neither a dictionary nor a string, if the rigid body cannot be
      * built or found in the mesh discretization, if its spatial dimension
      * differs from the spatial dimension of the mesh, if no boundary is
-     * selected, or if the `FrictionModel` parameter is invalid
+     * selected, if the `FrictionModel` parameter is invalid, or if the
+     * discretization parameters are inconsistent
      * \note the rigid body built by an implicit surface depending on the
      * coordinates cannot be described by the parameters of the
      * ConstraintFactory; it shall be defined with `defineRigidBody` or
@@ -371,6 +416,38 @@ namespace mfem_mgis {
      * problem
      */
     void setSmallStrainHypothesis(const bool b);
+    /*!
+     * \brief set the contact discretization
+     * \param[in] d: the discretization, `NodeToSegment` (the default) or
+     * `Mortar`, the value of the `Discretization` parameter of the constructor
+     * taking the parameters of the constraint
+     * \note this method shall be called before the rigid body is defined and
+     * before the constraint is added to the problem
+     * \warning an exception is thrown if `d` is neither `NodeToSegment` nor
+     * `Mortar`, if the rigid body has already been defined, the candidate
+     * rows being built with it, or if the friction model is already set, the
+     * mortar discretization not handling friction yet, see issue #553
+     * \note the mortar discretization is restricted to sequential
+     * computations: defining the rigid body fails in parallel computations,
+     * see issue #553
+     * \see getDiscretization
+     */
+    void setDiscretization(const std::string& d);
+    /*!
+     * \brief get the contact discretization
+     * \return `NodeToSegment` (the default) or `Mortar`, see
+     * `setDiscretization`
+     */
+    [[nodiscard]] const std::string& getDiscretization() const noexcept {
+      return this->discretization;
+    }
+    /*!
+     * \brief returns true if the contact is discretized by the mortar method
+     * \return true if `getDiscretization` returns `Mortar`
+     */
+    [[nodiscard]] bool isMortar() const noexcept {
+      return this->discretization == mortar_discretization_name;
+    }
     /*!
      * \brief set the friction model of the contact
      * \param[in, out] ctx: execution context
@@ -941,6 +1018,69 @@ namespace mfem_mgis {
 
    private:
     /*!
+     * \brief a contact element of the mortar discretization
+     *
+     * The mortar discretization integrates the contact constraints over the
+     * boundary elements of the contacted boundary, the slave surface, instead
+     * of collocation at the boundary nodes: each boundary element carries the
+     * local data of the dual mortar formulation, see the class documentation
+     * and issue #553. The element-local primal mass matrix `M_e` and the
+     * diagonal matrix `D_e` of the integrals of the primal shape functions
+     * give the element-local dual basis transformation `A_e = D_e M_e^{-1}`,
+     * which realizes the biorthogonality condition
+     * `int Phi_i N_j = delta_ij int N_j` on the element: the dual shape
+     * functions `Phi_i = sum_k A_ik N_k` are discontinuous across the
+     * elements and each node of the contact boundary carries one multiplier,
+     * as in the node-to-segment discretization. The data are fixed by the
+     * reference geometry: the dual basis and the quadrature are built once,
+     * in the reference configuration, and the normal and the gap of the
+     * quadrature points are refreshed by the constraint under the finite
+     * strain hypothesis, like the node-to-segment normals
+     */
+    struct MortarContactElement {
+      //! \brief index of the boundary element in the mesh
+      int bdr_index;
+      //! \brief orientation factor `sigma_e` of the element: the normal of
+      //! the rigid body outer surface at the quadrature points is oriented
+      //! as `sigma_e n / |n|`, with the same convention as the orientation
+      //! factors of the node-to-segment rows, see `buildCandidateRows`
+      real sigma;
+      //! \brief true degrees of freedom of the element nodes, ordered by
+      //! node then by component
+      std::vector<std::vector<int>> dofs;
+      //! \brief candidate rows of the element nodes, in the node order: one
+      //! multiplier per node, as in the node-to-segment discretization
+      std::vector<int> rows;
+      //! \brief reference positions of the quadrature points
+      std::vector<mfem::Vector> quadrature_points;
+      //! \brief quadrature weights: the rule weights times the Jacobian
+      //! determinants of the boundary element transformation at the
+      //! quadrature points, i.e. the reference surface measures
+      std::vector<real> quadrature_weights;
+      //! \brief values of the primal shape functions at the quadrature
+      //! points, `shape(q n_e + j) = N_j(xi_q)`, ordered by quadrature point
+      //! then by node
+      std::vector<real> shape;
+      //! \brief element-local dual basis transformation `A_e`,
+      //! `transformation(i n_e + k) = A_ik`, row-major
+      std::vector<real> transformation;
+      //! \brief values of the dual shape functions at the quadrature
+      //! points, `dual_shape(i n_q + q) = Phi_i(xi_q) = sum_k A_ik
+      //! N_k(xi_q)`: they are fixed by the reference geometry, as the
+      //! transformation
+      std::vector<real> dual_shape;
+      //! \brief integrals of the primal shape functions over the element,
+      //! `shape_integrals(j) = int_e N_j dA`: they give the diagonal of
+      //! `D_e` and the nodal weights of the dual basis
+      std::vector<real> shape_integrals;
+      //! \brief normals of the rigid body outer surface at the quadrature
+      //! points, oriented as `sigma_e n / |n|`: they are refreshed at the
+      //! deformed position of the quadrature points under the finite strain
+      //! hypothesis, the previous values being kept where the normal of the
+      //! body is undefined, as for the node-to-segment normals
+      std::vector<mfem::Vector> quadrature_normals;
+    };
+    /*!
      * \brief set the rigid body and build the candidate rows
      * \param[in, out] ctx: execution context
      * \param[in] b: the rigid body
@@ -977,6 +1117,148 @@ namespace mfem_mgis {
      * normal at one of the constrained nodes while being oriented
      */
     bool buildCandidateRows(Context& ctx, const bool orient_normals);
+    /*!
+     * \brief build the candidate rows of the mortar discretization
+     * \param[in, out] ctx: execution context
+     * \param[in] orient_normals: if true, the normal of the rigid body is
+     * oriented with the normal of the elastic boundary. If false, the normal
+     * of the rigid body is known to be outward
+     * \return true on success, false on failure
+     * \note the mortar contact elements are built once, on the first call,
+     * from the reference geometry: the quadrature, the dual basis
+     * transformations, the nodal weights and the integral positivity checks
+     * are geometry-only. The orientation factors of the elements and the
+     * rows are rebuilt at each call, like in `buildCandidateRows`
+     * \warning it fails and a message is registered in the context if the
+     * normal of the rigid body vanishes or if it is orthogonal to the
+     * boundary normal at one of the contact elements while being oriented,
+     * if the dual basis has a non positive integral or if a nodal weight
+     * vanishes, the mortar formulation requiring positive dual shape
+     * function integrals and positive nodal weights, see the class
+     * documentation and issue #553
+     */
+    bool buildCandidateRowsMortar(Context& ctx, const bool orient_normals);
+    /*!
+     * \brief build the mortar contact elements from the reference geometry
+     * \param[in] fed: finite element discretization, sequential
+     * \param[in] boundary_attributes: identifiers of the contacted
+     * boundaries
+     * \throws std::runtime_error if a boundary element of a contacted
+     * boundary has an unsupported geometry, if its trace finite element is
+     * not scalar, if the element-local primal mass matrix is singular or if
+     * a node of a contact element is not a candidate row: the mortar
+     * contact elements are built by the constructor, whatever the contact
+     * discretization, so that `setDiscretization` can switch to the mortar
+     * discretization at any time before the rigid body is defined, see issue
+     * #553
+     * \note this method is called in sequential computations only: the
+     * mortar discretization does not support parallel computations yet
+     * \note the quadrature integrates the polynomials of the element-local
+     * mass matrices exactly and the non polynomial gap integrands to the
+     * order of the dual basis. The integral positivity of the dual shape
+     * functions and the positivity of the nodal weights are checked by
+     * `buildCandidateRowsMortar`, which is only called by the mortar
+     * discretization: a node-to-segment contact on a higher-order boundary
+     * shall not be rejected by a mortar-only check
+     */
+    void buildMortarContactElements(
+        const FiniteElementDiscretization& fed,
+        const std::vector<size_type>& boundary_attributes);
+    /*!
+     * \brief orient the elements of the mortar discretization and check the
+     * orientation of the rigid body normal
+     * \param[in, out] ctx: execution context
+     * \param[in] orient_normals: if true, the normal of the rigid body is
+     * oriented with the normal of the elastic boundary. If false, the normal
+     * of the rigid body is known to be outward
+     * \param[in] t: time at which the normal of the rigid body is evaluated
+     * \return true on success, false on failure
+     * \warning it fails and a message is registered in the context if the
+     * normal of the rigid body vanishes or if it is orthogonal to the
+     * boundary normal at one of the contact elements while being oriented
+     */
+    bool orientMortarElements(Context& ctx,
+                              const bool orient_normals,
+                              const real t) noexcept;
+    /*!
+     * \brief quadrature pass over the mortar contact elements
+     * \param[in, out] ctx: execution context
+     * \param[in] t: time at which the rigid body outer surface is evaluated
+     * \param[in] u: current estimate of the unknowns, nullptr at the
+     * reference position of the quadrature points
+     * \param[in] rebuild_rows: if true, the candidate rows and the row
+     * normals are rebuilt from the evaluated normals, else they are left
+     * unchanged
+     * \param[out] new_matrix: rebuilt candidate rows, null if
+     * `rebuild_rows` is false. The matrix is built into a local and the
+     * caller commits it on success only, as in `refreshRowGeometry`
+     * \param[out] new_normals: normalized directions of the rebuilt rows,
+     * empty if `rebuild_rows` is false
+     * \param[out] new_gaps: weighted gap of each candidate row,
+     * `int Phi_i g_n dA`, positive as long as the contact does not
+     * penetrate: at the reference position of the quadrature points if `u`
+     * is null, else at their deformed position
+     * \param[out] normal_change: largest change of the row normals since
+     * the previous pass, zero if `rebuild_rows` is false
+     * \param[out] gap_change: largest change of the weighted gaps since the
+     * previous pass
+     * \return true on success, false on failure
+     * \note the body allocates and calls the user-supplied distance and
+     * normal functions of the general bodies: a throwing call is registered,
+     * never propagated out of this noexcept function, see the A34 pattern
+     */
+    bool computeMortarQuadrature(
+        Context& ctx,
+        const real t,
+        const mfem::Vector* u,
+        const bool rebuild_rows,
+        std::unique_ptr<mfem::SparseMatrix>& new_matrix,
+        std::vector<mfem::Vector>& new_normals,
+        std::vector<real>& new_gaps,
+        real& normal_change,
+        real& gap_change) noexcept;
+    /*!
+     * \brief refresh the rows of the mortar discretization at the deformed
+     * position of the quadrature points
+     * \param[in, out] ctx: execution context
+     * \param[in] u: current estimate of the unknowns
+     * \param[out] gaps: weighted gap of each candidate row at the deformed
+     * position of the quadrature points
+     * \param[out] normal_change: largest change of the row normals since
+     * the previous refresh
+     * \param[out] gap_change: largest change of the weighted gaps since the
+     * previous refresh
+     * \return true on success, false on failure
+     * \note this is the mortar counterpart of `refreshRowGeometry`: the
+     * candidate rows, the stored normals and the row gaps are committed on
+     * success only, so that a failure leaves the constraint unchanged, as
+     * in the A33 audit finding
+     */
+    bool refreshMortarRowGeometry(Context& ctx,
+                                  const mfem::Vector& u,
+                                  std::vector<real>& gaps,
+                                  real& normal_change,
+                                  real& gap_change) noexcept;
+    /*!
+     * \brief accumulate the curvature term of the consistent linearization
+     * of the active rows of the mortar discretization into a matrix
+     * \param[in, out] hessian: the matrix is accumulated as
+     * `hessian += sum_i lambda_i sum_e sum_q sum_k sum_l Phi_i(xi_q) w_q
+     * N_k N_l sigma_e Hess d(x_q)`, where the sums run over the active
+     * rows, the contact elements containing them, their quadrature points
+     * and their nodes, `Phi_i` is the dual shape function of the row,
+     * `d(x, t)` the signed distance to the rigid body outer surface. The
+     * term vanishes under the small strain hypothesis and for the flat
+     * bodies. The linearization is incomplete (quasi-Newton) if
+     * the curvature is not available, see
+     * AbstractRigidBody2D::distanceHessian
+     * \param[in] row_multipliers: Lagrange multipliers of the active rows,
+     * in the order of the rows of `getConstraintMatrix`
+     * \param[in] u: current estimate of the unknowns
+     */
+    void accumulateMortarCurvatureHessian(mfem::SparseMatrix& hessian,
+                                          const mfem::Vector& row_multipliers,
+                                          const mfem::Vector& u) const noexcept;
     /*!
      * \brief re-evaluate the normal of the rigid body outer surface at the
      * reference position of the nodes and at the current time, and rebuild
@@ -1109,8 +1391,26 @@ namespace mfem_mgis {
 #endif /* MFEM_USE_MPI */
     //! \brief scale factor of each candidate row, i.e. the norm of the
     //! boundary normal row built by buildNormalConstraints, or of the
-    //! sum of these rows if the node belongs to several boundaries
+    //! sum of these rows if the node belongs to several boundaries. Under
+    //! the mortar discretization, it is the nodal weight `w_i` of the dual
+    //! basis, the sum of the integrals of the primal shape functions of the
+    //! node over the contact elements: the normal force carried by the node
+    //! is `lambda_i w_i`, see `buildMortarContactElements`
     std::vector<real> row_scales;
+    //! \brief contact discretization, `NodeToSegment` (the default) or
+    //! `Mortar`, see `setDiscretization` and issue #553
+    std::string discretization = node_to_segment_discretization_name;
+    //! \brief contact elements of the mortar discretization, empty under
+    //! the node-to-segment discretization
+    std::vector<MortarContactElement> mortar_contact_elements;
+    /*!
+     * \brief contact elements containing the node of each candidate row,
+     * with the local index of the node in the element, in the row order:
+     * it drives the accumulation of the rows and of the curvature term of
+     * the mortar discretization, see `buildMortarContactElements` and
+     * `accumulateMortarCurvatureHessian`
+     */
+    std::vector<std::vector<std::pair<int, int>>> row_mortar_elements;
     //! \brief reference position of the boundary node associated with each
     //! candidate row
     std::vector<mfem::Vector> row_coordinates;
@@ -1345,6 +1645,11 @@ namespace mfem_mgis {
     //! Lagrangian friction method: it drives its trigger and is reset at
     //! the beginning of each resolution, see initializeFrictionState
     size_type al_outer_iteration = 0;
+    //! \brief name of the node-to-segment contact discretization
+    static constexpr const auto node_to_segment_discretization_name =
+        "NodeToSegment";
+    //! \brief name of the mortar contact discretization, see issue #553
+    static constexpr const auto mortar_discretization_name = "Mortar";
     //! \brief default value of the Uzawa tolerance of the augmented
     //! Lagrangian friction model
     static constexpr real default_uzawa_tolerance = real{1e-9};

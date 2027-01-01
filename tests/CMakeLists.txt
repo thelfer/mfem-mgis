@@ -1817,6 +1817,76 @@ if(MFEM_MGIS_HAVE_TFEL)
                    "LagrangeMultipliers")
   set_property(TEST RigidBodyUnilateralContactTestLM
                PROPERTY DEPENDS BehaviourTest)
+  # RigidBodyUnilateralContactMortarTest executable: checks the mortar
+  # discretization of the unilateral contact constraint (issue #553) on the
+  # same flat punch case as RigidBodyUnilateralContactTest: the contact
+  # pressure is uniform on the contact patch, the mortar and the
+  # node-to-segment discretizations share the same analytical solution, and
+  # the recovered Lagrange multipliers are the positive weights conjugate to
+  # the integrated rows. The mortar discretization does not support parallel
+  # computations yet: none of the mortar tests below has a parallel variant
+  add_test_executable(RigidBodyUnilateralContactMortarTest)
+  set(RigidBodyUnilateralContactMortarTestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/mesh/fracture2d.msh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity)
+  add_test(NAME RigidBodyUnilateralContactMortarTest
+           COMMAND ./RigidBodyUnilateralContactMortarTest
+                   ${RigidBodyUnilateralContactMortarTestParameters}
+                   "--parallel" "0" "--linearsolver" "2")
+  set_property(TEST RigidBodyUnilateralContactMortarTest
+               PROPERTY DEPENDS BehaviourTest)
+  add_test(NAME RigidBodyUnilateralContactMortarTestLM
+           COMMAND ./RigidBodyUnilateralContactMortarTest
+                   ${RigidBodyUnilateralContactMortarTestParameters}
+                   "--parallel" "0" "--linearsolver" "2" "--nonlinear-solver"
+                   "ConstrainedNewton" "--constraint-strategy"
+                   "LagrangeMultipliers")
+  set_property(TEST RigidBodyUnilateralContactMortarTestLM
+               PROPERTY DEPENDS BehaviourTest)
+  # RigidBodyUnilateralContactMortarSecondOrderTest: second-order variant of
+  # RigidBodyUnilateralContactMortarTest: the dual basis is quadratic on the
+  # contact elements, as described in Popp et al., SIAM J. Sci. Comput., 2012.
+  # The analytical solution is linear, hence exact for any order
+  add_test(NAME RigidBodyUnilateralContactMortarSecondOrderTest
+           COMMAND ./RigidBodyUnilateralContactMortarTest
+                   ${RigidBodyUnilateralContactMortarTestParameters}
+                   "--parallel" "0" "--linearsolver" "2" "--order" "2")
+  set_property(TEST RigidBodyUnilateralContactMortarSecondOrderTest
+               PROPERTY DEPENDS BehaviourTest)
+  # RigidBodyUnilateralContactMortarHertzTest executable: checks the mortar
+  # discretization of the unilateral contact constraint on a curved rigid
+  # body (issue #553): the circular indenter of the Hertz test presses on the
+  # top boundary of an elastic block. The contact normal varies across the
+  # contact patch, hence the mortar rows are genuinely coupled: the test
+  # checks that the constrained resolution converges, that the contact patch
+  # emerges around the indenter axis and that the contact multipliers are
+  # non negative. The mesh is the mesh of the Hertz test
+  add_test_executable(RigidBodyUnilateralContactMortarHertzTest)
+  set(RigidBodyUnilateralContactMortarHertzTestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/mechanics/hertz2d.msh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity)
+  add_test(NAME RigidBodyUnilateralContactMortarHertzTest
+           COMMAND ./RigidBodyUnilateralContactMortarHertzTest
+                   ${RigidBodyUnilateralContactMortarHertzTestParameters}
+                   "--parallel" "0" "--linearsolver" "2")
+  set_property(TEST RigidBodyUnilateralContactMortarHertzTest
+               PROPERTY DEPENDS BehaviourTest)
+  add_test(NAME RigidBodyUnilateralContactMortarHertzTestLM
+           COMMAND ./RigidBodyUnilateralContactMortarHertzTest
+                   ${RigidBodyUnilateralContactMortarHertzTestParameters}
+                   "--parallel" "0" "--linearsolver" "2" "--nonlinear-solver"
+                   "ConstrainedNewton" "--constraint-strategy"
+                   "LagrangeMultipliers")
+  set_property(TEST RigidBodyUnilateralContactMortarHertzTestLM
+               PROPERTY DEPENDS BehaviourTest)
   if(MFEM_USE_MPI)
     add_test(NAME RigidBodyUnilateralContactTestP
              COMMAND mpirun -n 2 ./RigidBodyUnilateralContactTest
