@@ -276,6 +276,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   where \f$ u_r \f$ is the radial displacement of the integration point, so
   these integrators require the radius of the integration points and the
   values of the shape functions (see Issue 220)
+- the `RebuildingLinearSolver` class, which wraps the Krylov solvers of hypre
+  built by the `LinearSolverFactory`: the workspace of these solvers is
+  allocated at the first setup and is never resized, hence the wrapper runs
+  the factory generator again whenever the height of the operator changes,
+  rebuilding the linear solver and its preconditioner, and adopts the new
+  pair: the Krylov solvers of hypre can thus be used on the coupled KKT
+  system of the Lagrange multipliers route, whose size changes with the
+  active set (see Issue 610)
 
 ### Changed
 
@@ -391,6 +399,15 @@ any multi-point constraint:
   computed again at each resolution
 - in parallel computations, the resolution converges only if the convergence
   criteria are satisfied on all the processes
+- the heap corruption affecting the parallel computations using the Krylov
+  solvers of hypre (`HyprePCG`, `HypreGMRES`, `HypreFGMRES`) on the coupled
+  KKT system of the Lagrange multipliers route: these solvers allocate their
+  internal workspace at the first setup and never resize it, whereas the size
+  of the coupled system changes with the active set, so the out-of-bounds
+  accesses were corrupting the heap and the Krylov iterations were stagnating;
+  the solvers built by the `LinearSolverFactory` are wrapped in a
+  `RebuildingLinearSolver`, which rebuilds them when the size of the system
+  changes (see Issues 592 and 610)
 
 ## [1.1.0] - 2026-12-XX
 

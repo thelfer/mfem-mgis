@@ -16,9 +16,12 @@
  * - the linear solver used for the elimination of the multi-point constraints
  *   must be provided when the main linear solver is iterative, unless the
  *   constraints provide their own;
- * - the `HypreBoomerAMG` preconditioner and the hypre Krylov linear solvers
- *   are rejected for the coupled KKT system of the Lagrange multipliers
- *   route, whose size changes with the active set, see issue #592.
+ * - the `HypreBoomerAMG` preconditioner is rejected for the coupled KKT
+ *   system of the Lagrange multipliers route; the hypre Krylov linear solvers
+ *   built by the factory are wrapped in a `RebuildingLinearSolver`, which
+ *   rebuilds them and their preconditioner when the size of the system
+ *   changes, hence they are accepted for the coupled route, see issues #592
+ *   and #610.
  *
  * The checks are exercised through `setup`, which fails with a descriptive
  * error message when an inconsistent combination is selected, and succeed
@@ -48,6 +51,7 @@
 #include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/Material.hxx"
 #include "MFEMMGIS/LinearSolverFactory.hxx"
+#include "MFEMMGIS/RebuildingLinearSolver.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
 #include "UnitTestingUtilities.hxx"
 
@@ -195,9 +199,11 @@ struct SetupConsistencyTest final : public tfel::tests::TestCase {
     this->checkEliminationLinearSolver(ctx);
 #ifdef MFEM_USE_MPI
     // the coupled KKT system of the Lagrange multipliers route changes size
-    // with the active set: the solvers whose internal vectors are allocated
-    // once are rejected, see issue #592. These checks are only reachable in
-    // parallel computations, where the hypre solvers are registered
+    // with the active set: the HypreBoomerAMG preconditioner is rejected,
+    // while the hypre Krylov solvers built by the factory are wrapped in a
+    // RebuildingLinearSolver and hence accepted, see issues #592 and #610.
+    // These checks are only reachable in parallel computations, where the
+    // hypre solvers are registered
     if (test_parameters.parallel != 0) {
       this->checkCoupledKKTSystem(ctx);
     }
@@ -228,8 +234,9 @@ struct SetupConsistencyTest final : public tfel::tests::TestCase {
 #ifdef MFEM_USE_MPI
   /*!
    * \brief the coupled KKT system of the Lagrange multipliers route rejects
-   * the solvers whose internal vectors are allocated once, see issue #592,
-   * and accepts a direct linear solver
+   * the `HypreBoomerAMG` preconditioner, accepts the hypre Krylov solvers
+   * built by the factory, which are wrapped in a `RebuildingLinearSolver`,
+   * and accepts a direct linear solver, see issues #592 and #610
    * \param[in, out] ctx: execution context
    */
   void checkCoupledKKTSystem(mgis::Context& ctx);
@@ -367,9 +374,10 @@ void SetupConsistencyTest::checkCoupledKKTSystem(mgis::Context& ctx) {
                      std::string::npos);
     ctx.clearErrorMessages();
   }
-  // the hypre Krylov solvers allocate their internal vectors once, at the
-  // first setup: they are rejected for the coupled route, whose size changes
-  // with the active set, see issue #592
+  // the hypre Krylov solvers built by the factory are wrapped in a
+  // RebuildingLinearSolver, which rebuilds them and their preconditioner
+  // when the size of the coupled KKT system changes, hence they are accepted
+  // for the coupled route, see issue #610
   {
     auto problem = buildProblem(ctx, test_parameters.nonlinear_solver);
     addMaterial(ctx, problem);
@@ -381,25 +389,20 @@ void SetupConsistencyTest::checkCoupledKKTSystem(mgis::Context& ctx) {
                                {"Tolerance", 1e-12},
                                {"MaximumNumberOfIterations", 100}});
     TFEL_TESTS_ASSERT(isValid(handler));
+    // the generated solver is wrapped so that it can be rebuilt when the
+    // size of the system changes
+    TFEL_TESTS_CHECK(dynamic_cast<RebuildingLinearSolver*>(
+                         handler.linear_solver.get()) != nullptr);
     TFEL_TESTS_ASSERT(problem.setLinearSolver(ctx, std::move(handler)));
     const auto setup_ok = problem.setup(ctx, 0.0, 1.0);
-    const auto msg = ctx.getErrorMessage();
-    if (setup_ok) {
+    if (!setup_ok) {
       getErrorStream()
-          << "the setup should fail: the hypre Krylov solvers are not "
-             "compatible with the coupled KKT system, see issue #592\n";
-    } else if (msg.find("hypre Krylov linear solvers can't be used") ==
-               std::string::npos) {
-      getErrorStream() << "invalid error message: " << msg << "\n";
-    } else {
-      getOutputStream()
-          << "the setup rejects the hypre Krylov solvers for the coupled "
-             "route: "
-          << msg << "\n";
+          << "the setup should succeed: the hypre Krylov solvers built by the "
+             "factory are rebuilt when the size of the coupled KKT system "
+             "changes, see issue #610\n"
+       << ctx.getErrorMessage() << "\n";
     }
-    TFEL_TESTS_CHECK(!setup_ok);
-    TFEL_TESTS_CHECK(msg.find("hypre Krylov linear solvers can't be used") !=
-                     std::string::npos);
+    TFEL_TESTS_CHECK(setup_ok);
     ctx.clearErrorMessages();
   }
 #ifdef MFEM_USE_MUMPS

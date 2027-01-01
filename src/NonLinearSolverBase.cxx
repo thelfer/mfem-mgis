@@ -34,6 +34,7 @@
 #include "MFEMMGIS/IntegrationType.hxx"
 #include "MFEMMGIS/Parameter.hxx"
 #include "MFEMMGIS/Utilities/SolverUtilities.hxx"
+#include "MFEMMGIS/RebuildingLinearSolver.hxx"
 #include "MFEMMGIS/BoundaryConditions/AbstractBoundaryCondition.hxx"
 #include "MFEMMGIS/BoundaryConditions/AbstractDirichletBoundaryCondition.hxx"
 #include "MFEMMGIS/Constraints/AbstractConstraint.hxx"
@@ -469,9 +470,19 @@ namespace mfem_mgis {
         constraints.begin(), constraints.end(), [](const auto& c) noexcept {
           return c->getStrategy() == Strategy::LagrangeMultipliers;
         });
+    // the preconditioner of the main linear solver: it is hidden by the
+    // rebuilding wrapper when the main linear solver is a wrapped hypre
+    // solver, see issue #610
+    const mfem::Solver* effective_preconditioner =
+        this->problem.getLinearSolverPreconditioner().get();
+    if (effective_preconditioner == nullptr) {
+      if (const auto* w =
+              dynamic_cast<const RebuildingLinearSolver*>(main_linear_solver)) {
+        effective_preconditioner = w->getUnderlyingPreconditioner();
+      }
+    }
     if (is_coupled_system_used && (!constraints_have_their_own_linear_solver) &&
-        (dynamic_cast<const mfem::HypreBoomerAMG*>(
-             this->problem.getLinearSolverPreconditioner().get()) !=
+        (dynamic_cast<const mfem::HypreBoomerAMG*>(effective_preconditioner) !=
          nullptr)) {
       return ctx.registerErrorMessage(
           "setup: the preconditioner HypreBoomerAMG can't be used when "
@@ -484,9 +495,12 @@ namespace mfem_mgis {
     // first setup, and never resize them, hence reusing them across changing
     // sizes reads and writes out of bounds and corrupts the heap, see issue
     // #592. MFEM's own iterative solvers allocate their work vectors at each
-    // Mult and are safe. The hypre Krylov solvers are thus rejected for the
-    // coupled route: a direct solver, or a linear solver provided by the
-    // constraints, must be used instead
+    // Mult and are safe. The hypre Krylov solvers built by the linear solver
+    // factory are wrapped in a RebuildingLinearSolver, which rebuilds them
+    // when the size of the system changes, hence they are safe and the
+    // dynamic_cast below fails on them; unwrapped hypre Krylov solvers are
+    // still rejected for the coupled route: a direct solver, or a linear
+    // solver provided by the constraints, must be used instead
     if (is_coupled_system_used && (!constraints_have_their_own_linear_solver) &&
         main_linear_solver_is_iterative &&
         (dynamic_cast<const mfem::HypreSolver*>(main_linear_solver) !=

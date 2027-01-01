@@ -461,15 +461,26 @@ Multi-point constraints
 4. **Linear solver of the coupled system**: the coupled KKT system of the
    ``LagrangeMultipliers`` strategy is solved with the linear solver of the
    problem (or the ``LinearSolver`` method parameter of the constraint) and
-   its size changes with the active set. The hypre Krylov solvers
-   (``HyprePCG``, ``HypreGMRES``, ``HypreFGMRES``) allocate their internal
-   vectors once, at the first setup, and never resize them, so reusing them
-   across changing sizes reads and writes out of bounds and corrupts the heap.
-   ``setup`` therefore rejects them for the coupled route: a direct solver
-   (MUMPS, UMFPack) or a linear solver provided by the constraints must be
-   used. MFEM's own iterative solvers reallocate their work vectors at each
-   ``Mult`` and remain usable, see
-   `issue #592 <https://github.com/thelfer/mfem-mgis/issues/592>`__.
+   its size changes with the active set. The Krylov solvers of hypre
+   (``HyprePCG``, ``HypreGMRES``, ``HypreFGMRES``) allocate the workspace they
+   need at the first setup and never resize it: ``hypre_FlexGMRESSetup`` and
+   ``hypre_GMRESSetup`` create the Krylov basis, the residual vector and the
+   matvec data only if they are null, and ``mfem::HypreSolver::SetOperator``
+   only resets the mfem level state. Reusing such a solver across changing
+   sizes therefore reads and writes out of bounds and corrupts the heap, see
+   `issue #592 <https://github.com/thelfer/mfem-mgis/issues/592>`__ and
+   `issue #610 <https://github.com/thelfer/mfem-mgis/issues/610>`__. The
+   solvers built by the linear solver factory are wrapped in a
+   ``RebuildingLinearSolver``, which runs the generator again — so every setup
+   step of the linear solver and of its preconditioner is preserved — and
+   adopts the new pair whenever the height of the operator changes: they are
+   thus safe on the coupled route. MFEM's own iterative solvers reallocate
+   their work vectors at each ``Mult`` and remain usable. An unwrapped hypre
+   Krylov solver (which bypasses the factory) is still rejected by ``setup``
+   for the coupled route. Note that memory safety does not imply convergence:
+   on the indefinite KKT system an iterative solver may converge poorly
+   depending on its preconditioner, so a direct solver (MUMPS, UMFPack)
+   remains the robust choice.
 
 Time stepping: prediction, update, revert and repeated resolution
 -----------------------------------------------------------------

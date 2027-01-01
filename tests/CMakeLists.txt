@@ -1808,6 +1808,19 @@ if(MFEM_MGIS_HAVE_TFEL)
                      "LagrangeMultipliers")
     set_property(TEST RigidBodyUnilateralContactTestLMP
                  PROPERTY DEPENDS BehaviourTest)
+    # RigidBodyUnilateralContactTestLMPFGMRES: parallel variant of
+    # RigidBodyUnilateralContactTestLM with the HypreFGMRES linear solver
+    # (identifier 2). The Krylov solvers of hypre allocate their workspace at
+    # the first setup and never resize it, hence the linear solver is wrapped
+    # in a RebuildingLinearSolver, which rebuilds it and its preconditioner
+    # when the size of the coupled KKT system changes, see issue #610
+    add_test(NAME RigidBodyUnilateralContactTestLMPFGMRES
+             COMMAND mpirun -n 2 ./RigidBodyUnilateralContactTest
+                     ${RigidBodyUnilateralContactTestParameters} "--parallel"
+                     "1" "--linearsolver" "2" "--nonlinear-solver" "ConstrainedNewton" "--constraint-strategy"
+                     "LagrangeMultipliers")
+    set_property(TEST RigidBodyUnilateralContactTestLMPFGMRES
+                 PROPERTY DEPENDS BehaviourTest)
   endif(MFEM_USE_MPI)
 
   # RigidBodyFrictionModelTest executable: checks the FrictionModel parameter
