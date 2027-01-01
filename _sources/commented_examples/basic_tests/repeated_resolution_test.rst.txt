@@ -2,7 +2,7 @@ RepeatedResolutionTest
 ======================
 
 The sources of this example live in mfem-mgis, in
-``tests/RepeatedResolutionTest.cxx``.
+``tests/unit_tests/RepeatedResolutionTest.cxx``.
 
 Description:
 
@@ -20,7 +20,7 @@ Run the simulation
 
 .. code-block:: bash
 
-   ./RepeatedResolutionTest --mesh beam-tet.mesh \
+   ./RepeatedResolutionTest --mesh unit_tests/beam-tet.mesh \
        --library libBehaviourTest.so \
        --behaviour IsotropicLinearElasticity --parallel 0
 

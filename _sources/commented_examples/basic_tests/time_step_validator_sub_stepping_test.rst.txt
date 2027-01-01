@@ -2,7 +2,7 @@ TimeStepValidatorSubSteppingTest
 ================================
 
 The sources of this example live in mfem-mgis, in
-``tests/TimeStepValidatorSubSteppingTest.cxx``.
+``tests/unit_tests/TimeStepValidatorSubSteppingTest.cxx``.
 
 Description:
 

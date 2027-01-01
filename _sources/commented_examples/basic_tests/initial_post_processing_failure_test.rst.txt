@@ -2,7 +2,7 @@ InitialPostProcessingFailureTest
 ================================
 
 The sources of this example live in mfem-mgis, in
-``tests/InitialPostProcessingFailureTest.cxx``.
+``tests/unit_tests/InitialPostProcessingFailureTest.cxx``.
 
 Description:
 

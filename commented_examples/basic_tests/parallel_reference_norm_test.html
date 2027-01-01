@@ -51,7 +51,7 @@
 <li class="toctree-l1"><a class="reference internal" href="../../theory_manual/theory_manual.html">Theory manual</a></li>
 <li class="toctree-l1 current"><a class="reference internal" href="../index.html">Commented Examples</a><ul class="current">
 <li class="toctree-l2 current"><a class="reference internal" href="index.html">Basic test</a><ul class="current">
-<li class="toctree-l3"><a class="reference internal" href="mechanical_tests.html">Mechanical tests</a></li>
+<li class="toctree-l3"><a class="reference internal" href="mechanics.html">Mechanics</a></li>
 <li class="toctree-l3"><a class="reference internal" href="multi_point_constraints.html">Multi-point constraints</a></li>
 <li class="toctree-l3"><a class="reference internal" href="heat_transfer.html">Heat transfer</a></li>
 <li class="toctree-l3"><a class="reference internal" href="micromorphic_damage.html">Micromorphic damage</a></li>
@@ -116,7 +116,7 @@
   <section id="parallelreferencenormtest">
 <h1>ParallelReferenceNormTest<a class="headerlink" href="#parallelreferencenormtest" title="Link to this heading"></a></h1>
 <p>The sources of this example live in mfem-mgis, in
-<code class="docutils literal notranslate"><span class="pre">tests/ParallelReferenceNormTest.cxx</span></code>.</p>
+<code class="docutils literal notranslate"><span class="pre">tests/unit_tests/ParallelReferenceNormTest.cxx</span></code>.</p>
 <p>Description:</p>
 <p>This test guards the invariant that the residual norm feeding the
 reference norm of the resolution is the same on all the processes in
@@ -129,7 +129,7 @@ boundary owned by that process and solves one time step: the reported
 reference norm must be the same on all the processes.</p>
 <section id="run-the-simulation">
 <h2>Run the simulation<a class="headerlink" href="#run-the-simulation" title="Link to this heading"></a></h2>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>./ParallelReferenceNormTest<span class="w"> </span>--mesh<span class="w"> </span>fracture2d.msh<span class="w"> </span><span class="se">\</span>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>./ParallelReferenceNormTest<span class="w"> </span>--mesh<span class="w"> </span>mesh/fracture2d.msh<span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>--library<span class="w"> </span>libBehaviourTest.so<span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>--behaviour<span class="w"> </span>IsotropicLinearElasticity<span class="w"> </span>--parallel<span class="w"> </span><span class="m">0</span><span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>--linearsolver<span class="w"> </span><span class="m">2</span>

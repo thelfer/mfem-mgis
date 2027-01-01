@@ -2,7 +2,7 @@ PredictionTest and PredictionTest2
 ==================================
 
 The sources of these examples live in mfem-mgis, in
-``tests/PredictionTest.cxx`` and ``tests/PredictionTest2.cxx``.
+``tests/unit_tests/PredictionTest.cxx`` and ``tests/unit_tests/PredictionTest2.cxx``.
 
 Description:
 
@@ -15,9 +15,9 @@ Run the simulation
 
 .. code-block:: bash
 
-   ./PredictionTest --mesh cube.mesh --library libBehaviourTest.so \
+   ./PredictionTest --mesh mesh/cube.mesh --library libBehaviourTest.so \
        --parallel 0
-   ./PredictionTest2 --mesh cube.mesh --library libBehaviourTest.so \
+   ./PredictionTest2 --mesh mesh/cube.mesh --library libBehaviourTest.so \
        --parallel 0
 
 A parallel variant of each test is registered.

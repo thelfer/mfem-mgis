@@ -4,9 +4,9 @@ Basic test
 ==========
 
 The basic tests of the library are documented here: their sources live in
-the ``tests`` directory of MFEM/MGIS and they are installed in
-``share/mfem-mgis/examples``. They are sorted in the same categories as
-in ``tests/README.md``.
+the ``tests`` directory of MFEM/MGIS, in one subdirectory per category,
+and they are installed in ``share/mfem-mgis/examples``. They are sorted in
+the same categories as in ``tests/README.md``.
 
 The common unit-test options are accepted by the test executables. The
 mesh, the material library and the behaviour are required: the test
@@ -42,7 +42,7 @@ aborts if one of them is missing.
 .. toctree::
    :maxdepth: 1
 
-   mechanical_tests
+   mechanics
    multi_point_constraints
    heat_transfer
    micromorphic_damage

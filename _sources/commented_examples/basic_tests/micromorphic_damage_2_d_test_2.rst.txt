@@ -2,7 +2,7 @@ MicromorphicDamage2DTest2
 =========================
 
 The sources of this example live in mfem-mgis, in
-``tests/MicromorphicDamage2DTest2.cxx``.
+``tests/micromorphic_damage/MicromorphicDamage2DTest2.cxx``.
 
 Description:
 
@@ -15,7 +15,7 @@ Run the simulation
 
 .. code-block:: bash
 
-   ./MicromorphicDamage2DTest2 --mesh bar.msh \
+   ./MicromorphicDamage2DTest2 --mesh mesh/bar.msh \
        --library libBehaviourTest.so \
        --behaviour MicromorphicDamageII --linearsolver 0 \
        --parallel 0

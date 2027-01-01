@@ -51,7 +51,7 @@
 <li class="toctree-l1"><a class="reference internal" href="../../theory_manual/theory_manual.html">Theory manual</a></li>
 <li class="toctree-l1 current"><a class="reference internal" href="../index.html">Commented Examples</a><ul class="current">
 <li class="toctree-l2 current"><a class="reference internal" href="index.html">Basic test</a><ul class="current">
-<li class="toctree-l3"><a class="reference internal" href="mechanical_tests.html">Mechanical tests</a></li>
+<li class="toctree-l3"><a class="reference internal" href="mechanics.html">Mechanics</a></li>
 <li class="toctree-l3"><a class="reference internal" href="multi_point_constraints.html">Multi-point constraints</a></li>
 <li class="toctree-l3"><a class="reference internal" href="heat_transfer.html">Heat transfer</a></li>
 <li class="toctree-l3"><a class="reference internal" href="micromorphic_damage.html">Micromorphic damage</a></li>
@@ -116,16 +116,16 @@
   <section id="predictiontest-and-predictiontest2">
 <h1>PredictionTest and PredictionTest2<a class="headerlink" href="#predictiontest-and-predictiontest2" title="Link to this heading"></a></h1>
 <p>The sources of these examples live in mfem-mgis, in
-<code class="docutils literal notranslate"><span class="pre">tests/PredictionTest.cxx</span></code> and <code class="docutils literal notranslate"><span class="pre">tests/PredictionTest2.cxx</span></code>.</p>
+<code class="docutils literal notranslate"><span class="pre">tests/unit_tests/PredictionTest.cxx</span></code> and <code class="docutils literal notranslate"><span class="pre">tests/unit_tests/PredictionTest2.cxx</span></code>.</p>
 <p>Description:</p>
 <p>These tests check the prediction of the unknowns at the beginning of a
 time step. The second test checks that the prediction gives the exact
 solution of a linear elastic problem.</p>
 <section id="run-the-simulation">
 <h2>Run the simulation<a class="headerlink" href="#run-the-simulation" title="Link to this heading"></a></h2>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>./PredictionTest<span class="w"> </span>--mesh<span class="w"> </span>cube.mesh<span class="w"> </span>--library<span class="w"> </span>libBehaviourTest.so<span class="w"> </span><span class="se">\</span>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>./PredictionTest<span class="w"> </span>--mesh<span class="w"> </span>mesh/cube.mesh<span class="w"> </span>--library<span class="w"> </span>libBehaviourTest.so<span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>--parallel<span class="w"> </span><span class="m">0</span>
-./PredictionTest2<span class="w"> </span>--mesh<span class="w"> </span>cube.mesh<span class="w"> </span>--library<span class="w"> </span>libBehaviourTest.so<span class="w"> </span><span class="se">\</span>
+./PredictionTest2<span class="w"> </span>--mesh<span class="w"> </span>mesh/cube.mesh<span class="w"> </span>--library<span class="w"> </span>libBehaviourTest.so<span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>--parallel<span class="w"> </span><span class="m">0</span>
 </pre></div>
 </div>

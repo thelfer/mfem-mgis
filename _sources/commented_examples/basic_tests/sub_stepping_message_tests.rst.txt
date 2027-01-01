@@ -2,8 +2,8 @@ SubSteppingMessageTest and UnreliableResultsTest
 ================================================
 
 The sources of these examples live in mfem-mgis, in
-``tests/SubSteppingMessageTest.cxx`` and
-``tests/UnreliableResultsTest.cxx``.
+``tests/unit_tests/SubSteppingMessageTest.cxx`` and
+``tests/unit_tests/UnreliableResultsTest.cxx``.
 
 Description:
 

@@ -2,7 +2,7 @@ RigidBodyUnilateralContactConsistentLinearizationTest
 =====================================================
 
 The sources of this test live in mfem-mgis, in
-``tests/RigidBodyUnilateralContactConsistentLinearizationTest.cxx``.
+``tests/mechanics/RigidBodyUnilateralContactConsistentLinearizationTest.cxx``.
 
 Description:
 
@@ -37,7 +37,7 @@ Run the simulation
 .. code-block:: bash
 
    ./RigidBodyUnilateralContactConsistentLinearizationTest \
-       --mesh cube2d.msh --library libBehaviourTest.so \
+       --mesh mesh/cube2d.msh --library libBehaviourTest.so \
        --behaviour IsotropicLinearElasticity --parallel 0 \
        --linearsolver 2
 

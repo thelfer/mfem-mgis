@@ -1132,8 +1132,8 @@ coupled system, and the physical reaction of the rigid body on the
 structure is their opposite.
 
 The constraint is validated against the analytical Hertz solutions in
-``tests/RigidBodyUnilateralContactHertzTest.cxx`` and
-``tests/RigidBodyUnilateralContactHertzTest3D.cxx``: a rigid
+``tests/mechanics/RigidBodyUnilateralContactHertzTest.cxx`` and
+``tests/mechanics/RigidBodyUnilateralContactHertzTest3D.cxx``: a rigid
 circular or spherical indenter descends onto the top boundary of an elastic
 block whose bottom is clamped, the indentation being prescribed through the
 motion of the indenter. Exploiting the symmetry of the problem, only a

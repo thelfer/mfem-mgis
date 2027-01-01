@@ -2,7 +2,7 @@ ParallelReferenceNormTest
 =========================
 
 The sources of this example live in mfem-mgis, in
-``tests/ParallelReferenceNormTest.cxx``.
+``tests/unit_tests/ParallelReferenceNormTest.cxx``.
 
 Description:
 
@@ -21,7 +21,7 @@ Run the simulation
 
 .. code-block:: bash
 
-   ./ParallelReferenceNormTest --mesh fracture2d.msh \
+   ./ParallelReferenceNormTest --mesh mesh/fracture2d.msh \
        --library libBehaviourTest.so \
        --behaviour IsotropicLinearElasticity --parallel 0 \
        --linearsolver 2

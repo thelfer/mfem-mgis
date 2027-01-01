@@ -51,7 +51,7 @@
 <li class="toctree-l1"><a class="reference internal" href="../../theory_manual/theory_manual.html">Theory manual</a></li>
 <li class="toctree-l1 current"><a class="reference internal" href="../index.html">Commented Examples</a><ul class="current">
 <li class="toctree-l2 current"><a class="reference internal" href="index.html">Basic test</a><ul class="current">
-<li class="toctree-l3"><a class="reference internal" href="mechanical_tests.html">Mechanical tests</a></li>
+<li class="toctree-l3"><a class="reference internal" href="mechanics.html">Mechanics</a></li>
 <li class="toctree-l3"><a class="reference internal" href="multi_point_constraints.html">Multi-point constraints</a></li>
 <li class="toctree-l3"><a class="reference internal" href="heat_transfer.html">Heat transfer</a></li>
 <li class="toctree-l3 current"><a class="reference internal" href="micromorphic_damage.html">Micromorphic damage</a><ul class="current">
@@ -102,7 +102,7 @@
   <section id="micromorphicdamage3dtest">
 <h1>MicromorphicDamage3DTest<a class="headerlink" href="#micromorphicdamage3dtest" title="Link to this heading"></a></h1>
 <p>The sources of this example live in mfem-mgis, in
-<code class="docutils literal notranslate"><span class="pre">tests/MicromorphicDamage3DTest.cxx</span></code>.</p>
+<code class="docutils literal notranslate"><span class="pre">tests/micromorphic_damage/MicromorphicDamage3DTest.cxx</span></code>.</p>
 <p>Description:</p>
 <p>This test describes the failure of a bar with a defect, using an
 alternate minimization algorithm between a mechanical model and a model
@@ -110,7 +110,7 @@ describing damage evolution, in three dimensions, with the
 MicromorphicDamageII behaviour.</p>
 <section id="run-the-simulation">
 <h2>Run the simulation<a class="headerlink" href="#run-the-simulation" title="Link to this heading"></a></h2>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>./MicromorphicDamage3DTest<span class="w"> </span>--mesh<span class="w"> </span>bar-with-defect-3D.msh<span class="w"> </span><span class="se">\</span>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>./MicromorphicDamage3DTest<span class="w"> </span>--mesh<span class="w"> </span>micromorphic_damage/bar-with-defect-3D.msh<span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>--library<span class="w"> </span>libBehaviourTest.so<span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>--behaviour<span class="w"> </span>MicromorphicDamageII<span class="w"> </span>--linearsolver<span class="w"> </span><span class="m">0</span><span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>--parallel<span class="w"> </span><span class="m">0</span>

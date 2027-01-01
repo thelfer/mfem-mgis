@@ -2,7 +2,7 @@ ImposedPressureTest
 ===================
 
 The sources of this example live in mfem-mgis, in
-``tests/ImposedPressureTest.cxx``.
+``tests/mechanics/ImposedPressureTest.cxx``.
 
 Description:
 
@@ -29,7 +29,7 @@ Run the simulation
 .. code-block:: bash
 
    ./ImposedPressureTest \
-       --mesh cube.mesh --library libBehaviourTest.so \
+       --mesh mesh/cube.mesh --library libBehaviourTest.so \
        --behaviour IsotropicLinearElasticity \
        --reference-file references/IsotropicLinearElasticity.ref
 

@@ -2,7 +2,7 @@ MeshRigidBodyContactTest
 ========================
 
 The sources of this example live in mfem-mgis, in
-``tests/MeshRigidBodyContactTest.cxx``.
+``tests/mechanics/MeshRigidBodyContactTest.cxx``.
 
 Description:
 
@@ -27,7 +27,7 @@ Run the simulation
 
 .. code-block:: bash
 
-   ./MeshRigidBodyContactTest --mesh fracture2d.msh \
+   ./MeshRigidBodyContactTest --mesh mesh/fracture2d.msh \
        --library libBehaviourTest.so \
        --behaviour IsotropicLinearElasticity --parallel 0 \
        --linearsolver 2

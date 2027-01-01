@@ -2,7 +2,7 @@ UniformNormalDisplacementTest
 =============================
 
 The sources of this example live in mfem-mgis, in
-``tests/UniformNormalDisplacementTest.cxx``.
+``tests/multi_point_constraints/UniformNormalDisplacementTest.cxx``.
 
 Description:
 
@@ -69,7 +69,7 @@ Run the simulation
 .. code-block:: bash
 
    ./UniformNormalDisplacementTest \
-       --mesh uniform2d.msh --library libBehaviourTest.so \
+       --mesh multi_point_constraints/uniform2d.msh --library libBehaviourTest.so \
        --behaviour IsotropicLinearElasticity \
        --parallel 0 --linearsolver 2
 

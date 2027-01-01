@@ -2,7 +2,7 @@ RigidBodyFrictionModelTest
 ==========================
 
 The sources of this test live in mfem-mgis, in
-``tests/RigidBodyFrictionModelTest.cxx``.
+``tests/mechanics/RigidBodyFrictionModelTest.cxx``.
 
 Description:
 
