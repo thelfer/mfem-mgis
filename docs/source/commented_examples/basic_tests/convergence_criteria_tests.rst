@@ -2,8 +2,8 @@ ConvergenceCriteriaTest and AdditionalConvergenceCriterionTest
 ==============================================================
 
 The sources of these examples live in mfem-mgis, in
-``tests/ConvergenceCriteriaTest.cxx`` and
-``tests/AdditionalConvergenceCriterionTest.cxx``.
+``tests/unit_tests/ConvergenceCriteriaTest.cxx`` and
+``tests/unit_tests/AdditionalConvergenceCriterionTest.cxx``.
 
 Description:
 

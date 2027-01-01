@@ -12,3 +12,4 @@ categories.
    elasticity
    solid_heat_transfer
    damage_and_fracture
+   ptest

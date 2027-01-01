@@ -2,7 +2,7 @@ StrategyParameterTest
 =====================
 
 The sources of this example live in mfem-mgis, in
-``tests/StrategyParameterTest.cxx``.
+``tests/multi_point_constraints/StrategyParameterTest.cxx``.
 
 Description:
 
@@ -23,7 +23,7 @@ Run the simulation
 
 .. code-block:: bash
 
-   ./StrategyParameterTest --mesh rectangle.msh \
+   ./StrategyParameterTest \
        --library libBehaviourTest.so \
        --behaviour IsotropicLinearElasticity --parallel 0 \
        --linearsolver 2

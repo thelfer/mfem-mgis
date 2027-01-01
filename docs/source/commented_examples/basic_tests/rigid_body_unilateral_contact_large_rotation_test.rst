@@ -2,7 +2,7 @@ RigidBodyUnilateralContactLargeRotationTest
 ===========================================
 
 The sources of this test live in mfem-mgis, in
-``tests/RigidBodyUnilateralContactLargeRotationTest.cxx``.
+``tests/mechanics/RigidBodyUnilateralContactLargeRotationTest.cxx``.
 
 Description:
 
@@ -34,7 +34,7 @@ Run the simulation
 .. code-block:: bash
 
    ./RigidBodyUnilateralContactLargeRotationTest \
-       --mesh cube2d.msh --library libBehaviourTest.so \
+       --library libBehaviourTest.so \
        --behaviour IsotropicLinearElasticity --parallel 0 \
        --linearsolver 2
 

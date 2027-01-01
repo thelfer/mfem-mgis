@@ -1,0 +1,15 @@
+@Command "@mfront@ --obuild --interface=generic OrthotropicElastic.mfront";
+@Command "@python@ pressurized-pipe-orthotropic.py";
+
+// the stress and strain profiles computed at the Gauss points are compared
+// to the reference profiles shipped with mtest: the first column is the
+// radial position, the second column is the radial stress, the third column
+// is the axial stress, the fourth column is the hoop stress, the fifth
+// column is the radial strain, the sixth column is the axial strain and
+// the seventh column is the hoop strain. The script also checks the
+// absolute errors against the tolerances of the ptest profile tests:
+// 1e-3 Pa for the stresses and 1e-14 for the strains.
+@TestType Absolute;
+@Precision 1.e-3;
+@Test "reference/orthotropic-elastic-profile-linear.ref" "orthotropic-profile-linear.res" 2 3 4 5 6 7;
+@Test "reference/orthotropic-elastic-profile-quadratic.ref" "orthotropic-profile-quadratic.res" 2 3 4 5 6 7;

@@ -2,7 +2,7 @@ MeshRigidBodyActiveSetTest
 ==========================
 
 The sources of this example live in mfem-mgis, in
-``tests/MeshRigidBodyActiveSetTest.cxx``.
+``tests/mechanics/MeshRigidBodyActiveSetTest.cxx``.
 
 Description:
 

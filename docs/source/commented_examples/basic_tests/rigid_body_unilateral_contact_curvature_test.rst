@@ -2,7 +2,7 @@ RigidBodyUnilateralContactCurvatureTest
 =======================================
 
 The sources of this test live in mfem-mgis, in
-``tests/RigidBodyUnilateralContactCurvatureTest.cxx``.
+``tests/mechanics/RigidBodyUnilateralContactCurvatureTest.cxx``.
 
 Description:
 
@@ -41,7 +41,7 @@ Run the simulation
 .. code-block:: bash
 
    ./RigidBodyUnilateralContactCurvatureTest \
-       --mesh cube2d.msh --library libBehaviourTest.so \
+       --library libBehaviourTest.so \
        --behaviour IsotropicLinearElasticity --parallel 0 \
        --linearsolver 2
 

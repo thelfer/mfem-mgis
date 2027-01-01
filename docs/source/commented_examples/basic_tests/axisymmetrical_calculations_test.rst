@@ -2,7 +2,7 @@ AxisymmetricalCalculationsTest
 ==============================
 
 The sources of this example live in mfem-mgis, in
-``tests/AxisymmetricalCalculationsTest.cxx``.
+``tests/mechanics/AxisymmetricalCalculationsTest.cxx``.
 
 Description:
 
@@ -30,4 +30,4 @@ Run the simulation
 .. code-block:: bash
 
    ./AxisymmetricalCalculationsTest \
-       --mesh annulus2d.msh --library libBehaviourTest.so --parallel 0
+       --library libBehaviourTest.so --parallel 0

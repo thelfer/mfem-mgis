@@ -2,7 +2,7 @@ ImposedNormalDisplacementUniaxialTensile2DTest
 ==============================================
 
 The sources of this example live in mfem-mgis, in
-``tests/ImposedNormalDisplacementUniaxialTensile2DTest.cxx``.
+``tests/multi_point_constraints/ImposedNormalDisplacementUniaxialTensile2DTest.cxx``.
 
 Description:
 
@@ -65,7 +65,7 @@ Run the simulation
 .. code-block:: bash
 
    ./ImposedNormalDisplacementUniaxialTensile2DTest \
-       --mesh uniaxial2d.msh --library libBehaviourTest.so \
+       --mesh multi_point_constraints/uniaxial2d.msh --library libBehaviourTest.so \
        --behaviour IsotropicLinearElasticity \
        --parallel 0 --linearsolver 2
 

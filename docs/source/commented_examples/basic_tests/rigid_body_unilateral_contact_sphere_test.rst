@@ -2,7 +2,7 @@ RigidBodyUnilateralContactSphereTest
 ====================================
 
 The sources of this test live in mfem-mgis, in
-``tests/RigidBodyUnilateralContactSphereTest.cxx``.
+``tests/mechanics/RigidBodyUnilateralContactSphereTest.cxx``.
 
 Description:
 

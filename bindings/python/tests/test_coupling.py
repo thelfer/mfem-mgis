@@ -28,13 +28,24 @@ import numpy as np
 import mfem_mgis
 import mgis.behaviour
 
-MESH_FILE = str(Path(__file__).resolve().parents[3] / "tests" / "cube2d.msh")
+
+def mesh_parameters():
+    """Return the parameters of the mesh: a uniform 30 x 30 grid of
+    quadrilaterals on the unit square [0, 1]^2, like tests/mesh/cube2d.msh.
+    The generator names the material and the boundaries: in 2D the
+    boundaries are 1 bottom, 2 right, 3 top and 4 left."""
+    return {"MeshGenerator": {"CartesianMesh": {
+        "SpaceDimension": 2,
+        "Lengths": [1.0, 1.0],
+        "CenterPosition": [0.5, 0.5],
+        "NumberOfElements": [30, 30],
+        "Material": "Square"}}}
 
 LIBRARY = os.environ.get("BEHAVIOUR_LIBRARY")
 
 
 def build_system():
-    return mfem_mgis.PhysicalSystem({"MeshFileName": MESH_FILE})
+    return mfem_mgis.PhysicalSystem(mesh_parameters())
 
 
 def read_vtk_fields(directory):
@@ -258,14 +269,14 @@ class PhysicalSystemTest(unittest.TestCase):
         self.assertFalse(ps.isCouplingSchemeDefined())
 
     def test_constructor_kwargs_form(self):
-        ps = mfem_mgis.PhysicalSystem(MeshFileName=MESH_FILE)
+        ps = mfem_mgis.PhysicalSystem(**mesh_parameters())
         self.assertFalse(ps.isCouplingSchemeDefined())
 
     def test_constructor_with_context(self):
         ctx = mfem_mgis.Context()
-        ps = mfem_mgis.PhysicalSystem(ctx, {"MeshFileName": MESH_FILE})
+        ps = mfem_mgis.PhysicalSystem(ctx, mesh_parameters())
         self.assertFalse(ps.isCouplingSchemeDefined())
-        ps = mfem_mgis.PhysicalSystem(ctx, MeshFileName=MESH_FILE)
+        ps = mfem_mgis.PhysicalSystem(ctx, **mesh_parameters())
         self.assertFalse(ps.isCouplingSchemeDefined())
 
     def test_missing_mesh_file(self):
@@ -287,7 +298,7 @@ class PhysicalSystemTest(unittest.TestCase):
     def test_get_unknowns_coordinates(self):
         ps = build_system()
         coords = ps.getUnknownsCoordinates().asNumpy()
-        # cube2d.msh is a two-dimensional mesh
+        # the generated mesh is two-dimensional
         self.assertEqual(coords.ndim, 2)
         self.assertEqual(coords.shape[1], 2)
         self.assertTrue(np.isfinite(coords).all())
@@ -306,7 +317,7 @@ class PhysicalSystemManagerTest(unittest.TestCase):
 
     def build_system(self):
         return mfem_mgis.PhysicalSystem({
-            "MeshFileName": MESH_FILE,
+            **mesh_parameters(),
             "FiniteElementFamily": "H1",
             "FiniteElementOrder": 1,
         })
@@ -322,7 +333,7 @@ class PhysicalSystemManagerTest(unittest.TestCase):
                 mesh, {"UnknownsSize": 2, "Hypothesis": "PlaneStrain",
                        "FiniteElementOrder": order})
         return mfem_mgis.NonLinearEvolutionProblem({
-            "MeshFileName": MESH_FILE,
+            **mesh_parameters(),
             "Hypothesis": "PlaneStrain",
             "UnknownsSize": 2,
         })
@@ -397,11 +408,11 @@ class PhysicalSystemManagerTest(unittest.TestCase):
                     s, "Temperature", 293.15)
             problem.addLoadingEvolution("u", lambda t: 1e-3 * t)
             problem.addBoundaryCondition("UniformDirichlet", {
-                "Boundary": 2, "Component": 1, "LoadingEvolution": "u"})
+                "Boundary": 4, "Component": 1, "LoadingEvolution": "u"})
             for component in (0, 1):
                 problem.addBoundaryCondition(
                     "UniformDirichlet",
-                    {"Boundary": 4, "Component": component})
+                    {"Boundary": 2, "Component": component})
             problem.setLinearSolver("UMFPackSolver", {})
             problem.setSolverParameters({
                 "RelativeTolerance": 1e-8, "AbsoluteTolerance": 1e-6})
@@ -523,7 +534,7 @@ class CouplingSchemeTest(unittest.TestCase):
         ps = build_system()
         scheme = BareScheme(ps.getMeshDiscretization())
         nlep = mfem_mgis.NonLinearEvolutionProblem(
-            MeshFileName=MESH_FILE, Hypothesis="PlaneStrain", UnknownsSize=2)
+            **mesh_parameters(), Hypothesis="PlaneStrain", UnknownsSize=2)
         with self.assertRaises(RuntimeError) as cm:
             scheme.addModel(nlep)
         self.assertIn("pure virtual function", str(cm.exception))
@@ -606,9 +617,10 @@ class DOFFunctionTest(unittest.TestCase):
 
     def test_dof_function_on_boundary(self):
         manager = self.build_manager()
-        # cube2d.msh has three boundaries: 2, 3 and 4
+        # the generated mesh has four boundaries: 1 bottom, 2 right,
+        # 3 top and 4 left
         dof = mfem_mgis.DOFFunction(
-            manager, {"Boundary": 2, "NumberOfComponents": 2})
+            manager, {"Boundary": 4, "NumberOfComponents": 2})
         self.assertEqual(dof.n_components, 2)
         values = dof.asNumpy()
         self.assertEqual(values.ndim, 2)
@@ -621,7 +633,7 @@ class DOFFunctionTest(unittest.TestCase):
 
     def test_dof_function_on_material(self):
         manager = self.build_manager()
-        # cube2d.msh is filled with a single material
+        # the generated mesh is filled with a single material
         dof = mfem_mgis.DOFFunction(manager, {"Material": 1})
         self.assertEqual(dof.n_components, 1)
         values = dof.asNumpy()
@@ -643,13 +655,13 @@ class DOFFunctionTest(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             mfem_mgis.DOFFunction(manager, {})
         with self.assertRaises(RuntimeError):
-            mfem_mgis.DOFFunction(manager, {"Material": 1, "Boundary": 2})
-        # unknown material or boundary: boundary 1 does not exist on
-        # cube2d.msh
+            mfem_mgis.DOFFunction(manager, {"Material": 1, "Boundary": 4})
+        # unknown material or boundary: boundary 5 does not exist on
+        # the generated mesh
         with self.assertRaises(RuntimeError):
             mfem_mgis.DOFFunction(manager, {"Material": 999})
         with self.assertRaises(RuntimeError):
-            mfem_mgis.DOFFunction(manager, {"Boundary": 1})
+            mfem_mgis.DOFFunction(manager, {"Boundary": 5})
 
     def test_name(self):
         manager = self.build_manager()
@@ -716,10 +728,10 @@ class ReduceTest(unittest.TestCase):
         values[:, 0] = np.arange(values.shape[0])
         values[:, 1] = 0.0
         dof = mfem_mgis.DOFFunction(
-            manager, {"Boundary": 2, "NumberOfComponents": 2})
+            manager, {"Boundary": 4, "NumberOfComponents": 2})
         mfem_mgis.reduce(mfem_mgis.Context(), dof, unknowns)
         gathered = dof.asNumpy()
-        # cube2d.msh has three boundaries: 2, 3 and 4, made of 31 dofs
+        # the left boundary of the generated mesh is made of 31 dofs
         self.assertEqual(gathered.shape[1], 2)
         self.assertEqual(gathered.shape[0], 31)
         self.assertTrue(np.all(np.diff(gathered[:, 0]) > 0))
@@ -783,18 +795,19 @@ class DOFFunctionExportTest(unittest.TestCase):
 
     def test_export_dof_function_on_boundary(self):
         # a boundary-anchored dof function is exported on a submesh made of
-        # the exported boundaries: cube2d.msh is a first-order mesh, so the
-        # boundary true degrees of freedom are the boundary vertices
+        # the exported boundaries: the generated mesh is a first-order
+        # mesh, so the boundary true degrees of freedom are the boundary
+        # vertices
         manager, _ = self.build_problem()
         dof = mfem_mgis.DOFFunction(
             manager,
-            {"Boundary": 2, "NumberOfComponents": 2, "Name": "field"})
+            {"Boundary": 4, "NumberOfComponents": 2, "Name": "field"})
         dof.asNumpy()[:] = 3.0
         with tempfile.TemporaryDirectory() as tmp_dir:
             mfem_mgis.exportToVTK([dof], OutputDirectory=tmp_dir)
             fields, cells = read_vtk_fields(tmp_dir)
             self.assertEqual(fields, {"field"})
-            # the submesh of boundary 2 is made of 31 vertices and 30 edges
+            # the submesh of boundary 4 is made of 31 vertices and 30 edges
             self.assertGreater(cells, 0)
 
     def test_export_dof_function_checks(self):
@@ -810,7 +823,7 @@ class DOFFunctionExportTest(unittest.TestCase):
             # mixed
             dof_b = mfem_mgis.DOFFunction(
                 manager,
-                {"Boundary": 2, "NumberOfComponents": 2, "Name": "field"})
+                {"Boundary": 4, "NumberOfComponents": 2, "Name": "field"})
             dof_m = mfem_mgis.DOFFunction(
                 manager,
                 {"Material": 1, "NumberOfComponents": 2, "Name": "field"})
@@ -1116,7 +1129,7 @@ class DOFFunctionOrderingTest(unittest.TestCase):
         exported = []
         for ordering in ("byNODES", "byVDIM"):
             ps = mfem_mgis.PhysicalSystem(
-                MeshFileName=MESH_FILE, FiniteElementSpaceOrdering=ordering)
+                **mesh_parameters(), FiniteElementSpaceOrdering=ordering)
             manager = ps.getFiniteElementSpacesManager()
             problem = mfem_mgis.NonLinearEvolutionProblem(
                 manager, {"UnknownsSize": 2, "Hypothesis": "PlaneStrain"})
@@ -1124,7 +1137,7 @@ class DOFFunctionOrderingTest(unittest.TestCase):
             unknowns = problem.getUnknowns(mfem_mgis.ets)
             unknowns.asNumpy()[:] = [2, 3] * x + [1, 5]
             f = mfem_mgis.DOFFunction(manager, {
-                "Boundary": 2, "NumberOfComponents": 2, "Name": "u"})
+                "Boundary": 4, "NumberOfComponents": 2, "Name": "u"})
             mfem_mgis.reduce(mfem_mgis.Context(), f, unknowns)
             with tempfile.TemporaryDirectory() as tmp_dir:
                 exported.append(export_and_read(tmp_dir, [f]))
@@ -1138,7 +1151,8 @@ class DOFFunctionOnTwoMaterialsTest(unittest.TestCase):
 
     def setUp(self):
         self.ps = mfem_mgis.PhysicalSystem({
-            "MeshFileName": str(Path(MESH_FILE).parent
+            "MeshFileName": str(Path(__file__).resolve().parents[3]
+                                / "tests" / "unit_tests"
                                 / "quad-2-materials.mesh"),
             "NumberOfUniformRefinements": 1,
             "FiniteElementFamily": "H1",

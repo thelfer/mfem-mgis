@@ -2,7 +2,7 @@ NonZeroDirichletWithConstraintTest
 ==================================
 
 The sources of this example live in mfem-mgis, in
-``tests/NonZeroDirichletWithConstraintTest.cxx``.
+``tests/multi_point_constraints/NonZeroDirichletWithConstraintTest.cxx``.
 
 Description:
 
@@ -13,8 +13,9 @@ feasible set of the constraints rebuilds the unknowns from the
 particular solution of the constraints and the lifting map, which
 carries no essential value: the values imposed by the Dirichlet
 boundary conditions must be preserved by the projection, else they are
-erased and the homogeneous problem is solved. The plate of
-``dirichlet-plate.msh`` is submitted to the uniform vertical displacement
+erased and the homogeneous problem is solved. The plate, a 16x16 grid
+on the unit square generated with the Cartesian mesh generator, is
+submitted to the uniform vertical displacement
 ``delta`` on its top edge, imposed by a Dirichlet boundary condition,
 while the normal displacement is prescribed to zero on its bottom edge
 by the ``ImposedNormalDisplacement`` multi-point constraint, enforced
@@ -27,7 +28,7 @@ Run the simulation
 .. code-block:: bash
 
    ./NonZeroDirichletWithConstraintTest \
-       --mesh dirichlet-plate.msh --library libBehaviourTest.so \
+       --library libBehaviourTest.so \
        --behaviour IsotropicLinearElasticity --parallel 0 \
        --linearsolver 2
 

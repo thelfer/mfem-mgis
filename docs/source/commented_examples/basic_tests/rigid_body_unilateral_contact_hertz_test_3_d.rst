@@ -2,7 +2,7 @@ RigidBodyUnilateralContactHertzTest3D
 =====================================
 
 The sources of this example live in mfem-mgis, in
-``tests/RigidBodyUnilateralContactHertzTest3D.cxx``.
+``tests/mechanics/RigidBodyUnilateralContactHertzTest3D.cxx``.
 
 Description:
 
@@ -36,7 +36,7 @@ Run the simulation
 .. code-block:: bash
 
    ./RigidBodyUnilateralContactHertzTest3D \
-       --mesh hertz3d.msh --library libBehaviourTest.so \
+       --library libBehaviourTest.so \
        --behaviour IsotropicLinearElasticity --parallel 0 \
        --linearsolver 1
 

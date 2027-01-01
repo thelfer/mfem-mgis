@@ -2,7 +2,7 @@ Cast3MCoulomb3DTest
 ===================
 
 The sources of this test live in mfem-mgis, in
-``tests/Cast3MCoulomb3DTest.cxx``.
+``tests/mechanics/Cast3MCoulomb3DTest.cxx``.
 
 Description:
 
@@ -10,8 +10,8 @@ This test reproduces the Cast3M test case ``Coulomb3D``: a three
 dimensional block in unilateral contact with Coulomb friction on a rigid
 floor, pressed onto the floor and then sheared. The block occupies
 ``[-5, 5] x [0, 10] x [0.1, 8.1]`` and is discretized with the uniform
-17 x 17 x 17 grid of trilinear hexahedra of ``coulomb3d-block.msh``
-(4913 CUB8 elements), as in the Cast3M test case. The material is the
+17 x 17 x 17 grid of trilinear hexahedra (4913 CUB8 elements)
+generated with the Cartesian mesh generator, as in the Cast3M test case. The material is the
 linear elasticity of ``Coulomb3D.dgibi`` (E = 1.0e1, nu = 0.32) and the
 friction coefficient is ``mu = 0.2``. The three components of the
 displacement are prescribed on the top face: the vertical displacement
@@ -46,7 +46,7 @@ Run the simulation
 .. code-block:: bash
 
    ./Cast3MCoulomb3DTest \
-       --mesh coulomb3d-block.msh --library libBehaviourTest.so \
+       --library libBehaviourTest.so \
        --behaviour IsotropicLinearElasticity --parallel 0 \
        --linearsolver 2 --constraint-strategy LagrangeMultipliers
 

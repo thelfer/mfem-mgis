@@ -2,7 +2,7 @@ PointWiseModelTest
 ==================
 
 The sources of this example live in mfem-mgis, in
-``tests/PointWiseModelTest.cxx`` and ``tests/PointWiseModelTest-2.cxx``.
+``tests/point_wise_models/PointWiseModelTest.cxx`` and ``tests/point_wise_models/PointWiseModelTest-2.cxx``.
 
 Description:
 
@@ -16,7 +16,7 @@ Run the simulation
 
 .. code-block:: bash
 
-   ./PointWiseModelTest --mesh bar.msh --parallel 0
-   ./PointWiseModelTest-2 --mesh bar.msh --parallel 0
+   ./PointWiseModelTest --mesh mesh/bar.msh --parallel 0
+   ./PointWiseModelTest-2 --mesh mesh/bar.msh --parallel 0
 
 A parallel variant of each test is registered.
