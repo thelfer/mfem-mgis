@@ -3686,6 +3686,19 @@ namespace mfem_mgis {
       // stick enforce the vanishing slip since the beginning of the time
       // step, see rebuildExposedData. The solver rebuilds the enforcement
       // data after this initialization, see ConstrainedNewtonSolver::Mult
+#ifdef MFEM_USE_MPI
+      if ((this->comm != MPI_COMM_NULL) && this->hasFriction()) {
+        // the tangential rows rebuilt below interpolate the reference state
+        // over the contact elements: the reference and body displacements have
+        // just been set, and the reference state of the nodes owned by the
+        // other processes is gathered here, see syncMortarReferenceState. This
+        // happens before any refresh of the row geometry, hence before the
+        // gather done by refreshMortarRowGeometry
+        if (!this->syncMortarReferenceState(ctx)) {
+          return false;
+        }
+      }
+#endif /* MFEM_USE_MPI */
       this->rebuildExposedData();
       return true;
     } catch (...) {

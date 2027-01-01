@@ -752,14 +752,26 @@ namespace mfem_mgis {
           if (parallel) {
             // the full row is accumulated in the global true degree of
             // freedom numbering: the entries which are only round-off errors
-            // are not dropped here, the Lagrange multiplier strategy does not
-            // require the blocks of the exposed rows to have disjoint degrees
-            // of freedom, and the enforcement splits the rows into their
-            // processor-local and global parts, see rebuildExposedData
+            // are dropped, relatively to the magnitude of the dual shape
+            // function, as in the sequential branch. For a contact normal
+            // constant over the contact elements the biorthogonality condition
+            // then collapses the row to the degrees of freedom of its own
+            // node, so the rows of a flat contact patch remain processor-local
+            // even when the contact elements containing the node are owned by
+            // the other processes. The rows which genuinely act on degrees of
+            // freedom owned by the other processes, e.g. on a curved patch,
+            // keep these entries and are emitted as global rows by the
+            // enforcement, see rebuildExposedData
+            auto s_i = real{};
+            for (int q = 0; q != n_q; ++q) {
+              s_i += element.quadrature_weights[q] *
+                     std::abs(element.dual_shape[i * n_q + q]);
+            }
+            const auto discard = real{1e-10} * s_i;
             for (int k = 0; k != n_e; ++k) {
               for (int d = 0; d != this->mesh_dimension; ++d) {
                 const auto v = e_i[k * this->mesh_dimension + d];
-                if (v != real{}) {
+                if (std::abs(v) > discard) {
                   this->row_full_entries[static_cast<std::size_t>(r)]
                       .emplace_back(element.dofs[k][d], v);
                   if (this->isLocalMortarDof(element.dofs[k][d])) {
@@ -965,6 +977,84 @@ namespace mfem_mgis {
       return false;
     }
   }  // end of RigidBodyUnilateralContact::syncMortarRemoteData
+
+  bool RigidBodyUnilateralContact::syncMortarReferenceState(
+      Context& ctx) noexcept {
+    // the reference state of the contact nodes is gathered: for each local
+    // candidate row, the sum of the reference displacement and of the body
+    // displacement, keyed by the global true degree of freedom of the first
+    // component of the node. The allgather makes it available to all the
+    // processes, so that the integrated tangential rows interpolate the
+    // reference state over the nodes of the contact elements owned by the
+    // other processes. The body displacement depends on the current estimate
+    // of the unknowns under the finite strain hypothesis, hence this is
+    // refreshed at each refresh of the row geometry
+    try {
+      const auto n_rows = static_cast<int>(this->row_dofs.size());
+      const auto dim = static_cast<int>(this->mesh_dimension);
+      // the local contribution: one (key, values) record per local candidate
+      // row. When the reference state is not initialized yet, the friction
+      // state not having been initialized, the local contribution is empty,
+      // but the process still takes part in the collective
+      auto local = std::vector<real>{};
+      const auto initialized =
+          (this->row_reference_displacements.size() ==
+           static_cast<std::size_t>(n_rows)) &&
+          (this->row_body_displacements.size() ==
+           static_cast<std::size_t>(n_rows));
+      if (initialized) {
+        local.reserve(static_cast<std::size_t>(n_rows) * (dim + 1));
+        for (int r = 0; r != n_rows; ++r) {
+          local.push_back(static_cast<real>(
+              this->true_dof_offset_local + this->row_dofs[r][0]));
+          for (int d = 0; d != dim; ++d) {
+            local.push_back(this->row_reference_displacements
+                                        [static_cast<std::size_t>(r)][d] +
+                            this->row_body_displacements
+                                [static_cast<std::size_t>(r)][d]);
+          }
+        }
+      }
+      auto rank = 0;
+      auto size = 1;
+      MPI_Comm_rank(this->comm, &rank);
+      MPI_Comm_size(this->comm, &size);
+      const auto n_local = static_cast<int>(local.size());
+      auto counts = std::vector<int>(static_cast<std::size_t>(size), 0);
+      MPI_Allgather(&n_local, 1, MPI_INT, counts.data(), 1, MPI_INT,
+                    this->comm);
+      auto displs = std::vector<int>(static_cast<std::size_t>(size), 0);
+      auto total = 0;
+      for (auto p = 0; p != size; ++p) {
+        displs[static_cast<std::size_t>(p)] = total;
+        total += counts[static_cast<std::size_t>(p)];
+      }
+      auto all = std::vector<real>(static_cast<std::size_t>(total));
+      MPI_Allgatherv(local.data(), n_local,
+                     mfem::MPITypeMap<real>::mpi_type, all.data(),
+                     counts.data(), displs.data(),
+                     mfem::MPITypeMap<real>::mpi_type, this->comm);
+      // the map: global true degree of freedom of the first component of a
+      // contact node -> reference state of the node
+      this->mortar_reference_state.clear();
+      auto off = 0;
+      while (off != total) {
+        const auto key =
+            static_cast<int>(all[static_cast<std::size_t>(off)]);
+        std::vector<real> v(static_cast<std::size_t>(dim));
+        for (int d = 0; d != dim; ++d) {
+          v[static_cast<std::size_t>(d)] =
+              all[static_cast<std::size_t>(off) + 1 + d];
+        }
+        this->mortar_reference_state[key] = std::move(v);
+        off += dim + 1;
+      }
+      return true;
+    } catch (...) {
+      std::ignore = registerExceptionInErrorBacktrace(ctx);
+      return false;
+    }
+  }  // end of RigidBodyUnilateralContact::syncMortarReferenceState
 
   bool RigidBodyUnilateralContact::exchangeMortarContactElements(
       Context& ctx) noexcept {
@@ -1292,6 +1382,17 @@ namespace mfem_mgis {
     // following the invariant above
     gaps = new_gaps;
     this->updateRowBodyDisplacements(u);
+#ifdef MFEM_USE_MPI
+    if ((this->comm != MPI_COMM_NULL) && this->hasFriction()) {
+      // the integrated tangential rows interpolate the reference state over
+      // the nodes of the contact elements: the reference state of the nodes
+      // owned by the other processes is gathered, the body displacement having
+      // just been refreshed, see syncMortarReferenceState
+      if (!this->syncMortarReferenceState(ctx)) {
+        return false;
+      }
+    }
+#endif /* MFEM_USE_MPI */
     return true;
   }  // end of RigidBodyUnilateralContact::refreshMortarRowGeometry
 
@@ -1611,6 +1712,11 @@ namespace mfem_mgis {
     // free degrees of freedom only, see rebuildExposedData
     const auto n_rows = static_cast<int>(this->row_dofs.size());
     const auto n_tan = static_cast<int>(this->mesh_dimension) - 1;
+#ifdef MFEM_USE_MPI
+    const auto parallel = (this->comm != MPI_COMM_NULL);
+#else
+    const auto parallel = false;
+#endif /* MFEM_USE_MPI */
     rows_out.assign(n_rows, {});
     // the last estimate of the unknowns drives the folding: when it has not
     // been seen yet, the folding is disabled and the rows keep their essential
@@ -1655,14 +1761,29 @@ namespace mfem_mgis {
               if (w == real{}) {
                 continue;
               }
-              const auto r2 = element.rows[k2];
               // the weighted tangential displacement at the beginning of the
-              // time step, relative to the rigid body
+              // time step, relative to the rigid body. In parallel computations
+              // the reference state of the nodes of the contact elements is
+              // read from the gathered state, indexed by the global true degree
+              // of freedom of the first component of the node, see
+              // syncMortarReferenceState: the nodes of a contact element owned
+              // by another process are not local candidate rows here. In
+              // sequential computations it is read from the local candidate
+              // rows
               auto ref = real{};
-              for (int d = 0; d != this->mesh_dimension; ++d) {
-                ref += t[d] *
-                       (this->row_reference_displacements[r2][d] +
-                        this->row_body_displacements[r2][d]);
+              if (parallel) {
+                const auto& rs =
+                    this->mortar_reference_state.at(element.dofs[k2][0]);
+                for (int d = 0; d != this->mesh_dimension; ++d) {
+                  ref += t[d] * rs[d];
+                }
+              } else {
+                const auto r2 = element.rows[k2];
+                for (int d = 0; d != this->mesh_dimension; ++d) {
+                  ref += t[d] *
+                         (this->row_reference_displacements[r2][d] +
+                          this->row_body_displacements[r2][d]);
+                }
               }
               row.rhs += w * ref;
               for (int d = 0; d != this->mesh_dimension; ++d) {
@@ -1671,13 +1792,44 @@ namespace mfem_mgis {
                   continue;
                 }
                 const auto col = element.dofs[k2][d];
-                if (has_u && is_essential(col)) {
+                if ((!parallel) && has_u && is_essential(col)) {
+                  // sequential computations: the columns acting on the
+                  // essential degrees of freedom are folded into the
+                  // right-hand side. In parallel computations the folding is
+                  // achieved by rebuildExposedData, which owns the gathered
+                  // essential degrees of freedom: the row is emitted raw, with
+                  // its columns numbered in the global true degree of freedom
+                  // numbering
                   row.rhs -= v * this->last_contact_u[col];
                   continue;
                 }
                 entries[col] += v;
               }
             }
+          }
+        }
+        if (parallel) {
+          // the entries which are only round-off errors are dropped,
+          // relatively to the largest entry of the row: for a contact normal
+          // constant over the contact elements the biorthogonality condition
+          // collapses the row to the degrees of freedom of its own node, and
+          // the other entries are round-off. Keeping them would make the row
+          // act, at the round-off level, on degrees of freedom owned by the
+          // other processes, and force it to be a global row even though the
+          // contact patch is flat
+          auto scale = real{};
+          for (const auto& [col, v] : entries) {
+            scale = std::max(scale, std::abs(v));
+          }
+          if (scale > real{}) {
+            const auto discard = real{1e-10} * scale;
+            auto filtered = std::map<int,real>{};
+            for (const auto& [col, v] : entries) {
+              if (std::abs(v) > discard) {
+                filtered[col] = v;
+              }
+            }
+            entries = std::move(filtered);
           }
         }
         row.entries.reserve(entries.size());

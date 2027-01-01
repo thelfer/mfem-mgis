@@ -1462,6 +1462,28 @@ namespace mfem_mgis {
      */
     bool exchangeMortarContactElements(Context& ctx) noexcept;
     /*!
+     * \brief gather the reference state of the contact nodes, parallel
+     * computations of the mortar discretization with friction only
+     * \param[in, out] ctx: execution context
+     * \return true on success, false on failure
+     * \note the integrated tangential rows of the sticking nodes interpolate
+     * the weighted tangential displacement at the beginning of the time step,
+     * relative to the rigid body, over the contact elements containing the
+     * node: `row_reference_displacements + row_body_displacements`. Those
+     * vectors are stored per local candidate row, but the elements containing
+     * a node may be owned by the other processes, and the nodes of those
+     * elements may be owned by the other processes as well: the sum is
+     * gathered here in the global true degree of freedom numbering, indexed by
+     * the global true degree of freedom of the first component of each contact
+     * node, so that a process reads the reference state of any node of the
+     * contact elements it uses. The body displacement depends on the current
+     * estimate of the unknowns under the finite strain hypothesis, hence the
+     * gather is refreshed at each refresh of the row geometry. This is a
+     * collective operation
+     * \see syncMortarRemoteData, computeMortarTangentRows
+     */
+    bool syncMortarReferenceState(Context& ctx) noexcept;
+    /*!
      * \brief is the global true degree of freedom `g` owned by this process,
      * parallel computations of the mortar discretization only
      * \param[in] g: global true degree of freedom
@@ -2143,6 +2165,18 @@ namespace mfem_mgis {
     //! and the folding of the rows acting on remote essential degrees of
     //! freedom require, see syncMortarRemoteData
     mfem::Vector mortar_u_full;
+    /*!
+     * \brief reference state of the contact nodes gathered in the global true
+     * degree of freedom numbering, parallel computations of the mortar
+     * discretization with friction only: for each contact node, the sum
+     * `row_reference_displacements + row_body_displacements` of its candidate
+     * row, indexed by the global true degree of freedom of the first component
+     * of the node. It provides the reference state of the nodes of the contact
+     * elements owned by the other processes, which the integrated tangential
+     * rows interpolate, see syncMortarReferenceState and
+     * computeMortarTangentRows
+     */
+    std::map<int, std::vector<real>> mortar_reference_state;
     //! \brief offset of the local true degrees of freedom in the global true
     //! degree of freedom numbering, parallel computations only: the global
     //! numbering is the prefix sum of the local true sizes in process order,
