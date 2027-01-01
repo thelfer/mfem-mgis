@@ -20,8 +20,31 @@
 #include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/AbstractNonLinearEvolutionProblem.hxx"
 #include "MFEMMGIS/Utilities/SolverUtilities.hxx"
+#include "MFEMMGIS/RebuildingLinearSolver.hxx"
 
 namespace mfem_mgis {
+
+  namespace {
+
+    /*!
+     * \brief return the linear solver underlying a rebuilding wrapper, or the
+     * given linear solver if it is not wrapped
+     * \param[in] ls: linear solver
+     * \note the Krylov solvers of hypre are wrapped in a
+     * `RebuildingLinearSolver`, see issue #610; the functions inspecting them
+     * shall look through the wrapper
+     */
+    [[nodiscard]] const LinearSolver&
+    seeThroughRebuildingLinearSolver(const LinearSolver& ls) noexcept {
+#ifdef MFEM_USE_MPI
+      if (const auto* w = dynamic_cast<const RebuildingLinearSolver*>(&ls)) {
+        return w->getUnderlyingLinearSolver();
+      }
+#endif /* MFEM_USE_MPI */
+      return ls;
+    }  // end of seeThroughRebuildingLinearSolver
+
+  }  // namespace
 
   std::vector<std::string> getIterativeSolverParametersList() {
     using Problem = AbstractNonLinearEvolutionProblem;
@@ -104,7 +127,8 @@ namespace mfem_mgis {
   }    // end of clearHypreErrors
 
   bool hasConverged(const LinearSolver& ls) noexcept {
-    if (const auto* isolver = dynamic_cast<const IterativeSolver*>(&ls);
+    const auto& effective = seeThroughRebuildingLinearSolver(ls);
+    if (const auto* isolver = dynamic_cast<const IterativeSolver*>(&effective);
         isolver != nullptr) {
       return isolver->GetConverged();
     }
@@ -119,15 +143,15 @@ namespace mfem_mgis {
             return true;
           }
         };
-    if (const auto* hptr = dynamic_cast<const mfem::HyprePCG*>(&ls);
+    if (const auto* hptr = dynamic_cast<const mfem::HyprePCG*>(&effective);
         hptr != nullptr) {
       return check_hypre_solver_convergence(hptr);
     }
-    if (const auto* hptr = dynamic_cast<const mfem::HypreGMRES*>(&ls);
+    if (const auto* hptr = dynamic_cast<const mfem::HypreGMRES*>(&effective);
         hptr != nullptr) {
       return check_hypre_solver_convergence(hptr);
     }
-    if (const auto* hptr = dynamic_cast<const mfem::HypreFGMRES*>(&ls);
+    if (const auto* hptr = dynamic_cast<const mfem::HypreFGMRES*>(&effective);
         hptr != nullptr) {
       return check_hypre_solver_convergence(hptr);
     }
@@ -137,7 +161,8 @@ namespace mfem_mgis {
 
   std::optional<int> getNumberOfIterationsAtConvergence(
       const LinearSolver& ls) noexcept {
-    if (const auto* isolver = dynamic_cast<const IterativeSolver*>(&ls);
+    const auto& effective = seeThroughRebuildingLinearSolver(ls);
+    if (const auto* isolver = dynamic_cast<const IterativeSolver*>(&effective);
         isolver != nullptr) {
       return isolver->GetNumIterations();
     }
@@ -148,15 +173,15 @@ namespace mfem_mgis {
           ptr->GetNumIterations(niter);
           return niter;
         };
-    if (const auto* hptr = dynamic_cast<const mfem::HyprePCG*>(&ls);
+    if (const auto* hptr = dynamic_cast<const mfem::HyprePCG*>(&effective);
         hptr != nullptr) {
       return get_hypre_solver_iterations(hptr);
     }
-    if (const auto* hptr = dynamic_cast<const mfem::HypreGMRES*>(&ls);
+    if (const auto* hptr = dynamic_cast<const mfem::HypreGMRES*>(&effective);
         hptr != nullptr) {
       return get_hypre_solver_iterations(hptr);
     }
-    if (const auto* hptr = dynamic_cast<const mfem::HypreFGMRES*>(&ls);
+    if (const auto* hptr = dynamic_cast<const mfem::HypreFGMRES*>(&effective);
         hptr != nullptr) {
       return get_hypre_solver_iterations(hptr);
     }

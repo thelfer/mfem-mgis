@@ -28,6 +28,7 @@
 #include "MFEMMGIS/LinearSolverFactory.hxx"
 #include "MFEMMGIS/AbstractNonLinearEvolutionProblem.hxx"
 #include "MFEMMGIS/MPI.hxx"
+#include "MFEMMGIS/RebuildingLinearSolver.hxx"
 
 #ifdef MFEM_USE_MPI
 
@@ -844,7 +845,7 @@ namespace mfem_mgis {
     return true;
   }  // end of add
 
-  LinearSolverHandler LinearSolverFactory<true>::generate(
+  LinearSolverHandler LinearSolverFactory<true>::generateRaw(
       Context& ctx,
       std::string_view n,
       FiniteElementSpace<true>& fespace,
@@ -871,6 +872,36 @@ namespace mfem_mgis {
       msg += "'\n";
       msg += e.what();
       return ctx.registerErrorMessage(msg);
+    }
+    return s;
+  }  // end of generate
+
+  LinearSolverHandler LinearSolverFactory<true>::generate(
+      Context& ctx,
+      std::string_view n,
+      FiniteElementSpace<true>& fespace,
+      const Parameters& params) const {
+    auto s = this->generateRaw(ctx, n, fespace, params);
+    if (isInvalid(s)) {
+      return s;
+    }
+    // the Krylov solvers of hypre allocate their internal workspace at the
+    // first setup and never resize it, hence reusing them across systems of
+    // different sizes reads and writes out of bounds and corrupts the heap,
+    // see issue #610. They are therefore wrapped in a RebuildingLinearSolver,
+    // which rebuilds the linear solver and its preconditioner by running the
+    // recipe below whenever the size of the system changes: the recipe runs
+    // the generator again, so every setup step of the linear solver and of its
+    // preconditioner is preserved
+    if (dynamic_cast<mfem::HypreSolver*>(s.linear_solver.get()) != nullptr) {
+      auto name = std::string(n);
+      auto recipe = [this, name, params,
+                     &fespace](Context& c) -> LinearSolverHandler {
+        return this->generateRaw(c, name, fespace, params);
+      };
+      auto wrapper = std::make_unique<RebuildingLinearSolver>(
+          std::move(recipe), std::move(s));
+      return LinearSolverHandler{std::move(wrapper), {}};
     }
     return s;
   }  // end of generate

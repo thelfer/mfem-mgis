@@ -64,6 +64,20 @@ namespace mfem_mgis {
                                  std::string_view n,
                                  FiniteElementSpace<true>& fespace,
                                  const Parameters& params) const;
+    /*!
+     * \brief return the requested linear solver without wrapping it
+     * \param[in, out] ctx: execution context
+     * \param[in] n: name of the linear solver
+     * \param[in] fespace: finite element space
+     * \param[in] params: parameters passed to the linear solver
+     * \note this is the unwrapped counterpart of `generate`, used by the recipe
+     * held by `RebuildingLinearSolver` to rebuild the linear solver and its
+     * preconditioner when the size of the system changes, see issue #610
+     */
+    LinearSolverHandler generateRaw(Context& ctx,
+                                    std::string_view n,
+                                    FiniteElementSpace<true>& fespace,
+                                    const Parameters& params) const;
 
    private:
     //! \brief default constructor

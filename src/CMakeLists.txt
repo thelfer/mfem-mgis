@@ -76,6 +76,7 @@ list(APPEND MFEMMGIS_SOURCES
   PeriodicNonLinearEvolutionProblem.cxx
   SolverUtilities.cxx
   LinearSolverHandler.cxx
+  RebuildingLinearSolver.cxx
   LinearSolverFactory.cxx
   AbstractNonLinearSolver.cxx
   AbstractNonLinearSolverConvergenceCriterion.cxx
