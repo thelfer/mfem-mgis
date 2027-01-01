@@ -166,31 +166,29 @@ contact pressures are positive.</p>
 [ Shear Modulus          , 1.0      ];
 
 Boundary conditions:
-- uniform pressure p(t) = 0.1 t on the top (attribute 4) or on the
-  right (attribute 3) boundary, depending on the load case
-- fracture surface on the right boundary (attribute 3), through the
+- uniform pressure p(t) = 0.1 t on the top (attribute 3) or on the
+  right (attribute 2) boundary, depending on the load case
+- fracture surface on the right boundary (attribute 2), through the
   FractureSurface multi-point constraint: n . u &lt;= gap, the admissible
   maximal normal displacement being zero or set with the addGap method
-- normal displacement constrained on the left (attribute 1) and on the
-  bottom (attribute 2) boundaries, tangential displacement free
-
-The mesh fracture2d.msh is a 16x16 grid on the unit square, derived
-from uniaxial2d.msh with a complete bottom boundary attribute.
-
-Solver : ConstrainedNewton, UMFPackSolver
-
-Element:
-- Family H1
-- Order 1
-
-Time: 10 steps from t = 0 to t = 1
+- normal displacement constrained on the left (attribute 4) and on the
+  bottom (attribute 1) boundaries, tangential displacement free
 </pre></div>
 </div>
+<dl>
+<dt>The mesh is a 16x16 grid on the unit square, generated with the</dt><dd><p>Cartesian mesh generator.</p>
+<p>Solver : ConstrainedNewton, UMFPackSolver</p>
+<p>Element:
+- Family H1
+- Order 1</p>
+<p>Time: 10 steps from t = 0 to t = 1</p>
+</dd>
+</dl>
 </section>
 <section id="run-the-simulation">
 <h2>Run the simulation<a class="headerlink" href="#run-the-simulation" title="Link to this heading"></a></h2>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>./FractureSurfaceTest<span class="w"> </span><span class="se">\</span>
-<span class="w">    </span>--mesh<span class="w"> </span>mesh/fracture2d.msh<span class="w"> </span>--library<span class="w"> </span>libBehaviourTest.so<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--library<span class="w"> </span>libBehaviourTest.so<span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>--behaviour<span class="w"> </span>IsotropicLinearElasticity<span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>--parallel<span class="w"> </span><span class="m">0</span><span class="w"> </span>--linearsolver<span class="w"> </span><span class="m">2</span>
 </pre></div>

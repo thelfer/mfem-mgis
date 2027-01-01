@@ -131,8 +131,9 @@ feasible set of the constraints rebuilds the unknowns from the
 particular solution of the constraints and the lifting map, which
 carries no essential value: the values imposed by the Dirichlet
 boundary conditions must be preserved by the projection, else they are
-erased and the homogeneous problem is solved. The plate of
-<code class="docutils literal notranslate"><span class="pre">dirichlet-plate.msh</span></code> is submitted to the uniform vertical displacement
+erased and the homogeneous problem is solved. The plate, a 16x16 grid
+on the unit square generated with the Cartesian mesh generator, is
+submitted to the uniform vertical displacement
 <code class="docutils literal notranslate"><span class="pre">delta</span></code> on its top edge, imposed by a Dirichlet boundary condition,
 while the normal displacement is prescribed to zero on its bottom edge
 by the <code class="docutils literal notranslate"><span class="pre">ImposedNormalDisplacement</span></code> multi-point constraint, enforced
@@ -141,7 +142,7 @@ stress state and is checked at every node, with and without prediction.</p>
 <section id="run-the-simulation">
 <h2>Run the simulation<a class="headerlink" href="#run-the-simulation" title="Link to this heading"></a></h2>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>./NonZeroDirichletWithConstraintTest<span class="w"> </span><span class="se">\</span>
-<span class="w">    </span>--mesh<span class="w"> </span>multi_point_constraints/dirichlet-plate.msh<span class="w"> </span>--library<span class="w"> </span>libBehaviourTest.so<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--library<span class="w"> </span>libBehaviourTest.so<span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>--behaviour<span class="w"> </span>IsotropicLinearElasticity<span class="w"> </span>--parallel<span class="w"> </span><span class="m">0</span><span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>--linearsolver<span class="w"> </span><span class="m">2</span>
 </pre></div>

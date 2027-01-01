@@ -18,7 +18,7 @@ Run the simulation
 .. code-block:: bash
 
    ./StationaryNonLinearHeatTransferTest \
-       --mesh mesh/cube.mesh --library libBehaviourTest.so \
+       --library libBehaviourTest.so \
        --behaviour StationaryNonLinearHeatTransfer --linearsolver 1
 
 The options are the same as for ``ConstrainedSlidingTest``.

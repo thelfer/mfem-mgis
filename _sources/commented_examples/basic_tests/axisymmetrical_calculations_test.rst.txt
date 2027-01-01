@@ -30,4 +30,4 @@ Run the simulation
 .. code-block:: bash
 
    ./AxisymmetricalCalculationsTest \
-       --mesh mesh/annulus2d.msh --library libBehaviourTest.so --parallel 0
+       --library libBehaviourTest.so --parallel 0

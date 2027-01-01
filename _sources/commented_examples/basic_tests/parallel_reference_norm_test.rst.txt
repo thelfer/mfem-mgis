@@ -21,7 +21,7 @@ Run the simulation
 
 .. code-block:: bash
 
-   ./ParallelReferenceNormTest --mesh mesh/fracture2d.msh \
+   ./ParallelReferenceNormTest \
        --library libBehaviourTest.so \
        --behaviour IsotropicLinearElasticity --parallel 0 \
        --linearsolver 2

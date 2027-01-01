@@ -44,7 +44,8 @@ Problem solved
    - normal displacement constrained on the bottom (attribute 1) and on
      the left boundary (attribute 4), tangential displacement free
 
-   The mesh rectangle.msh is a 16x16 grid on the unit square.
+The mesh is a 16x16 grid on the unit square, generated with the
+   Cartesian mesh generator.
 
    Solver : ConstrainedNewton, UMFPackSolver
 
@@ -60,7 +61,7 @@ Run the simulation
 .. code-block:: bash
 
    ./ImposedNormalDisplacementEvolutionTest \
-       --mesh mesh/rectangle.msh --library libBehaviourTest.so \
+       --library libBehaviourTest.so \
        --behaviour IsotropicLinearElasticity \
        --parallel 0 --linearsolver 2
 

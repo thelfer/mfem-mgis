@@ -17,5 +17,5 @@ Run the simulation
 .. code-block:: bash
 
    ./ImposedPressureTest2 \
-       --mesh mesh/cube.mesh --library libBehaviourTest.so \
+       --library libBehaviourTest.so \
        --behaviour IsotropicLinearElasticity

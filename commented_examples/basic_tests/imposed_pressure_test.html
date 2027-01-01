@@ -139,7 +139,8 @@ the results are compared to the reference file
 <h2>Problem solved<a class="headerlink" href="#problem-solved" title="Link to this heading"></a></h2>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>Linear elastic behaviour, IsotropicLinearElasticity.mfront
 
-The mesh cube.mesh is a unit cube.
+The mesh is a unit cube generated with the Cartesian mesh
+generator.
 
 Solver : UMFPackSolver
 </pre></div>
@@ -148,7 +149,7 @@ Solver : UMFPackSolver
 <section id="run-the-simulation">
 <h2>Run the simulation<a class="headerlink" href="#run-the-simulation" title="Link to this heading"></a></h2>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>./ImposedPressureTest<span class="w"> </span><span class="se">\</span>
-<span class="w">    </span>--mesh<span class="w"> </span>mesh/cube.mesh<span class="w"> </span>--library<span class="w"> </span>libBehaviourTest.so<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--library<span class="w"> </span>libBehaviourTest.so<span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>--behaviour<span class="w"> </span>IsotropicLinearElasticity<span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>--reference-file<span class="w"> </span>references/IsotropicLinearElasticity.ref
 </pre></div>
