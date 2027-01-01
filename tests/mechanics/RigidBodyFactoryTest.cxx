@@ -644,10 +644,10 @@ namespace {
         mfem_mgis::construct<mfem_mgis::MeshDiscretization>(
             ctx,
             mfem_mgis::Parameters{
-                {"MeshFileName", parameters.mesh_file},
+                {"MeshGenerator", mfem_mgis::unit_tests::cartesian_mesh_generator(2, {1.0, 1.0}, {0.5, 0.5}, {16, 16})},
                 {"Parallel", false},
                 {"Materials", mfem_mgis::Parameters{{"beam", 1}}},
-                {"Boundaries", mfem_mgis::Parameters{{"top", 4}}},
+                {"Boundaries", mfem_mgis::Parameters{{"top", 3}}},
                 {"Points",
                  mfem_mgis::Parameters{{"O", mfem_mgis::list{0.0, 0.0}}}}}) |
         or_die;
@@ -799,7 +799,7 @@ namespace {
         mfem_mgis::construct<mfem_mgis::NonLinearEvolutionProblem>(
             ctx,
             mfem_mgis::Parameters{
-                {"MeshFileName", parameters.mesh_file},
+                {"MeshGenerator", mfem_mgis::unit_tests::cartesian_mesh_generator(2, {1.0, 1.0}, {0.5, 0.5}, {16, 16})},
                 {"FiniteElementFamily", "H1"},
                 {"FiniteElementOrder", parameters.order},
                 {"UnknownsSize", dim},
@@ -990,11 +990,11 @@ namespace {
     {
       auto problem = buildProblem(ctx, parameters);
       // the normal displacement is constrained on the left boundary
-      // (attribute 1) and on the bottom boundary (attribute 2), while the
+      // (attribute 4) and on the bottom boundary (attribute 1), while the
       // tangential displacement is free
       problem.addBoundaryCondition(
           ctx, "ImposedNormalDisplacement",
-          mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 2}}}) |
+          mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{4, 1}}}) |
           or_die;
       auto contact =
           mfem_mgis::ConstraintFactory::get().generate(
@@ -1002,7 +1002,7 @@ namespace {
               problem.getFiniteElementDiscretization(),
               mfem_mgis::Parameters{
                   {"Body", mfem_mgis::Parameters{{"Line", line_params}}},
-                  {"Boundaries", mfem_mgis::list{4}}}) |
+                  {"Boundaries", mfem_mgis::list{3}}}) |
           or_die;
       auto* contact_ptr =
           dynamic_cast<mfem_mgis::RigidBodyUnilateralContact*>(contact.get());
@@ -1015,11 +1015,11 @@ namespace {
     {
       auto problem = buildProblem(ctx, parameters);
       // the same setup as case 1: the normal displacement is constrained on
-      // the left boundary (attribute 1) and on the bottom boundary
-      // (attribute 2)
+      // the left boundary (attribute 4) and on the bottom boundary
+      // (attribute 1)
       problem.addBoundaryCondition(
           ctx, "ImposedNormalDisplacement",
-          mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 2}}}) |
+          mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{4, 1}}}) |
           or_die;
       auto fed = problem.getFiniteElementDiscretization();
       mfem_mgis::RigidBodyHandle h(std::make_unique<mfem_mgis::LineRigidBody2D>(
@@ -1033,7 +1033,7 @@ namespace {
           mfem_mgis::ConstraintFactory::get().generate(
               ctx, "RigidBodyUnilateralContact", fed,
               mfem_mgis::Parameters{{"Body", "punch"},
-                                    {"Boundaries", mfem_mgis::list{4}}}) |
+                                    {"Boundaries", mfem_mgis::list{3}}}) |
           or_die;
       auto* contact_ptr =
           dynamic_cast<mfem_mgis::RigidBodyUnilateralContact*>(contact.get());
@@ -1049,7 +1049,7 @@ namespace {
               problem.getFiniteElementDiscretization(),
               mfem_mgis::Parameters{
                   {"Body", mfem_mgis::Parameters{{"Line", line_params}}},
-                  {"Boundaries", mfem_mgis::list{4}},
+                  {"Boundaries", mfem_mgis::list{3}},
                   {"SmallStrainHypothesis", true}}) |
           or_die;
       check(contact != nullptr,
@@ -1060,7 +1060,7 @@ namespace {
     {
       auto problem = buildProblem(ctx, parameters);
       const auto boundaries =
-          mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{4}}};
+          mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{3}}};
       // the Body parameter is missing
       ctx.clearErrorMessages();
       check(!problem.addBoundaryCondition(ctx, "RigidBodyUnilateralContact",
@@ -1073,7 +1073,7 @@ namespace {
       check(!problem.addBoundaryCondition(
                 ctx, "RigidBodyUnilateralContact",
                 mfem_mgis::Parameters{{"Body", 42},
-                                      {"Boundaries", mfem_mgis::list{4}}}),
+                                      {"Boundaries", mfem_mgis::list{3}}}),
             "the constraint shall be refused with an invalid Body parameter");
       check(!ctx.getErrorMessage().empty(),
             "an error message shall be registered with an invalid Body "
@@ -1083,7 +1083,7 @@ namespace {
       check(!problem.addBoundaryCondition(
                 ctx, "RigidBodyUnilateralContact",
                 mfem_mgis::Parameters{{"Body", "unknown"},
-                                      {"Boundaries", mfem_mgis::list{4}}}),
+                                      {"Boundaries", mfem_mgis::list{3}}}),
             "the constraint shall be refused with an unknown rigid body");
       check(!ctx.getErrorMessage().empty(),
             "an error message shall be registered with an unknown rigid body");
@@ -1099,7 +1099,7 @@ namespace {
                           mfem_mgis::Parameters{
                               {"Origin", mfem_mgis::list{0.0, 0.0, 1.0}},
                               {"Normal", mfem_mgis::list{0.0, 0.0, -1.0}}}}}},
-                    {"Boundaries", mfem_mgis::list{4}}}),
+                    {"Boundaries", mfem_mgis::list{3}}}),
             "the constraint shall be refused with a 3D rigid body");
       check(!ctx.getErrorMessage().empty(),
             "an error message shall be registered with a 3D rigid body");
@@ -1113,7 +1113,7 @@ int main(int argc, char** argv) {
   auto parameters = mfem_mgis::unit_tests::TestParameters{};
   // options treatment
   mfem_mgis::initialize(argc, argv);
-  mfem_mgis::unit_tests::parseCommandLineOptions(parameters, argc, argv);
+  mfem_mgis::unit_tests::parseCommandLineOptions(parameters, argc, argv, false);
   auto success = true;
   checkFactory(success);
   checkGeneralRigidBodyMotion(success);

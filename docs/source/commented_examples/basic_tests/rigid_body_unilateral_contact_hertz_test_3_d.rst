@@ -36,7 +36,7 @@ Run the simulation
 .. code-block:: bash
 
    ./RigidBodyUnilateralContactHertzTest3D \
-       --mesh mechanics/hertz3d.msh --library libBehaviourTest.so \
+       --library libBehaviourTest.so \
        --behaviour IsotropicLinearElasticity --parallel 0 \
        --linearsolver 1
 

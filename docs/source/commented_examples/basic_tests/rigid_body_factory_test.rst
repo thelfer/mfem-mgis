@@ -31,7 +31,7 @@ Run the simulation
 
 .. code-block:: bash
 
-   ./RigidBodyFactoryTest --mesh mesh/fracture2d.msh \
+   ./RigidBodyFactoryTest \
        --library libBehaviourTest.so \
        --behaviour IsotropicLinearElasticity --parallel 0 \
        --linearsolver 2

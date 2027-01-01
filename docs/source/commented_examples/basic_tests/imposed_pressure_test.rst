@@ -19,7 +19,8 @@ Problem solved
 
    Linear elastic behaviour, IsotropicLinearElasticity.mfront
 
-   The mesh cube.mesh is a unit cube.
+   The mesh is a unit cube generated with the Cartesian mesh
+   generator.
 
    Solver : UMFPackSolver
 
@@ -29,7 +30,7 @@ Run the simulation
 .. code-block:: bash
 
    ./ImposedPressureTest \
-       --mesh mesh/cube.mesh --library libBehaviourTest.so \
+       --library libBehaviourTest.so \
        --behaviour IsotropicLinearElasticity \
        --reference-file references/IsotropicLinearElasticity.ref
 

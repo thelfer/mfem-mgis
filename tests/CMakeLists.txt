@@ -159,33 +159,30 @@ if(MFEM_USE_MUMPS)
                PROPERTY DEPENDS BehaviourTest)
 endif()
 add_tfel_test_executable(MaximumNumberOfTimeStepsTest)
-add_test(NAME MaximumNumberOfTimeStepsTest COMMAND ./MaximumNumberOfTimeStepsTest
-         "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/mesh/cube2d.msh")
+add_test(NAME MaximumNumberOfTimeStepsTest
+         COMMAND ./MaximumNumberOfTimeStepsTest)
 add_tfel_test_executable(PerTimeStepPostProcessingTest)
 add_test(NAME PerTimeStepPostProcessingTest
-         COMMAND ./PerTimeStepPostProcessingTest
-                 "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/mesh/cube2d.msh")
+         COMMAND ./PerTimeStepPostProcessingTest)
 # processes of a parallel computation must take the same decisions in the
 # coupling schemes
 add_tfel_test_executable(CouplingSchemesSynchronizationTest)
 if(MFEM_USE_MPI)
   add_test(NAME CouplingSchemesSynchronizationTestP
-           COMMAND mpirun -n 2 ./CouplingSchemesSynchronizationTest
-                   "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/mesh/cube2d.msh")
+           COMMAND mpirun -n 2 ./CouplingSchemesSynchronizationTest)
 endif(MFEM_USE_MPI)
 add_tfel_test_executable(UnreliableResultsTest)
-add_test(NAME UnreliableResultsTest COMMAND ./UnreliableResultsTest
-         "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/mesh/cube2d.msh")
+add_test(NAME UnreliableResultsTest
+         COMMAND ./UnreliableResultsTest)
 add_tfel_test_executable(SubSteppingMessageTest)
-add_test(NAME SubSteppingMessageTest COMMAND ./SubSteppingMessageTest
-         "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/mesh/cube2d.msh")
+add_test(NAME SubSteppingMessageTest
+         COMMAND ./SubSteppingMessageTest)
 # TimeStepValidatorSubSteppingTest executable: regression test for the M5
 # audit finding. A time step rejected by an external validator without a
 # recommended increment is halved instead of aborting the simulation.
 add_tfel_test_executable(TimeStepValidatorSubSteppingTest)
 add_test(NAME TimeStepValidatorSubSteppingTest
-         COMMAND ./TimeStepValidatorSubSteppingTest
-                 "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/mesh/cube2d.msh")
+         COMMAND ./TimeStepValidatorSubSteppingTest)
 add_simple_tfel_test(QPEvaluatorTest)
 add_simple_tfel_test(LoadingEvolutionTest)
 add_simple_tfel_test(LoadingEvolutionBoundaryConditionsTest)
@@ -308,8 +305,6 @@ if(MFEM_MGIS_HAVE_TFEL)
   function(add_imposed_pressure_test behaviour)
     set(test "ImposedPressureTest-${behaviour}")
     set(ImposedPressureTestParameters
-        "--mesh"
-        "${CMAKE_CURRENT_SOURCE_DIR}/mesh/cube.mesh"
         "--library"
         "$<TARGET_FILE:BehaviourTest>"
         "--behaviour"
@@ -337,8 +332,6 @@ if(MFEM_MGIS_HAVE_TFEL)
   function(add_imposed_pressure_test2 behaviour)
     set(test "ImposedPressureTest2-${behaviour}")
     set(ImposedPressureTestParameters
-        "--mesh"
-        "${CMAKE_CURRENT_SOURCE_DIR}/mesh/cube.mesh"
         "--library"
         "$<TARGET_FILE:BehaviourTest>"
         "--behaviour"
@@ -386,7 +379,6 @@ if(MFEM_MGIS_HAVE_TFEL)
   # FiniteElementSpaceOrderingTest executable
   add_test_executable(FiniteElementSpaceOrderingTest)
   set(FiniteElementSpaceOrderingTestParameters
-      "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/mesh/cube.mesh"
       "--library" "$<TARGET_FILE:BehaviourTest>")
   add_test(NAME FiniteElementSpaceOrderingTest
            COMMAND ./FiniteElementSpaceOrderingTest
@@ -407,8 +399,6 @@ if(MFEM_MGIS_HAVE_TFEL)
   function(add_partial_quadrature_space_test behaviour internal_state_variable)
     set(test "PartialQuadratureSpaceTest-${behaviour}")
     set(params
-        "--mesh"
-        "${CMAKE_CURRENT_SOURCE_DIR}/mesh/cube.mesh"
         "--library"
         "$<TARGET_FILE:BehaviourTest>"
         "--behaviour"
@@ -435,7 +425,7 @@ if(MFEM_MGIS_HAVE_TFEL)
   # Helper function for PartialQuadratureSpaceTest2 cases
   function(add_partial_quadrature_space_test2)
     set(test "PartialQuadratureSpaceTest2")
-    set(params "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/mesh/cube.mesh")
+    set(params "")
     add_test(NAME ${test}
              COMMAND ./PartialQuadratureSpaceTest2 ${params} "--parallel" 0)
     if(MFEM_USE_MPI)
@@ -452,7 +442,7 @@ if(MFEM_MGIS_HAVE_TFEL)
   # Helper function for NonLinearEvolutionProblemPostProcessingsTest cases
   function(add_nonlinear_evolution_problem_post_processings_test)
     set(test "NonLinearEvolutionProblemPostProcessingsTest")
-    set(params "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/mesh/cube.mesh")
+    set(params "")
     add_test(NAME ${test}
              COMMAND ./NonLinearEvolutionProblemPostProcessingsTest ${params} "--parallel" 0)
     if(MFEM_USE_MPI)
@@ -469,7 +459,7 @@ if(MFEM_MGIS_HAVE_TFEL)
   # Helper function for UseMultiMaterialNonLinearIntegratorTest cases
   function(add_use_multi_material_non_linear_integrator_test)
     set(test "UseMultiMaterialNonLinearIntegratorTest")
-    set(params "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/mesh/cube.mesh")
+    set(params "")
     add_test(NAME ${test}
              COMMAND ./UseMultiMaterialNonLinearIntegratorTest ${params} "--parallel" 0)
     if(MFEM_USE_MPI)
@@ -486,8 +476,7 @@ if(MFEM_MGIS_HAVE_TFEL)
   # Helper function for AddBehaviourIntegratorTest cases
   function(add_add_behaviour_integrator_test)
     set(test "AddBehaviourIntegratorTest")
-    set(params "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/mesh/cube.mesh"
-             "--library" "$<TARGET_FILE:BehaviourTest>"
+    set(params "--library" "$<TARGET_FILE:BehaviourTest>"
              "--behaviour" "IsotropicLinearElasticity")
     add_test(NAME ${test}
              COMMAND ./AddBehaviourIntegratorTest ${params} "--parallel" 0)
@@ -507,8 +496,7 @@ if(MFEM_MGIS_HAVE_TFEL)
   # Helper function for MaterialQuantityProviderSearchTest cases
   function(add_material_quantity_provider_search_test)
     set(test "MaterialQuantityProviderSearchTest")
-    set(params "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/mesh/cube.mesh"
-               "--library" "$<TARGET_FILE:BehaviourTest>")
+    set(params "--library" "$<TARGET_FILE:BehaviourTest>")
     add_test(NAME ${test}
              COMMAND ./MaterialQuantityProviderSearchTest ${params} "--parallel" 0)
     set_property(TEST ${test} PROPERTY DEPENDS BehaviourTest)
@@ -548,8 +536,7 @@ if(MFEM_MGIS_HAVE_TFEL)
   # Helper function for ParaviewExportL2ProjectionTest cases
   function(add_paraview_export_l2_projection_test)
     set(test "ParaviewExportL2ProjectionTest")
-    set(params "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/mesh/cube.mesh"
-               "--library" "$<TARGET_FILE:BehaviourTest>")
+    set(params "--library" "$<TARGET_FILE:BehaviourTest>")
     add_test(NAME ${test}
              COMMAND ./ParaviewExportL2ProjectionTest ${params} "--parallel" 0)
     set_property(TEST ${test} PROPERTY DEPENDS BehaviourTest)
@@ -569,8 +556,7 @@ if(MFEM_MGIS_HAVE_TFEL)
   # Helper function for BehaviourIntegratorBaseTest cases
   function(add_behaviour_integrator_base_test)
     set(test "BehaviourIntegratorBaseTest")
-    set(params "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/mesh/cube.mesh"
-               "--library" "$<TARGET_FILE:BehaviourTest>")
+    set(params "--library" "$<TARGET_FILE:BehaviourTest>")
     add_test(NAME ${test}
              COMMAND ./BehaviourIntegratorBaseTest ${params} "--parallel" 0)
     set_property(TEST ${test} PROPERTY DEPENDS BehaviourTest)
@@ -589,8 +575,7 @@ if(MFEM_MGIS_HAVE_TFEL)
   # Helper function for AxisymmetricalCalculationsTest cases
   function(add_axisymmetrical_calculations_test)
     set(test "AxisymmetricalCalculationsTest")
-    set(params "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/mesh/annulus2d.msh"
-               "--library" "$<TARGET_FILE:BehaviourTest>")
+    set(params "--library" "$<TARGET_FILE:BehaviourTest>")
     add_test(NAME ${test}
              COMMAND ./AxisymmetricalCalculationsTest ${params} "--parallel" 0)
     set_property(TEST ${test} PROPERTY DEPENDS BehaviourTest)
@@ -609,8 +594,7 @@ if(MFEM_MGIS_HAVE_TFEL)
   # Helper function for BehaviourIntegratorCRTPBaseTest cases
   function(add_behaviour_integrator_crtp_base_test)
     set(test "BehaviourIntegratorCRTPBaseTest")
-    set(params "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/mesh/annulus2d.msh"
-               "--library" "$<TARGET_FILE:BehaviourTest>")
+    set(params "--library" "$<TARGET_FILE:BehaviourTest>")
     add_test(NAME ${test}
              COMMAND ./BehaviourIntegratorCRTPBaseTest ${params})
     set_property(TEST ${test} PROPERTY DEPENDS BehaviourTest)
@@ -646,8 +630,7 @@ if(MFEM_MGIS_HAVE_TFEL)
   # Helper function for MissingLinearSolverTest
   function(add_missing_linear_solver_test)
     set(test "MissingLinearSolverTest")
-    set(params "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/mesh/cube.mesh"
-               "--library" "$<TARGET_FILE:BehaviourTest>"
+    set(params "--library" "$<TARGET_FILE:BehaviourTest>"
                "--behaviour" "OrthotropicElasticity")
     add_test(NAME ${test} COMMAND ./MissingLinearSolverTest ${params}
                        "--parallel" "0")
@@ -756,7 +739,7 @@ if(MFEM_MGIS_HAVE_TFEL)
   # Helper function for StateManager cases
   function(add_state_manager_test)
     set(test "StateManagerTest")
-    set(params "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/mesh/cube.mesh")
+    set(params "")
     add_test(NAME ${test}
              COMMAND ./StateManagerTest ${params} "--parallel" 0)
     if(MFEM_USE_MPI)
@@ -810,8 +793,6 @@ if(MFEM_MGIS_HAVE_TFEL)
            internal_state_variable)
     set(test "PartialQuadratureFunctionTest-${behaviour}")
     set(params
-        "--mesh"
-        "${CMAKE_CURRENT_SOURCE_DIR}/mesh/cube.mesh"
         "--library"
         "$<TARGET_FILE:BehaviourTest>"
         "--behaviour"
@@ -837,8 +818,7 @@ if(MFEM_MGIS_HAVE_TFEL)
   # Helper function for StationaryNonLinearHeatTransferTest cases
   function(add_stationary_non_linear_heat_transfer_test nsolver)
     set(test "StationaryNonLinearHeatTransferTest-${nsolver}")
-    set(params "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/mesh/cube.mesh"
-        "--library" "$<TARGET_FILE:BehaviourTest>"
+    set(params "--library" "$<TARGET_FILE:BehaviourTest>"
         "--behaviour" "StationaryNonLinearHeatTransfer"
         "--linearsolver" "${nsolver}")
     add_test(NAME ${test} COMMAND ./StationaryNonLinearHeatTransferTest
@@ -980,16 +960,15 @@ if(MFEM_MGIS_HAVE_TFEL)
   # GetCoordinatesTest executable
   add_tfel_test_executable(GetCoordinatesTest)
 
-  # Helper function for GetCoordinatesTest cases
-  function(add_get_coordinates_test test mesh order)
-    set(params "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/${mesh}" "--order"
-               "${order}")
+  # Helper function for GetCoordinatesTest cases: the mesh is generated
+  function(add_get_coordinates_test test order)
+    set(params "--order" "${order}")
     add_test(NAME ${test} COMMAND ./GetCoordinatesTest ${params} "--parallel"
                                   "0")
   endfunction()
 
-  add_get_coordinates_test(GetCoordinatesTest mesh/cube2d.msh 1)
-  add_get_coordinates_test(GetCoordinatesTest2 mesh/cube2d.msh 2)
+  add_get_coordinates_test(GetCoordinatesTest 1)
+  add_get_coordinates_test(GetCoordinatesTest2 2)
 
   # ImplicitGradientRegularizationTest executable
   add_test_executable(ImplicitGradientRegularizationTest)
@@ -1093,8 +1072,7 @@ if(MFEM_MGIS_HAVE_TFEL)
   # Helper function for PredictionTest cases
   function(add_prediction_test test)
     add_test_executable(${test})
-    set(params "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/mesh/cube.mesh" "--library"
-               "$<TARGET_FILE:BehaviourTest>")
+    set(params "--library" "$<TARGET_FILE:BehaviourTest>")
     add_test(NAME ${test} COMMAND "./${test}" ${params} "--parallel" "0")
     set_property(TEST ${test} PROPERTY DEPENDS BehaviourTest)
     if(MFEM_USE_MPI)
@@ -1265,8 +1243,7 @@ if(MFEM_MGIS_HAVE_TFEL)
   # associated linear elasticity problem.
   add_test_executable(ImposedNormalDisplacementEvolutionTest)
   add_test(NAME ImposedNormalDisplacementEvolutionTest
-           COMMAND ./ImposedNormalDisplacementEvolutionTest "--mesh"
-                   "${CMAKE_CURRENT_SOURCE_DIR}/mesh/rectangle.msh" "--library"
+           COMMAND ./ImposedNormalDisplacementEvolutionTest "--library"
                    "$<TARGET_FILE:BehaviourTest>" "--behaviour"
                    IsotropicLinearElasticity "--parallel" "0" "--linearsolver"
                    "2")
@@ -1276,8 +1253,7 @@ if(MFEM_MGIS_HAVE_TFEL)
   # ImposedNormalDisplacementEvolutionTest, with the multi-point constraints
   # enforced by Lagrange multipliers.
   add_test(NAME ImposedNormalDisplacementEvolutionTestLM
-           COMMAND ./ImposedNormalDisplacementEvolutionTest "--mesh"
-                   "${CMAKE_CURRENT_SOURCE_DIR}/mesh/rectangle.msh" "--library"
+           COMMAND ./ImposedNormalDisplacementEvolutionTest "--library"
                    "$<TARGET_FILE:BehaviourTest>" "--behaviour"
                    IsotropicLinearElasticity "--parallel" "0" "--linearsolver"
                    "2" "--nonlinear-solver" "ConstrainedNewton" "--constraint-strategy"
@@ -1290,7 +1266,6 @@ if(MFEM_MGIS_HAVE_TFEL)
     # enforced by Lagrange multipliers.
     add_test(NAME ImposedNormalDisplacementEvolutionTestLMP
              COMMAND mpirun -n 2 ./ImposedNormalDisplacementEvolutionTest
-                     "--mesh" "${CMAKE_CURRENT_SOURCE_DIR}/mesh/rectangle.msh"
                      "--library" "$<TARGET_FILE:BehaviourTest>" "--behaviour"
                      IsotropicLinearElasticity "--parallel" "1" "--linearsolver"
                      "3" "--nonlinear-solver" "ConstrainedNewton" "--constraint-strategy"
@@ -1545,8 +1520,6 @@ if(MFEM_MGIS_HAVE_TFEL)
   # pressures.
   add_test_executable(FractureSurfaceTest)
   set(FractureSurfaceTestParameters
-      "--mesh"
-      "${CMAKE_CURRENT_SOURCE_DIR}/mesh/fracture2d.msh"
       "--library"
       "$<TARGET_FILE:BehaviourTest>"
       "--behaviour"
@@ -1796,8 +1769,6 @@ if(MFEM_MGIS_HAVE_TFEL)
   # the positive contact pressures.
   add_test_executable(RigidBodyUnilateralContactTest)
   set(RigidBodyUnilateralContactTestParameters
-      "--mesh"
-      "${CMAKE_CURRENT_SOURCE_DIR}/mesh/fracture2d.msh"
       "--library"
       "$<TARGET_FILE:BehaviourTest>"
       "--behaviour"
@@ -1844,8 +1815,6 @@ if(MFEM_MGIS_HAVE_TFEL)
   # parameter of the augmented Lagrangian law, see issue #547
   add_test_executable(RigidBodyFrictionModelTest)
   set(RigidBodyFrictionModelTestParameters
-      "--mesh"
-      "${CMAKE_CURRENT_SOURCE_DIR}/mesh/fracture2d.msh"
       "--library"
       "$<TARGET_FILE:BehaviourTest>"
       "--behaviour"
@@ -1983,8 +1952,6 @@ if(MFEM_MGIS_HAVE_TFEL)
   # Lagrangian method of Code_Aster R5.03.52 reproduced on this branch.
   add_test_executable(Cast3MCoulomb3DTest)
   set(Cast3MCoulomb3DTestParameters
-      "--mesh"
-      "${CMAKE_CURRENT_SOURCE_DIR}/mechanics/coulomb3d-block.msh"
       "--library"
       "$<TARGET_FILE:BehaviourTest>"
       "--behaviour"
@@ -2116,8 +2083,6 @@ if(MFEM_MGIS_HAVE_TFEL)
   # must match the ones recorded from Cast3M within the same tolerances.
   add_test_executable(Cast3MCoulomb3DMeshFloorTest)
   set(Cast3MCoulomb3DMeshFloorTestParameters
-      "--mesh"
-      "${CMAKE_CURRENT_SOURCE_DIR}/mechanics/coulomb3d-block.msh"
       "--library"
       "$<TARGET_FILE:BehaviourTest>"
       "--behaviour"
@@ -2303,8 +2268,6 @@ if(MFEM_MGIS_HAVE_TFEL)
   # solution of the associated uniaxial stress state.
   add_test_executable(NonZeroDirichletWithConstraintTest)
   set(NonZeroDirichletWithConstraintTestParameters
-      "--mesh"
-      "${CMAKE_CURRENT_SOURCE_DIR}/multi_point_constraints/dirichlet-plate.msh"
       "--library"
       "$<TARGET_FILE:BehaviourTest>"
       "--behaviour"
@@ -2336,8 +2299,7 @@ if(MFEM_MGIS_HAVE_TFEL)
   # and in parallel computations.
   add_test_executable(HybridConstraintStrategyTest)
   add_test(NAME HybridConstraintStrategyTest
-           COMMAND ./HybridConstraintStrategyTest "--mesh"
-                   "${CMAKE_CURRENT_SOURCE_DIR}/mesh/fracture2d.msh" "--library"
+           COMMAND ./HybridConstraintStrategyTest "--library"
                    "$<TARGET_FILE:BehaviourTest>" "--behaviour"
                    IsotropicLinearElasticity "--parallel" "0" "--linearsolver"
                    "2")
@@ -2348,8 +2310,7 @@ if(MFEM_MGIS_HAVE_TFEL)
     # strategies are hardcoded in the test, hence no --constraint-strategy
     # option is passed.
     add_test(NAME HybridConstraintStrategyTestP
-             COMMAND mpirun -n 2 ./HybridConstraintStrategyTest "--mesh"
-                     "${CMAKE_CURRENT_SOURCE_DIR}/mesh/fracture2d.msh" "--library"
+             COMMAND mpirun -n 2 ./HybridConstraintStrategyTest "--library"
                      "$<TARGET_FILE:BehaviourTest>" "--behaviour"
                      IsotropicLinearElasticity "--parallel" "1" "--linearsolver"
                      "3")
@@ -2365,8 +2326,6 @@ if(MFEM_MGIS_HAVE_TFEL)
   # implemented yet, see issue #543
   add_test_executable(StrategyParameterTest)
   set(StrategyParameterTestParameters
-      "--mesh"
-      "${CMAKE_CURRENT_SOURCE_DIR}/mesh/rectangle.msh"
       "--library"
       "$<TARGET_FILE:BehaviourTest>"
       "--behaviour"
@@ -2389,8 +2348,6 @@ if(MFEM_MGIS_HAVE_TFEL)
   # by another multi-point constraint or by an essential boundary condition
   add_test_executable(BoundaryConditionDisjointnessTest)
   set(BoundaryConditionDisjointnessTestParameters
-      "--mesh"
-      "${CMAKE_CURRENT_SOURCE_DIR}/mesh/rectangle.msh"
       "--library"
       "$<TARGET_FILE:BehaviourTest>"
       "--behaviour"
@@ -2417,8 +2374,6 @@ if(MFEM_MGIS_HAVE_TFEL)
   # passed
   add_tfel_test_executable(SetupConsistencyTest)
   set(SetupConsistencyTestParameters
-      "--mesh"
-      "${CMAKE_CURRENT_SOURCE_DIR}/mesh/rectangle.msh"
       "--library"
       "$<TARGET_FILE:BehaviourTest>"
       "--behaviour"
@@ -2441,8 +2396,6 @@ if(MFEM_MGIS_HAVE_TFEL)
   # names of the inner solvers reject the mismatching cases
   add_test_executable(NewtonSolverFacadeTest)
   set(NewtonSolverFacadeTestParameters
-      "--mesh"
-      "${CMAKE_CURRENT_SOURCE_DIR}/mesh/rectangle.msh"
       "--library"
       "$<TARGET_FILE:BehaviourTest>"
       "--behaviour"
@@ -2498,8 +2451,6 @@ if(MFEM_MGIS_HAVE_TFEL)
   # hypothesis changes the solution when the body is curved.
   add_test_executable(RigidBodyUnilateralContactMotionTest)
   set(RigidBodyUnilateralContactMotionTestParameters
-      "--mesh"
-      "${CMAKE_CURRENT_SOURCE_DIR}/mesh/fracture2d.msh"
       "--library"
       "$<TARGET_FILE:BehaviourTest>"
       "--behaviour"
@@ -2531,8 +2482,6 @@ if(MFEM_MGIS_HAVE_TFEL)
   # MotionTest and HertzTest variants.
   add_test_executable(RigidBodyUnilateralContactConsistentLinearizationTest)
   set(RigidBodyUnilateralContactConsistentLinearizationTestParameters
-      "--mesh"
-      "${CMAKE_CURRENT_SOURCE_DIR}/mesh/fracture2d.msh"
       "--library"
       "$<TARGET_FILE:BehaviourTest>"
       "--behaviour"
@@ -2558,8 +2507,6 @@ if(MFEM_MGIS_HAVE_TFEL)
   # parallel by the MotionTest and HertzTest variants.
   add_test_executable(RigidBodyUnilateralContactLargeRotationTest)
   set(RigidBodyUnilateralContactLargeRotationTestParameters
-      "--mesh"
-      "${CMAKE_CURRENT_SOURCE_DIR}/mesh/fracture2d.msh"
       "--library"
       "$<TARGET_FILE:BehaviourTest>"
       "--behaviour"
@@ -2638,8 +2585,6 @@ if(MFEM_MGIS_HAVE_TFEL)
   # same in the two resolutions.
   add_test_executable(RigidBodyUnilateralContactCurvatureTest)
   set(RigidBodyUnilateralContactCurvatureTestParameters
-      "--mesh"
-      "${CMAKE_CURRENT_SOURCE_DIR}/mesh/fracture2d.msh"
       "--library"
       "$<TARGET_FILE:BehaviourTest>"
       "--behaviour"
@@ -2700,8 +2645,6 @@ if(MFEM_MGIS_HAVE_TFEL)
   # per-node comparison is skipped.
   add_test_executable(RigidBodyFactoryTest)
   set(RigidBodyFactoryTestParameters
-      "--mesh"
-      "${CMAKE_CURRENT_SOURCE_DIR}/mesh/fracture2d.msh"
       "--library"
       "$<TARGET_FILE:BehaviourTest>"
       "--behaviour"
@@ -2748,8 +2691,6 @@ if(MFEM_MGIS_HAVE_TFEL)
   # defineRigidBody.
   add_test_executable(MeshRigidBodyContactTest)
   set(MeshRigidBodyContactTestParameters
-      "--mesh"
-      "${CMAKE_CURRENT_SOURCE_DIR}/mesh/fracture2d.msh"
       "--library"
       "$<TARGET_FILE:BehaviourTest>"
       "--behaviour"
@@ -2921,8 +2862,6 @@ if(MFEM_MGIS_HAVE_TFEL)
   # sums reduced over the processes.
   add_test_executable(RigidBodyUnilateralContactHertzTest3D)
   set(RigidBodyUnilateralContactHertzTest3DParameters
-      "--mesh"
-      "${CMAKE_CURRENT_SOURCE_DIR}/mechanics/hertz3d.msh"
       "--library"
       "$<TARGET_FILE:BehaviourTest>"
       "--behaviour"
@@ -2987,8 +2926,6 @@ if(MFEM_MGIS_HAVE_TFEL)
   # computations as well
   add_test_executable(PredictionWithConstraintsTest)
   set(PredictionWithConstraintsTestParameters
-      "--mesh"
-      "${CMAKE_CURRENT_SOURCE_DIR}/mesh/rectangle.msh"
       "--library"
       "$<TARGET_FILE:BehaviourTest>"
       "--behaviour"
@@ -3208,8 +3145,6 @@ if(MFEM_MGIS_HAVE_TFEL)
   # so that the local residual norms used to differ dramatically.
   add_tfel_test_executable(ParallelReferenceNormTest)
   set(ParallelReferenceNormTestParameters
-      "--mesh"
-      "${CMAKE_CURRENT_SOURCE_DIR}/mesh/fracture2d.msh"
       "--library"
       "$<TARGET_FILE:BehaviourTest>"
       "--behaviour"

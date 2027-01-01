@@ -30,7 +30,7 @@ int main(int argc, char** argv) {
   auto parameters = mfem_mgis::unit_tests::TestParameters{};
   // options treatment
   mfem_mgis::initialize(argc, argv);
-  mfem_mgis::unit_tests::parseCommandLineOptions(parameters, argc, argv);
+  mfem_mgis::unit_tests::parseCommandLineOptions(parameters, argc, argv, false);
   auto success = true;
   {
     // building the non linear problem
@@ -38,7 +38,7 @@ int main(int argc, char** argv) {
         mfem_mgis::construct<mfem_mgis::NonLinearEvolutionProblem>(
             ctx,
             mfem_mgis::Parameters{
-                {"MeshFileName", parameters.mesh_file},
+                {"MeshGenerator", mfem_mgis::unit_tests::cartesian_mesh_generator(3, {1.0, 1.0, 1.0}, {0.5, 0.5, 0.5}, {1, 1, 1})},
                 {"FiniteElementFamily", "H1"},
                 {"FiniteElementOrder", parameters.order},
                 {"UnknownsSize", dim},
@@ -79,29 +79,19 @@ int main(int argc, char** argv) {
     // boundary conditions
     // Determine the list of true (i.e. parallel conforming) essential
     // boundary dofs. In this example, the boundary conditions are defined by
-    // marking only boundary attribute 1 (xz0) 2 (xy0) and 5 (yz0) from the
-    // mesh as essential and converting it to a list of true dofs.
-    // In the mesh file, we have both an index and a name for physical entities
-    // :
-    //    $PhysicalNames
-    //    7
-    //    2 1 "xz0"
-    //    2 2 "xy0"
-    //    2 3 "yz1"
-    //    2 4 "xz1"
-    //    2 5 "yz0"
-    //    2 6 "xy1"
-    //    3 7 "mat"
-    //    $EndPhysicalNames
-    // Only the index is used in this C++ code for manipulating related dof.
+    // marking only the front boundary (attribute 2), the bottom boundary
+    // (attribute 1) and the left boundary (attribute 5) of the generated
+    // mesh as essential and converting it to a list of true dofs. The
+    // boundaries of a Cartesian mesh are named: 1 bottom, 2 front, 3 right,
+    // 4 rear, 5 left and 6 top.
     problem.addBoundaryCondition(
         ctx, make_unique<mfem_mgis::UniformDirichletBoundaryCondition>(
-                 ctx, problem.getFiniteElementDiscretization(), 1, 1) |
+                 ctx, problem.getFiniteElementDiscretization(), 2, 1) |
                  or_die) |
         or_die;
     problem.addBoundaryCondition(
         ctx, make_unique<mfem_mgis::UniformDirichletBoundaryCondition>(
-                 ctx, problem.getFiniteElementDiscretization(), 2, 2) |
+                 ctx, problem.getFiniteElementDiscretization(), 1, 2) |
                  or_die) |
         or_die;
     problem.addBoundaryCondition(

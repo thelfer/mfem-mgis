@@ -125,21 +125,21 @@ int main(int argc, char** argv) {
   auto parameters = mfem_mgis::unit_tests::TestParameters{};
   // options treatment
   mfem_mgis::initialize(argc, argv);
-  mfem_mgis::unit_tests::parseCommandLineOptions(parameters, argc, argv);
+  mfem_mgis::unit_tests::parseCommandLineOptions(parameters, argc, argv, false);
   auto success = true;
   // magnitude of the imposed pressure at the end of the ramp
   constexpr const auto p_final = mfem_mgis::real(0.1);
   constexpr const auto nbsteps = mfem_mgis::size_type{10};
   {
     // === first load case: the constraint is inactive ===
-    // a compressive pressure is imposed on the right boundary (attribute 3),
+    // a compressive pressure is imposed on the right boundary (attribute 2),
     // which pushes it inward, hence the gap n . u is negative everywhere and
     // the fracture surface constraint is inactive
     auto problem =
         mfem_mgis::construct<mfem_mgis::NonLinearEvolutionProblem>(
             ctx,
             mfem_mgis::Parameters{
-                {"MeshFileName", parameters.mesh_file},
+                {"MeshGenerator", mfem_mgis::unit_tests::cartesian_mesh_generator(2, {1.0, 1.0}, {0.5, 0.5}, {16, 16})},
                 {"FiniteElementFamily", "H1"},
                 {"FiniteElementOrder", parameters.order},
                 {"UnknownsSize", dim},
@@ -152,11 +152,11 @@ int main(int argc, char** argv) {
         or_die;
     addMaterial(ctx, problem, parameters) | or_die;
     // boundary condition: a uniform pressure is imposed on the right boundary
-    // (attribute 3). The pressure is compressive, i.e. it pushes the boundary
+    // (attribute 2). The pressure is compressive, i.e. it pushes the boundary
     // in the direction opposite to the outward normal
     problem.addBoundaryCondition(
         ctx, make_unique<mfem_mgis::UniformImposedPressureBoundaryCondition>(
-                 ctx, problem.getFiniteElementDiscretization(), 3,
+                 ctx, problem.getFiniteElementDiscretization(), 2,
                  [p_final](const mfem_mgis::real t) noexcept {
                    return p_final * t;
                  }, true) |
@@ -164,20 +164,20 @@ int main(int argc, char** argv) {
         or_die;
     // multi-point constraints:
     // - the normal displacement is constrained on the left boundary
-    //   (attribute 1) and on the bottom boundary (attribute 2), while the
+    //   (attribute 4) and on the bottom boundary (attribute 1), while the
     //   tangential displacement is free. These constraints remove the rigid
     //   body modes, which makes the problem well posed
     problem.addBoundaryCondition(
         ctx, "ImposedNormalDisplacement",
-        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 2}},
+        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{4, 1}},
                               {"Strategy", parameters.constraint_strategy}}) |
         or_die;
-    // - the fracture surface is imposed on the right boundary (attribute 3)
+    // - the fracture surface is imposed on the right boundary (attribute 2)
     auto fracture_surface =
         mfem_mgis::ConstraintFactory::get().generate(
             ctx, "FractureSurface", problem.getFiniteElementDiscretization(),
             mfem_mgis::Parameters{
-                {"Boundaries", mfem_mgis::list{3}},
+                {"Boundaries", mfem_mgis::list{2}},
                 {"Strategy", parameters.constraint_strategy}}) |
         or_die;
     auto* fs_ptr = dynamic_cast<mfem_mgis::FractureSurfaceConstraint*>(
@@ -276,7 +276,7 @@ int main(int argc, char** argv) {
   }
   {
     // === second load case: the constraint is active ===
-    // a compressive pressure is imposed on the top boundary (attribute 4): the
+    // a compressive pressure is imposed on the top boundary (attribute 3): the
     // Poisson effect pushes the right boundary outward, hence the fracture
     // surface constraint becomes active and the normal displacement vanishes
     // on the right boundary
@@ -284,7 +284,7 @@ int main(int argc, char** argv) {
         mfem_mgis::construct<mfem_mgis::NonLinearEvolutionProblem>(
             ctx,
             mfem_mgis::Parameters{
-                {"MeshFileName", parameters.mesh_file},
+                {"MeshGenerator", mfem_mgis::unit_tests::cartesian_mesh_generator(2, {1.0, 1.0}, {0.5, 0.5}, {16, 16})},
                 {"FiniteElementFamily", "H1"},
                 {"FiniteElementOrder", parameters.order},
                 {"UnknownsSize", dim},
@@ -299,7 +299,7 @@ int main(int argc, char** argv) {
     // boundary condition: a uniform pressure is imposed on the top boundary
     problem.addBoundaryCondition(
         ctx, make_unique<mfem_mgis::UniformImposedPressureBoundaryCondition>(
-                 ctx, problem.getFiniteElementDiscretization(), 4,
+                 ctx, problem.getFiniteElementDiscretization(), 3,
                  [p_final](const mfem_mgis::real t) noexcept {
                    return p_final * t;
                  }, true) |
@@ -308,14 +308,14 @@ int main(int argc, char** argv) {
     // multi-point constraints: as in the first load case
     problem.addBoundaryCondition(
         ctx, "ImposedNormalDisplacement",
-        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 2}},
+        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{4, 1}},
                               {"Strategy", parameters.constraint_strategy}}) |
         or_die;
     auto fracture_surface =
         mfem_mgis::ConstraintFactory::get().generate(
             ctx, "FractureSurface", problem.getFiniteElementDiscretization(),
             mfem_mgis::Parameters{
-                {"Boundaries", mfem_mgis::list{3}},
+                {"Boundaries", mfem_mgis::list{2}},
                 {"Strategy", parameters.constraint_strategy}}) |
         or_die;
     auto* fs_ptr = dynamic_cast<mfem_mgis::FractureSurfaceConstraint*>(
@@ -442,7 +442,7 @@ int main(int argc, char** argv) {
         mfem_mgis::construct<mfem_mgis::NonLinearEvolutionProblem>(
             ctx,
             mfem_mgis::Parameters{
-                {"MeshFileName", parameters.mesh_file},
+                {"MeshGenerator", mfem_mgis::unit_tests::cartesian_mesh_generator(2, {1.0, 1.0}, {0.5, 0.5}, {16, 16})},
                 {"FiniteElementFamily", "H1"},
                 {"FiniteElementOrder", parameters.order},
                 {"UnknownsSize", dim},
@@ -456,7 +456,7 @@ int main(int argc, char** argv) {
     addMaterial(ctx, problem, parameters) | or_die;
     problem.addBoundaryCondition(
         ctx, make_unique<mfem_mgis::UniformImposedPressureBoundaryCondition>(
-                 ctx, problem.getFiniteElementDiscretization(), 4,
+                 ctx, problem.getFiniteElementDiscretization(), 3,
                  [p_final](const mfem_mgis::real t) noexcept {
                    return p_final * t;
                  }, true) |
@@ -464,13 +464,13 @@ int main(int argc, char** argv) {
         or_die;
     problem.addBoundaryCondition(
         ctx, "ImposedNormalDisplacement",
-        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 2}},
+        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{4, 1}},
                               {"Strategy", parameters.constraint_strategy}}) |
         or_die;
     auto fracture_surface =
         mfem_mgis::make_unique<mfem_mgis::FractureSurfaceConstraint>(
             ctx, problem.getFiniteElementDiscretization(),
-            std::vector<mfem_mgis::size_type>{3}) |
+            std::vector<mfem_mgis::size_type>{2}) |
         or_die;
     fracture_surface->setStrategy(
         mfem_mgis::unit_tests::constraintStrategy(parameters));
@@ -596,7 +596,7 @@ int main(int argc, char** argv) {
         mfem_mgis::construct<mfem_mgis::NonLinearEvolutionProblem>(
             ctx,
             mfem_mgis::Parameters{
-                {"MeshFileName", parameters.mesh_file},
+                {"MeshGenerator", mfem_mgis::unit_tests::cartesian_mesh_generator(2, {1.0, 1.0}, {0.5, 0.5}, {16, 16})},
                 {"FiniteElementFamily", "H1"},
                 {"FiniteElementOrder", parameters.order},
                 {"UnknownsSize", dim},
@@ -610,7 +610,7 @@ int main(int argc, char** argv) {
     addMaterial(ctx, problem, parameters) | or_die;
     problem.addBoundaryCondition(
         ctx, make_unique<mfem_mgis::UniformImposedPressureBoundaryCondition>(
-                 ctx, problem.getFiniteElementDiscretization(), 4,
+                 ctx, problem.getFiniteElementDiscretization(), 3,
                  [p_final](const mfem_mgis::real t) noexcept {
                    return p_final * t;
                  }, true) |
@@ -618,13 +618,13 @@ int main(int argc, char** argv) {
         or_die;
     problem.addBoundaryCondition(
         ctx, "ImposedNormalDisplacement",
-        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 2}},
+        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{4, 1}},
                               {"Strategy", parameters.constraint_strategy}}) |
         or_die;
     auto fracture_surface =
         mfem_mgis::make_unique<mfem_mgis::FractureSurfaceConstraint>(
             ctx, problem.getFiniteElementDiscretization(),
-            std::vector<mfem_mgis::size_type>{3}) |
+            std::vector<mfem_mgis::size_type>{2}) |
         or_die;
     fracture_surface->setStrategy(
         mfem_mgis::unit_tests::constraintStrategy(parameters));

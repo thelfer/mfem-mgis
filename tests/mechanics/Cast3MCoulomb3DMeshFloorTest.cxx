@@ -150,7 +150,7 @@ namespace {
         mfem_mgis::construct<mfem_mgis::NonLinearEvolutionProblem>(
             ctx,
             mfem_mgis::Parameters{
-                {"MeshFileName", parameters.mesh_file},
+                {"MeshGenerator", mfem_mgis::unit_tests::cartesian_mesh_generator(3, {10.0, 10.0, 8.0}, {0.0, 5.0, 4.1}, {17, 17, 17})},
                 {"FiniteElementFamily", "H1"},
                 {"FiniteElementOrder", 1},
                 {"UnknownsSize", dim},
@@ -183,20 +183,20 @@ namespace {
                                               293.15) |
         or_die;
     // boundary conditions: the three components of the displacement are
-    // prescribed on the top face (attribute 2), as the CL2, CL3 and CL4
+    // prescribed on the top face (attribute 6), as the CL2, CL3 and CL4
     // blocks of the Cast3M test case completed by the DCL2 and DCL4
     // displacements
     problem.addBoundaryCondition(
         ctx, std::make_unique<mfem_mgis::UniformDirichletBoundaryCondition>(
-                 problem.getFiniteElementDiscretization(), 2, 0, ramp_x)) |
+                 problem.getFiniteElementDiscretization(), 6, 0, ramp_x)) |
         or_die;
     problem.addBoundaryCondition(
         ctx, std::make_unique<mfem_mgis::UniformDirichletBoundaryCondition>(
-                 problem.getFiniteElementDiscretization(), 2, 1)) |
+                 problem.getFiniteElementDiscretization(), 6, 1)) |
         or_die;
     problem.addBoundaryCondition(
         ctx, std::make_unique<mfem_mgis::UniformDirichletBoundaryCondition>(
-                 problem.getFiniteElementDiscretization(), 2, 2, ramp_z)) |
+                 problem.getFiniteElementDiscretization(), 6, 2, ramp_z)) |
         or_die;
     // the bottom face (attribute 1) lies on the rigid floor built from the
     // boundary of a mesh: the top face of the slab built by buildFloorMesh,
@@ -527,7 +527,8 @@ int main(int argc, char** argv) {
     }
   }
   mfem_mgis::unit_tests::parseCommandLineOptions(
-      parameters, static_cast<int>(test_argv.size()), test_argv.data());
+      parameters, static_cast<int>(test_argv.size()), test_argv.data(),
+      false);
   if (parameters.parallel != 0) {
 #ifdef MFEM_USE_MPI
     return run<true>(ctx, parameters, second_order);

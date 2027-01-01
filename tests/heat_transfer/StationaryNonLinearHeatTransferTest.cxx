@@ -29,7 +29,7 @@ int main(int argc, char** argv) {
   auto parameters = mfem_mgis::unit_tests::TestParameters{};
   // options treatment
   mfem_mgis::initialize(argc, argv);
-  mfem_mgis::unit_tests::parseCommandLineOptions(parameters, argc, argv);
+  mfem_mgis::unit_tests::parseCommandLineOptions(parameters, argc, argv, false);
   if (parameters.isv_name != nullptr) {
     mfem_mgis::abort("no internal state variable expected");
   }
@@ -37,7 +37,7 @@ int main(int argc, char** argv) {
   {
     // building the non linear problem
     mfem_mgis::NonLinearEvolutionProblem problem(
-        ctx, {{"MeshFileName", parameters.mesh_file},
+        ctx, {{"MeshGenerator", mfem_mgis::unit_tests::cartesian_mesh_generator(3, {1.0, 1.0, 1.0}, {0.5, 0.5, 0.5}, {1, 1, 1})},
               {"FiniteElementFamily", "H1"},
               {"FiniteElementOrder", parameters.order},
               {"UnknownsSize", 1},

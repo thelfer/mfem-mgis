@@ -61,10 +61,10 @@
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
 #include "MFEMMGIS/BoundaryConditions/UniformImposedPressureBoundaryCondition.hxx"
 #include "MFEMMGIS/BoundaryConditions/UniformHeatSourceBoundaryCondition.hxx"
+#include "MFEMMGIS/UnitTesting/UnitTestingUtilities.hxx"
 
 //! \brief parameters of the test
 struct {
-  const char* mesh_file = nullptr;
   const char* library = nullptr;
   int parallel = 0;
 } parameters;
@@ -166,7 +166,7 @@ struct AxisymmetricalCalculationsTest final : public tfel::tests::TestCase {
   buildDiscretization(mgis::Context& ctx) const {
     return mfem_mgis::construct<mfem_mgis::FiniteElementDiscretization>(
         ctx, mfem_mgis::Parameters{
-                 {"MeshFileName", std::string{parameters.mesh_file}},
+                 {"MeshGenerator", mfem_mgis::unit_tests::cartesian_mesh_generator(2, {1.0, 1.0}, {1.5, 0.5}, {4, 4})},
                  {"FiniteElementFamily", "H1"},
                  {"FiniteElementOrder", 1},
                  {"UnknownsSize", 2},
@@ -232,7 +232,7 @@ struct AxisymmetricalCalculationsTest final : public tfel::tests::TestCase {
     auto or_die = ctx.getThrowingFailureHandler();
     auto problem =
         construct<NonLinearEvolutionProblem>(
-            ctx, Parameters{{"MeshFileName", std::string{parameters.mesh_file}},
+            ctx, Parameters{{"MeshGenerator", mfem_mgis::unit_tests::cartesian_mesh_generator(2, {1.0, 1.0}, {1.5, 0.5}, {4, 4})},
                             {"FiniteElementFamily", "H1"},
                             {"FiniteElementOrder", 1},
                             {"UnknownsSize", 2},
@@ -332,7 +332,7 @@ struct AxisymmetricalCalculationsTest final : public tfel::tests::TestCase {
     auto or_die = ctx.getThrowingFailureHandler();
     auto problem =
         construct<NonLinearEvolutionProblem>(
-            ctx, Parameters{{"MeshFileName", std::string{parameters.mesh_file}},
+            ctx, Parameters{{"MeshGenerator", mfem_mgis::unit_tests::cartesian_mesh_generator(2, {1.0, 1.0}, {1.5, 0.5}, {4, 4})},
                             {"FiniteElementFamily", "H1"},
                             {"FiniteElementOrder", 1},
                             {"UnknownsSize", 1},
@@ -398,7 +398,7 @@ struct AxisymmetricalCalculationsTest final : public tfel::tests::TestCase {
     using namespace mfem_mgis;
     return construct<FiniteElementDiscretization>(
         ctx,
-        Parameters{{"MeshFileName", std::string{parameters.mesh_file}},
+        Parameters{{"MeshGenerator", mfem_mgis::unit_tests::cartesian_mesh_generator(2, {1.0, 1.0}, {1.5, 0.5}, {4, 4})},
                    {"FiniteElementFamily", "H1"},
                    {"FiniteElementOrder", 2},
                    {"UnknownsSize", 1},
@@ -1116,13 +1116,11 @@ int main(int argc, char** argv) {
   mfem_mgis::initialize(argc, argv);
   // options treatment
   mfem::OptionsParser args(argc, argv);
-  args.AddOption(&parameters.mesh_file, "-m", "--mesh", "Mesh file to use.");
   args.AddOption(&parameters.library, "-l", "--library", "Material library.");
   args.AddOption(&parameters.parallel, "-p", "--parallel",
                  "choose between serial (-p 0) and parallel (-p 1)");
   args.Parse();
-  if ((!args.Good()) || (parameters.mesh_file == nullptr) ||
-      (parameters.library == nullptr)) {
+  if ((!args.Good()) || (parameters.library == nullptr)) {
     args.PrintUsage(mfem_mgis::getOutputStream());
     mfem_mgis::abort(EXIT_FAILURE);
   }

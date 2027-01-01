@@ -36,13 +36,13 @@ int main(int argc, char** argv) {
   auto parameters = mfem_mgis::unit_tests::TestParameters{};
   // options treatment
   mfem_mgis::initialize(argc, argv);
-  mfem_mgis::unit_tests::parseCommandLineOptions(parameters, argc, argv);
+  mfem_mgis::unit_tests::parseCommandLineOptions(parameters, argc, argv, false);
   auto success = true;
   auto problem =
       mfem_mgis::construct<mfem_mgis::NonLinearEvolutionProblem>(
           ctx,
           mfem_mgis::Parameters{
-              {"MeshFileName", parameters.mesh_file},
+              {"MeshGenerator", mfem_mgis::unit_tests::cartesian_mesh_generator(2, {1.0, 1.0}, {0.5, 0.5}, {16, 16})},
               {"FiniteElementFamily", "H1"},
               {"FiniteElementOrder", parameters.order},
               {"UnknownsSize", dim},
@@ -108,19 +108,19 @@ int main(int argc, char** argv) {
   };
 
   // the contact is frictionless when the parameter is absent
-  check({{"Boundaries", mfem_mgis::list{4}}}, true, std::string{}, 0.0,
+  check({{"Boundaries", mfem_mgis::list{3}}}, true, std::string{}, 0.0,
         "AugmentedLagrangian");
   // the Coulomb friction model is accepted: the resolution method is
   // AugmentedLagrangian by default and the augmentation parameter of the
   // friction law is deduced from the stiffness of the nodes
-  check({{"Boundaries", mfem_mgis::list{4}},
+  check({{"Boundaries", mfem_mgis::list{3}},
          {"FrictionModel",
           mfem_mgis::dict{
               {"Coulomb",
                mfem_mgis::dict{{"FrictionCoefficient", 0.7}}}}}},
         true, "Coulomb", 0.7, "AugmentedLagrangian");
   // the friction resolution method is selected by the Method parameter
-  check({{"Boundaries", mfem_mgis::list{4}},
+  check({{"Boundaries", mfem_mgis::list{3}},
          {"FrictionModel",
           mfem_mgis::dict{
               {"Coulomb",
@@ -128,45 +128,45 @@ int main(int argc, char** argv) {
                                {"FrictionCoefficient", 0.7}}}}}},
         true, "Coulomb", 0.7, "AugmentedLagrangian");
   // the invalid forms
-  check({{"Boundaries", mfem_mgis::list{4}},
+  check({{"Boundaries", mfem_mgis::list{3}},
          {"FrictionModel",
           mfem_mgis::dict{
               {"Viscous", mfem_mgis::dict{{"FrictionCoefficient", 0.7}}}}}},
         false, std::string{}, 0.0, std::string{});
-  check({{"Boundaries", mfem_mgis::list{4}},
+  check({{"Boundaries", mfem_mgis::list{3}},
          {"FrictionModel", mfem_mgis::dict{{"Coulomb", mfem_mgis::dict{}}}}},
         false, std::string{}, 0.0, std::string{});
-  check({{"Boundaries", mfem_mgis::list{4}},
+  check({{"Boundaries", mfem_mgis::list{3}},
          {"FrictionModel",
           mfem_mgis::dict{{"Coulomb",
                            mfem_mgis::dict{{"Coefficient", 0.7}}}}}},
         false, std::string{}, 0.0, std::string{});
-  check({{"Boundaries", mfem_mgis::list{4}},
+  check({{"Boundaries", mfem_mgis::list{3}},
          {"FrictionModel",
           mfem_mgis::dict{
               {"Coulomb",
                mfem_mgis::dict{{"FrictionCoefficient", 0.7},
                                {"Other", 1.0}}}}}},
         false, std::string{}, 0.0, std::string{});
-  check({{"Boundaries", mfem_mgis::list{4}},
+  check({{"Boundaries", mfem_mgis::list{3}},
          {"FrictionModel",
           mfem_mgis::dict{
               {"Coulomb",
                mfem_mgis::dict{{"FrictionCoefficient", -0.5}}}}}},
         false, std::string{}, 0.0, std::string{});
-  check({{"Boundaries", mfem_mgis::list{4}},
+  check({{"Boundaries", mfem_mgis::list{3}},
          {"FrictionModel",
           mfem_mgis::dict{
               {"Coulomb",
                mfem_mgis::dict{{"FrictionCoefficient", 0.0}}}}}},
         false, std::string{}, 0.0, std::string{});
-  check({{"Boundaries", mfem_mgis::list{4}},
+  check({{"Boundaries", mfem_mgis::list{3}},
          {"FrictionModel",
           mfem_mgis::dict{
               {"Coulomb",
                mfem_mgis::dict{{"FrictionCoefficient", "x"}}}}}},
         false, std::string{}, 0.0, std::string{});
-  check({{"Boundaries", mfem_mgis::list{4}},
+  check({{"Boundaries", mfem_mgis::list{3}},
          {"FrictionModel", mfem_mgis::dict{{"Coulomb", 0.7}}},
          {"Extra", 1.0}},
         false, std::string{}, 0.0, std::string{});
@@ -175,7 +175,7 @@ int main(int argc, char** argv) {
   // stiffness of the contacted nodes and of their Coulomb bound, and this
   // key, required by the versions where it was mandatory, is now an unknown
   // parameter
-  check({{"Boundaries", mfem_mgis::list{4}},
+  check({{"Boundaries", mfem_mgis::list{3}},
          {"FrictionModel",
           mfem_mgis::dict{
               {"Coulomb",
@@ -184,14 +184,14 @@ int main(int argc, char** argv) {
         false, std::string{}, 0.0, std::string{});
   // an invalid Method value is rejected: the only valid method is the
   // augmented Lagrangian one
-  check({{"Boundaries", mfem_mgis::list{4}},
+  check({{"Boundaries", mfem_mgis::list{3}},
          {"FrictionModel",
           mfem_mgis::dict{
               {"Coulomb",
                mfem_mgis::dict{{"Method", "FrictionForce"},
                                {"FrictionCoefficient", 0.7}}}}}},
         false, std::string{}, 0.0, std::string{});
-  check({{"Boundaries", mfem_mgis::list{4}},
+  check({{"Boundaries", mfem_mgis::list{3}},
          {"FrictionModel",
           mfem_mgis::dict{
               {"Coulomb",
@@ -199,7 +199,7 @@ int main(int argc, char** argv) {
                                {"FrictionCoefficient", 0.7}}}}}},
         false, std::string{}, 0.0, std::string{});
   // a non-string Method value is rejected
-  check({{"Boundaries", mfem_mgis::list{4}},
+  check({{"Boundaries", mfem_mgis::list{3}},
          {"FrictionModel",
           mfem_mgis::dict{
               {"Coulomb",
@@ -209,7 +209,7 @@ int main(int argc, char** argv) {
   // the Regularized method of the Coulomb model of the first implementations
   // of this constraint is no longer valid: the regularization parameter is
   // an unknown parameter of the model
-  check({{"Boundaries", mfem_mgis::list{4}},
+  check({{"Boundaries", mfem_mgis::list{3}},
          {"FrictionModel",
           mfem_mgis::dict{
               {"Coulomb", mfem_mgis::dict{{"Method", "Regularized"},
@@ -220,13 +220,13 @@ int main(int argc, char** argv) {
   // #599): the Method parameter selects it,
   // the augmentation parameter of the augmented Lagrangian law is not
   // required, and the schedule parameters are optional
-  check({{"Boundaries", mfem_mgis::list{4}},
+  check({{"Boundaries", mfem_mgis::list{3}},
          {"FrictionModel",
           mfem_mgis::dict{
               {"Coulomb", mfem_mgis::dict{{"Method", "InteriorPoint"},
                                           {"FrictionCoefficient", 0.7}}}}}},
         true, "Coulomb", 0.7, "InteriorPoint", 0.0);
-  check({{"Boundaries", mfem_mgis::list{4}},
+  check({{"Boundaries", mfem_mgis::list{3}},
          {"FrictionModel",
           mfem_mgis::dict{
               {"Coulomb", mfem_mgis::dict{{"Method", "InteriorPoint"},
@@ -238,21 +238,21 @@ int main(int argc, char** argv) {
         true, "Coulomb", 0.7, "InteriorPoint", 0.0);
   // the augmented Lagrangian machinery is not part of the interior point
   // resolution: it is rejected
-  check({{"Boundaries", mfem_mgis::list{4}},
+  check({{"Boundaries", mfem_mgis::list{3}},
          {"FrictionModel",
           mfem_mgis::dict{
               {"Coulomb", mfem_mgis::dict{{"Method", "InteriorPoint"},
                                           {"FrictionCoefficient", 0.7},
                                           {"AugmentationParameter", 10.0}}}}}},
         false, std::string{}, 0.0, std::string{}, 0.0);
-  check({{"Boundaries", mfem_mgis::list{4}},
+  check({{"Boundaries", mfem_mgis::list{3}},
          {"FrictionModel",
           mfem_mgis::dict{
               {"Coulomb", mfem_mgis::dict{{"Method", "InteriorPoint"},
                                           {"FrictionCoefficient", 0.7},
                                           {"Acceleration", "None"}}}}}},
         false, std::string{}, 0.0, std::string{}, 0.0);
-  check({{"Boundaries", mfem_mgis::list{4}},
+  check({{"Boundaries", mfem_mgis::list{3}},
          {"FrictionModel",
           mfem_mgis::dict{
               {"Coulomb", mfem_mgis::dict{{"Method", "InteriorPoint"},
@@ -260,34 +260,34 @@ int main(int argc, char** argv) {
                                           {"UzawaTolerance", 1e-9}}}}}},
         false, std::string{}, 0.0, std::string{}, 0.0);
   // the friction coefficient remains required
-  check({{"Boundaries", mfem_mgis::list{4}},
+  check({{"Boundaries", mfem_mgis::list{3}},
          {"FrictionModel",
           mfem_mgis::dict{
               {"Coulomb", mfem_mgis::dict{{"Method", "InteriorPoint"}}}}}},
         false, std::string{}, 0.0, std::string{}, 0.0);
   // the schedule parameters are validated against their ranges
-  check({{"Boundaries", mfem_mgis::list{4}},
+  check({{"Boundaries", mfem_mgis::list{3}},
          {"FrictionModel",
           mfem_mgis::dict{
               {"Coulomb", mfem_mgis::dict{{"Method", "InteriorPoint"},
                                           {"FrictionCoefficient", 0.7},
                                           {"InteriorPointKappa", 1.5}}}}}},
         false, std::string{}, 0.0, std::string{}, 0.0);
-  check({{"Boundaries", mfem_mgis::list{4}},
+  check({{"Boundaries", mfem_mgis::list{3}},
          {"FrictionModel",
           mfem_mgis::dict{
               {"Coulomb", mfem_mgis::dict{{"Method", "InteriorPoint"},
                                           {"FrictionCoefficient", 0.7},
                                           {"InteriorPointMargin", 0.5}}}}}},
         false, std::string{}, 0.0, std::string{}, 0.0);
-  check({{"Boundaries", mfem_mgis::list{4}},
+  check({{"Boundaries", mfem_mgis::list{3}},
          {"FrictionModel",
           mfem_mgis::dict{
               {"Coulomb", mfem_mgis::dict{{"Method", "InteriorPoint"},
                                           {"FrictionCoefficient", 0.7},
                                           {"InteriorPointTheta", -1.0}}}}}},
         false, std::string{}, 0.0, std::string{}, 0.0);
-  check({{"Boundaries", mfem_mgis::list{4}},
+  check({{"Boundaries", mfem_mgis::list{3}},
          {"FrictionModel",
           mfem_mgis::dict{
               {"Coulomb",
@@ -295,7 +295,7 @@ int main(int argc, char** argv) {
                                {"FrictionCoefficient", 0.7},
                                {"InteriorPointBarrierStiffness", 2000.0}}}}}},
         true, "Coulomb", 0.7, "InteriorPoint", 0.0);
-  check({{"Boundaries", mfem_mgis::list{4}},
+  check({{"Boundaries", mfem_mgis::list{3}},
          {"FrictionModel",
           mfem_mgis::dict{
               {"Coulomb",
@@ -305,7 +305,7 @@ int main(int argc, char** argv) {
         false, std::string{}, 0.0, std::string{}, 0.0);
   // the interior point parameters are only meaningful for the interior
   // point resolution of the friction
-  check({{"Boundaries", mfem_mgis::list{4}},
+  check({{"Boundaries", mfem_mgis::list{3}},
          {"FrictionModel",
           mfem_mgis::dict{
               {"Coulomb",
@@ -313,7 +313,7 @@ int main(int argc, char** argv) {
                                {"FrictionCoefficient", 0.7},
                                {"InteriorPointBarrierStiffness", 2000.0}}}}}},
         false, std::string{}, 0.0, std::string{}, 0.0);
-  check({{"Boundaries", mfem_mgis::list{4}},
+  check({{"Boundaries", mfem_mgis::list{3}},
          {"FrictionModel",
           mfem_mgis::dict{
               {"Coulomb", mfem_mgis::dict{{"Method", "AugmentedLagrangian"},
@@ -328,7 +328,7 @@ int main(int argc, char** argv) {
                              const std::string& expected_message) {
     auto lctx = mfem_mgis::Context{};
     auto contact = mfem_mgis::RigidBodyUnilateralContact(
-        lctx, fed, {{"Body", body}, {"Boundaries", mfem_mgis::list{4}}});
+        lctx, fed, {{"Body", body}, {"Boundaries", mfem_mgis::list{3}}});
     auto coulomb = mfem_mgis::Parameters{{"FrictionCoefficient", 0.7}};
     coulomb.insert(mfem_mgis::throwing, options);
     const auto accepted = contact.setFrictionModel(

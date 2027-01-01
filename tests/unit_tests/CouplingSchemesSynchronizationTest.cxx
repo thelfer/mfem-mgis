@@ -32,8 +32,8 @@
 #include "MFEMMGIS/LoopCouplingScheme.hxx"
 #include "MFEMMGIS/IterativeCouplingScheme.hxx"
 #include "MFEMMGIS/AbstractCouplingSchemeConvergenceCriterion.hxx"
+#include "MFEMMGIS/UnitTesting/UnitTestingUtilities.hxx"
 
-const char* mesh_file = nullptr;
 
 //! \return the rank of the current process
 [[nodiscard]] static int getRank() noexcept {
@@ -206,7 +206,7 @@ struct CouplingSchemesSynchronizationTest final : public tfel::tests::TestCase {
       mfem_mgis::Context& ctx, const bool parallel) {
     using namespace mfem_mgis;
     auto mesh = construct<MeshDiscretization>(
-        ctx, Parameters{{"MeshFileName", mesh_file}, {"Parallel", parallel}});
+        ctx, Parameters {{"MeshGenerator", mfem_mgis::unit_tests::cartesian_mesh_generator(2, {1.0, 1.0}, {0.5, 0.5}, {30, 30})}, {"Parallel", parallel}});
     TFEL_TESTS_ASSERT(isValid(mesh));
     auto ps = make_unique<PhysicalSystem>(ctx, *mesh);
     TFEL_TESTS_ASSERT(isValid(ps));
@@ -222,9 +222,8 @@ int main(int argc, char** argv) {
   mfem_mgis::initialize(argc, argv);
   //
   mfem::OptionsParser args(argc, argv);
-  args.AddOption(&mesh_file, "-m", "--mesh", "Mesh file to use.");
   args.Parse();
-  if ((!args.Good()) || (mesh_file == nullptr)) {
+  if (!args.Good()) {
     args.PrintUsage(mfem_mgis::getOutputStream());
     mfem_mgis::abort(EXIT_FAILURE);
   }

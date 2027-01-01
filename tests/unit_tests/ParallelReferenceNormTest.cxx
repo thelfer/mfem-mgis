@@ -50,19 +50,17 @@
 mfem_mgis::unit_tests::TestParameters test_parameters;
 
 /*!
- * \brief an 8x8 mesh read from a file, partitioned so that the process 0
- * owns the elements whose centre lies left of x = 0.25 and the other
- * processes share the remaining ones: the partitioning is deliberately
- * unbalanced, so that the local residual norms differ from one process to
- * the other when the load is applied
+ * \brief a 16x16 Cartesian mesh generated with mfem::MakeCartesian2D,
+ * partitioned so that the process 0 owns the elements whose centre lies
+ * left of x = 0.25 and the other processes share the remaining ones: the
+ * partitioning is deliberately unbalanced, so that the local residual norms
+ * differ from one process to the other when the load is applied
  * \tparam parallel: boolean stating if the computation is parallel
- * \param[in] mesh_file: mesh file
  * \return the mesh
  */
 template <bool parallel>
-static std::shared_ptr<mfem_mgis::Mesh<parallel>> buildMesh(
-    const std::string& mesh_file) {
-  auto m = mfem::Mesh(mesh_file);
+static std::shared_ptr<mfem_mgis::Mesh<parallel>> buildMesh() {
+  auto m = mfem::Mesh::MakeCartesian2D(16, 16, mfem::Element::QUADRILATERAL);
 #ifdef MFEM_USE_MPI
   if constexpr (parallel) {
     const auto n = mfem::Mpi::WorldSize();
@@ -118,7 +116,7 @@ template <bool parallel>
 tfel::tests::TestResult ParallelReferenceNormTest::run(mgis::Context& ctx) {
   using namespace mfem_mgis;
   auto ofed = construct<FiniteElementDiscretization>(
-      ctx, buildMesh<parallel>(test_parameters.mesh_file),
+      ctx, buildMesh<parallel>(),
       Parameters{{"FiniteElementFamily", "H1"},
                  {"FiniteElementOrder", test_parameters.order},
                  {"UnknownsSize", 2}});
@@ -146,14 +144,14 @@ tfel::tests::TestResult ParallelReferenceNormTest::run(mgis::Context& ctx) {
   // the left boundary is clamped
   for (const size_type i : {0, 1}) {
     TFEL_TESTS_ASSERT(problem.addUniformDirichletBoundaryCondition(
-        ctx, Parameters{{"Boundary", 1}, {"Component", i}}));
+        ctx, Parameters{{"Boundary", 4}, {"Component", i}}));
   }
   // a pressure ramping with time is applied on the right boundary (attribute
-  // 3), which the unbalanced partitioning assigns almost entirely to the
+  // 2), which the unbalanced partitioning assigns almost entirely to the
   // process 1: the local residual norms used to differ dramatically
   TFEL_TESTS_ASSERT(problem.addBoundaryCondition(
       ctx, make_unique<UniformImposedPressureBoundaryCondition>(
-              ctx, problem.getFiniteElementDiscretization(), 3,
+              ctx, problem.getFiniteElementDiscretization(), 2,
               [](const real t) noexcept { return t; }, true)));
   unit_tests::setLinearSolver(may_abort, ctx, problem, test_parameters);
   TFEL_TESTS_ASSERT(problem.setSolverParameters(
@@ -193,7 +191,7 @@ int main(int argc, char** argv) {
   mfem_mgis::initialize(argc, argv);
   //
   mfem_mgis::unit_tests::parseCommandLineOptions(test_parameters, argc,
-                                                 argv);
+                                                 argv, false);
   //
   auto& m = tfel::tests::TestManager::getTestManager();
 #ifdef MFEM_USE_MPI

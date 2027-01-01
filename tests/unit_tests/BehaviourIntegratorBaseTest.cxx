@@ -31,9 +31,9 @@
 #include "MFEMMGIS/IsotropicTridimensionalStandardSmallStrainMechanicsBehaviourIntegrator.hxx"
 #include "MFEMMGIS/IsotropicTridimensionalStationaryNonLinearHeatTransferBehaviourIntegrator.hxx"
 #include "MFEMMGIS/TransientHeatTransferBehaviourIntegrator.hxx"
+#include "MFEMMGIS/UnitTesting/UnitTestingUtilities.hxx"
 
 struct {
-  const char* mesh_file = nullptr;
   const char* library = nullptr;
   int parallel = 0;
 } parameters;
@@ -87,7 +87,7 @@ struct BehaviourIntegratorBaseTest final : public tfel::tests::TestCase {
    */
   static mfem_mgis::Parameters getFiniteElementDiscretizationParameters(
       const int n) {
-    return {{"MeshFileName", parameters.mesh_file},
+    return {{"MeshGenerator", mfem_mgis::unit_tests::cartesian_mesh_generator(3, {1.0, 1.0, 1.0}, {0.5, 0.5, 0.5}, {1, 1, 1})},
             {"FiniteElementFamily", "H1"},
             {"FiniteElementOrder", 1},
             {"UnknownsSize", n},
@@ -204,12 +204,11 @@ int main(int argc, char** argv) {
   mfem_mgis::initialize(argc, argv);
   // options treatment
   mfem::OptionsParser args(argc, argv);
-  args.AddOption(&parameters.mesh_file, "-m", "--mesh", "Mesh file to use.");
   args.AddOption(&parameters.library, "-l", "--library", "Material library.");
   args.AddOption(&parameters.parallel, "-p", "--parallel",
                  "choose between serial (-p 0) and parallel (-p 1)");
   args.Parse();
-  if ((!args.Good()) || (parameters.mesh_file == nullptr) ||
+  if ((!args.Good()) ||
       (parameters.library == nullptr)) {
     args.PrintUsage(mfem_mgis::getOutputStream());
     mfem_mgis::abort(EXIT_FAILURE);

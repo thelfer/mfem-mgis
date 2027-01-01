@@ -21,11 +21,11 @@ int main(int argc, char** argv) {
   using namespace mfem_mgis;
   initialize(argc, argv);
   auto params = unit_tests::TestParameters{};
-  unit_tests::parseCommandLineOptions(params, argc, argv);
+  unit_tests::parseCommandLineOptions(params, argc, argv, false);
   auto ctx = Context{};
   auto or_die = ctx.getFatalFailureHandler();
   auto problem = construct<NonLinearEvolutionProblem>(
-                     ctx, Parameters{{"MeshFileName", params.mesh_file},
+                     ctx, Parameters {{"MeshGenerator", mfem_mgis::unit_tests::cartesian_mesh_generator(3, {1.0, 1.0, 1.0}, {0.5, 0.5, 0.5}, {1, 1, 1})},
                                      {"FiniteElementFamily", "H1"},
                                      {"FiniteElementOrder", 1},
                                      {"UnknownsSize", 3},
