@@ -105,32 +105,6 @@ namespace mfem_mgis {
     constexpr const auto clearance_cutoff_factor = real{10};
 
     /*!
-     * \brief extract the name of the friction resolution method from the
-     * friction model dictionary, without committing the friction state
-     * \param[in] throwing: dummy attribute to indicate that this function
-     * may throw an exception
-     * \param[in] fm: the friction model dictionary, value of the
-     * `FrictionModel` parameter
-     * \return the name of the resolution method, `AugmentedLagrangian` by
-     * default, or the empty string if the model name is not `Coulomb`, in
-     * which case `parseFrictionModel` reports the error
-     * \throws std::runtime_error if the dictionary has an unexpected shape
-     * or if the `Method` key is not a string
-     * \note this helper lets the constraint reject a resolution method before
-     * the friction state is committed, see `setFrictionModel`
-     */
-    std::string peekFrictionMethodName(attributes::Throwing throwing,
-                                       const Parameters& fm) {
-      const auto [model, model_parameters] = extractFactoryArgument(throwing, fm);
-      if (model != "Coulomb") {
-        return {};
-      }
-      return contains(model_parameters, "Method")
-                 ? get<std::string>(throwing, model_parameters, "Method")
-                 : std::string{"AugmentedLagrangian"};
-    }  // end of peekFrictionMethodName
-
-    /*!
      * \brief characteristic length of the contacted boundary: the largest
      * distance between two vertices of the boundary elements of the
      * contacted boundary attributes (an upper bound of their edge lengths).
@@ -911,16 +885,6 @@ namespace mfem_mgis {
     if (contains(params, "FrictionModel")) {
       this->parseFrictionModel(
           may_throw, get<Parameters>(may_throw, params, "FrictionModel"));
-      // the reduced SOCCP of the interior point contact resolution models a
-      // gap collocated at each node: it is rejected with the mortar
-      // discretization, whose gap is integrated over the contact elements,
-      // see issue #553
-      if (this->isMortar() &&
-          (this->friction_method == "InteriorPointContact")) {
-        raise("RigidBodyUnilateralContact: the mortar discretization does "
-              "not support the InteriorPointContact friction resolution "
-              "method, which models a per-node gap: see issue #553");
-      }
     }
     // the rigid body is built from the Body parameter, either by the
     // RigidBodyFactory or retrieved from the mesh discretization
@@ -1212,20 +1176,6 @@ namespace mfem_mgis {
   bool RigidBodyUnilateralContact::setFrictionModel(
       Context& ctx, const Parameters& fm) noexcept {
     try {
-      if (this->isMortar()) {
-        // the reduced SOCCP of the interior point contact resolution models
-        // a gap collocated at each node: it is rejected with the mortar
-        // discretization, whose gap is integrated over the contact elements,
-        // see issue #553. The method is read before the friction state is
-        // committed, so that a rejection leaves the constraint unchanged
-        if (peekFrictionMethodName(attributes::Throwing{}, fm) ==
-            "InteriorPointContact") {
-          raise("RigidBodyUnilateralContact::setFrictionModel: the mortar "
-                "discretization does not support the InteriorPointContact "
-                "friction resolution method, which models a per-node gap: "
-                "see issue #553");
-        }
-      }
       this->parseFrictionModel(attributes::Throwing{}, fm);
       return true;
     } catch (...) {
@@ -1401,19 +1351,6 @@ namespace mfem_mgis {
       raise("RigidBodyUnilateralContact::setDiscretization: the discretization "
             "shall be set before the rigid body is defined, the candidate "
             "rows being built with it");
-    }
-    // the reduced SOCCP of the interior point contact resolution models a gap
-    // collocated at each node: it is rejected with the mortar discretization,
-    // whose gap is integrated over the contact elements, see issue #553. The
-    // augmented Lagrangian and the interior point friction methods are
-    // supported: their node-based slip and tangential rows are consistent
-    // with the mortar normal rows
-    if ((d == mortar_discretization_name) && (this->hasFriction()) &&
-        (this->friction_method == "InteriorPointContact")) {
-      raise("RigidBodyUnilateralContact::setDiscretization: the mortar "
-            "discretization does not support the InteriorPointContact "
-            "friction resolution method, which models a per-node gap: "
-            "see issue #553");
     }
     this->discretization = d;
   }  // end of setDiscretization
@@ -4394,6 +4331,25 @@ namespace mfem_mgis {
           // not resolved yet: no contact load
           return true;
         }
+        if (this->isMortar()) {
+          // the mortar discretization: the contact load is the distributed
+          // reaction of the mortar rows mapped back to the structure, which
+          // the reduced SOCCP resolves, and not the collocated nodal loads
+          // below. The two coincide when the biorthogonality condition
+          // collapses the mortar rows to the nodal rows (flat patch), the
+          // distributed load being the one the equilibrium of the reduced
+          // SOCCP belongs to on a curved patch, see issue #637
+          if (this->ip_contact_mortar_load.Size() == 0) {
+            // not resolved yet: no contact load
+            return true;
+          }
+          const auto n_load = std::min(this->ip_contact_mortar_load.Size(),
+                                       residual.Size());
+          for (int i = 0; i != n_load; ++i) {
+            residual[i] += this->ip_contact_mortar_load[i];
+          }
+          return true;
+        }
         for (int r = 0; r != n_rows; ++r) {
           const auto P = this->ip_contact_normal_forces[r];
           const auto& n_r = this->row_normals[r];
@@ -4573,6 +4529,12 @@ namespace mfem_mgis {
       const real tol,
       InteriorPointContactResolution::Result& result) noexcept {
     try {
+      // the mortar discretization resolves the reduced SOCCP on the mortar
+      // rows, see resolveInteriorPointContactMortar and issue #637
+      if (this->isMortar()) {
+        return this->resolveInteriorPointContactMortar(
+            ctx, u, ls, A, res_primary, primary_dofs, tol, result);
+      }
       const auto dim = this->mesh_dimension;
       const auto n_rows = this->candidate_matrix->Height();
       // the primary index of each dof, indexed by the full dof number: -1
@@ -4810,6 +4772,259 @@ namespace mfem_mgis {
       return false;
     }
   }  // end of RigidBodyUnilateralContact::resolveInteriorPointContact
+
+  bool RigidBodyUnilateralContact::resolveInteriorPointContactMortar(
+      Context& ctx,
+      const mfem::Vector& u,
+      mfem::Solver& ls,
+      const mfem::Operator& A,
+      const mfem::Vector& res_primary,
+      const std::vector<int>& primary_dofs,
+      const real tol,
+      InteriorPointContactResolution::Result& result) noexcept {
+    try {
+      const auto dim = this->mesh_dimension;
+      const auto n_rows = this->candidate_matrix->Height();
+      // the reduced SOCCP of the mortar discretization is restricted to
+      // sequential computations: the mortar rows act on the degrees of
+      // freedom owned by the other processes in parallel computations, which
+      // the per-process SOCCP does not carry, see issue #637
+#ifdef MFEM_USE_MPI
+      if (this->comm != MPI_COMM_NULL) {
+        return ctx.registerErrorMessage(
+            "RigidBodyUnilateralContact::resolveInteriorPointContactMortar: "
+            "the mortar discretization does not support the interior point "
+            "contact resolution in parallel computations: the mortar rows "
+            "act on degrees of freedom owned by the other processes, see "
+            "issue #637");
+      }
+#endif /* MFEM_USE_MPI */
+      const auto* const A_sp = dynamic_cast<const mfem::SparseMatrix*>(&A);
+      if (A_sp == nullptr) {
+        return ctx.registerErrorMessage(
+            "RigidBodyUnilateralContact::resolveInteriorPointContactMortar: "
+            "the jacobian must be a sparse matrix");
+      }
+      // the primary index of each true degree of freedom: -1 when its
+      // displacement is imposed or when it is not a degree of freedom of this
+      // problem
+      std::vector<int> primary_of(this->candidate_matrix->Width(), -1);
+      for (std::size_t p = 0; p != primary_dofs.size(); ++p) {
+        primary_of[primary_dofs[p]] = static_cast<int>(p);
+      }
+      for (const auto dof : this->contact_essential_dofs) {
+        if (static_cast<std::size_t>(dof) < primary_of.size()) {
+          primary_of[dof] = -1;
+        }
+      }
+      // the integrated tangential rows of all the candidate rows: the active
+      // set and the stick states are inert under the reduced SOCCP
+      std::vector<std::vector<MortarTangentRow>> tangent_rows;
+      if (!this->computeMortarTangentRows(tangent_rows, true)) {
+        return ctx.registerErrorMessage(
+            "RigidBodyUnilateralContact::resolveInteriorPointContactMortar: "
+            "the integrated tangential rows could not be computed");
+      }
+      // the action of the normal rows at the current estimate and the
+      // weighted gap: the stored row gaps read row . u + G(u), G being the
+      // weighted gap, so G = row_gaps - row . u
+      mfem::Vector row_u(n_rows);
+      this->candidate_matrix->Mult(u, row_u);
+      // the candidate rows retained by the reduced SOCCP: the rows whose
+      // normal displacement is not wholly imposed and whose effective gap is
+      // within the clearance cutoff
+      std::vector<int> row_of;
+      std::vector<int> imposed_rows;
+      for (int r = 0; r != n_rows; ++r) {
+        // the normal row acts on a free degree of freedom with a significant
+        // entry: the normal force is not wholly the boundary reaction
+        auto is_free = false;
+        for (int j = 0; j != this->candidate_matrix->RowSize(r); ++j) {
+          const auto col = this->candidate_matrix->GetRowColumns(r)[j];
+          const auto v = this->candidate_matrix->GetRowEntries(r)[j];
+          if ((primary_of[col] != -1) &&
+              (std::abs(v) > discarded_component_tolerance)) {
+            is_free = true;
+            break;
+          }
+        }
+        if (!is_free) {
+          imposed_rows.push_back(r);
+          continue;
+        }
+        // the effective gap: the weighted gap divided by the nodal weight, a
+        // length as in the node-to-segment method, to which the clearance
+        // cutoff applies
+        const auto effective_gap =
+            (this->row_gaps[r] - row_u[r]) / this->row_scales[r];
+        if (effective_gap > this->clearance_cutoff) {
+          continue;
+        }
+        row_of.push_back(r);
+      }
+      // the rescaled contact rows and the gap-driven kinematic term: one
+      // normal row and dim - 1 tangential rows per retained candidate row
+      const auto n = static_cast<int>(row_of.size());
+      const auto nd = n * dim;
+      const auto N = A_sp->Height();
+      mfem::SparseMatrix B_t(nd, N);
+      mfem::Vector w_t(nd);
+      w_t = 0.0;
+      const auto mu = this->friction_coefficient;
+      for (int i = 0; i != n; ++i) {
+        const auto r = row_of[static_cast<std::size_t>(i)];
+        // the normal row: the opposite of the mortar normal row, which points
+        // from the structure into the rigid body: the contact action of the
+        // body on the structure pushes the node away from the body. The
+        // columns acting on the imposed degrees of freedom are dropped: their
+        // displacement is imposed
+        for (int j = 0; j != this->candidate_matrix->RowSize(r); ++j) {
+          const auto col = this->candidate_matrix->GetRowColumns(r)[j];
+          const auto pidx = primary_of[col];
+          if (pidx != -1) {
+            B_t.Add(i * dim + 0, pidx,
+                    -this->candidate_matrix->GetRowEntries(r)[j]);
+          }
+        }
+        // the weighted gap at the current estimate: the normal block of the
+        // kinematic equation
+        w_t[i * dim + 0] = this->row_gaps[r] - row_u[r];
+        // the tangential rows: the slip weighted against the dual shape
+        // functions, scaled by the friction coefficient as in the
+        // node-to-segment rows. The rows are folded in sequential
+        // computations: the weighted slip reads the action of the folded row
+        // minus the folded right-hand side
+        for (int k = 0; k != dim - 1; ++k) {
+          const auto& tangent_row =
+              tangent_rows[static_cast<std::size_t>(r)]
+                          [static_cast<std::size_t>(k)];
+          auto weighted_slip = -tangent_row.rhs;
+          for (const auto& [col, v] : tangent_row.entries) {
+            const auto pidx = primary_of[col];
+            if (pidx != -1) {
+              B_t.Add(i * dim + 1 + k, pidx, mu * v);
+              weighted_slip += v * u[col];
+            }
+          }
+          w_t[i * dim + 1 + k] = mu * weighted_slip;
+        }
+      }
+      // the resolution: the dimensionless problem, the Mehrotra path following
+      // and the mapping back are shared with the node-to-segment discretization
+      result = InteriorPointContactResolution::solveFromRows(
+          ctx, ls, *A_sp, res_primary, B_t, w_t, dim, mu, tol);
+      if (!result.failure.empty()) {
+        return ctx.registerErrorMessage(
+            "RigidBodyUnilateralContact::resolveInteriorPointContactMortar: " +
+            result.failure);
+      }
+      // the forces are scattered back to the candidate layout. The reaction
+      // normal component is conjugate to the weighted gap: the nodal normal
+      // force is lambda_i w_i, the reaction times the nodal weight of the dual
+      // basis. The friction force is the reaction tangential component, scaled
+      // by mu and by the nodal weight
+      const auto n_t = dim - 1;
+      this->ip_contact_stiffness = result.stiffness;
+      this->ip_contact_normal_forces.SetSize(n_rows);
+      this->ip_contact_friction_forces.SetSize(n_rows * n_t);
+      this->ip_contact_gaps.SetSize(n_rows);
+      this->ip_contact_slips.resize(n_rows);
+      this->ip_contact_normal_forces = 0.0;
+      this->ip_contact_friction_forces = 0.0;
+      this->ip_contact_gaps = 0.0;
+      // the displacement correction of the reduced SOCCP scattered to the true
+      // degrees of freedom: the gaps and the slips predicted by the linearized
+      // problem are stored at the corrected position, as in the node-to-segment
+      // discretization, so that areInteriorPointContactLawsSatisfied compares
+      // them to the collocated gaps and slips of the corrected estimate without
+      // a lag between the linearized problem and the law check
+      mfem::Vector du_true(this->candidate_matrix->Width());
+      du_true = 0.0;
+      for (int dof = 0; dof != this->candidate_matrix->Width(); ++dof) {
+        const auto p = primary_of[dof];
+        if ((p != -1) && (static_cast<std::size_t>(p) < result.du.Size())) {
+          du_true[dof] = result.du[p];
+        }
+      }
+      // the action of the normal rows on the correction: the effective gap at
+      // the corrected position reads the stored row gaps minus the row action
+      // at the current estimate minus the action of the correction
+      mfem::Vector row_du(n_rows);
+      this->candidate_matrix->Mult(du_true, row_du);
+      for (const auto r : imposed_rows) {
+        this->ip_contact_gaps[r] =
+            (this->row_gaps[r] - row_u[r] - row_du[r]) / this->row_scales[r];
+      }
+      auto maxima = std::array<real, 2>{};
+      for (int i = 0; i != n; ++i) {
+        const auto r = row_of[static_cast<std::size_t>(i)];
+        const auto rt = mfem::Vector(result.driver.rt.GetData() + i * dim, dim);
+        const auto wt = mfem::Vector(result.driver.wt.GetData() + i * dim, dim);
+        maxima[0] = std::max(maxima[0], static_cast<real>(result.P[i]));
+        maxima[1] = std::max(maxima[1], static_cast<real>(rt * wt));
+        // the nodal normal force: the reaction conjugate to the weighted gap
+        // times the nodal weight
+        this->ip_contact_normal_forces[r] =
+            result.P[i] * this->row_scales[r];
+        this->ip_contact_gaps[r] =
+            (this->row_gaps[r] - row_u[r] - row_du[r]) / this->row_scales[r];
+        // the friction force is the reaction tangential component, scaled by
+        // mu and by the nodal weight
+        for (int k = 0; k != n_t; ++k) {
+          this->ip_contact_friction_forces[static_cast<std::size_t>(r) * n_t +
+                                           static_cast<std::size_t>(k)] =
+              result.T[static_cast<std::size_t>(i) * n_t +
+                       static_cast<std::size_t>(k)] *
+              this->row_scales[r];
+        }
+        // the slip predicted by the linearized problem at the node, at the
+        // corrected position: the collocated slip of the node plus the
+        // correction of its degrees of freedom. The mortar weighted slip is
+        // integrated over the contact elements, while the law check measures
+        // the collocated slip computeSlip and removes its normal component:
+        // the collocated slip is the one the two can be consistent with, see
+        // issue #637
+        auto slip = this->computeSlip(r, u);
+        for (int d = 0; d != dim; ++d) {
+          const auto dof = this->row_dofs[r][d];
+          if ((dof >= 0) &&
+              (static_cast<std::size_t>(dof) < du_true.Size())) {
+            slip[d] += du_true[dof];
+          }
+        }
+        this->ip_contact_slips[r] = slip;
+      }
+      this->ip_contact_largest_force = maxima[0];
+      this->ip_contact_complementarity = maxima[1];
+      // the distributed contact load: the reaction of the mortar rows mapped
+      // back to the structure, B_t^T r, which is the load the equilibrium of
+      // the reduced SOCCP belongs to. It is scattered to the true degrees of
+      // freedom of the problem and enters the residual in place of the
+      // collocated nodal loads of the node-to-segment discretization, which
+      // it generalizes: the biorthogonality condition collapses the mortar
+      // rows to the nodal rows on a flat patch, where the two coincide, see
+      // addFrictionContribution and issue #637
+      this->ip_contact_mortar_load.SetSize(this->true_vsize);
+      this->ip_contact_mortar_load = 0.0;
+      if (result.load.Size() == primary_dofs.size()) {
+        for (std::size_t p = 0; p != primary_dofs.size(); ++p) {
+          const auto dof = primary_dofs[p];
+          if ((dof >= 0) && (static_cast<std::size_t>(dof) < this->true_vsize)) {
+            this->ip_contact_mortar_load[dof] = -result.load[p];
+          }
+        }
+      } else {
+        return ctx.registerErrorMessage(
+            "RigidBodyUnilateralContact::resolveInteriorPointContactMortar: "
+            "the resolved load and the primary degrees of freedom are "
+            "inconsistent");
+      }
+      return true;
+    } catch (...) {
+      std::ignore = registerExceptionInErrorBacktrace(ctx);
+      return false;
+    }
+  }  // end of RigidBodyUnilateralContact::resolveInteriorPointContactMortar
 
   bool RigidBodyUnilateralContact::areInteriorPointContactLawsSatisfied(
       const mfem::Vector& u, const real largest_displacement) const noexcept {

@@ -1754,7 +1754,8 @@ namespace mfem_mgis {
   }  // end of RigidBodyUnilateralContact::accumulateMortarCurvatureHessian
 
   bool RigidBodyUnilateralContact::computeMortarTangentRows(
-      std::vector<std::vector<MortarTangentRow>>& rows_out) const {
+      std::vector<std::vector<MortarTangentRow>>& rows_out,
+      const bool all_candidate_rows) const {
     // the tangential rows of the mortar discretization are integrated over
     // the contact elements containing the node, like the normal rows: the row
     // of the tangent direction `kappa` of the node `i` reads
@@ -1785,15 +1786,19 @@ namespace mfem_mgis {
       return std::binary_search(ess_sorted.begin(), ess_sorted.end(), col);
     };
     for (int r = 0; r != n_rows; ++r) {
-      // the candidate state may be incomplete: on the failure path of
-      // setRigidBody, the candidate matrix and the active set are restored
-      // empty while the node degrees of freedom are kept, see setRigidBody:
-      // a row whose active or friction status is missing carries no
-      // tangential row
-      if ((static_cast<std::size_t>(r) >= this->active_rows.size()) ||
-          (static_cast<std::size_t>(r) >= this->sticking_rows.size()) ||
-          (!this->active_rows[r]) || (this->sticking_rows[r] == 0)) {
-        continue;
+      if (!all_candidate_rows) {
+        // the candidate state may be incomplete: on the failure path of
+        // setRigidBody, the candidate matrix and the active set are restored
+        // empty while the node degrees of freedom are kept, see
+        // setRigidBody: a row whose active or friction status is missing
+        // carries no tangential row. Under the interior point contact
+        // resolution the active set and the stick states are inert and the
+        // states are not read, see the all_candidate_rows parameter
+        if ((static_cast<std::size_t>(r) >= this->active_rows.size()) ||
+            (static_cast<std::size_t>(r) >= this->sticking_rows.size()) ||
+            (!this->active_rows[r]) || (this->sticking_rows[r] == 0)) {
+          continue;
+        }
       }
       rows_out[r].resize(n_tan);
       for (int k = 0; k != n_tan; ++k) {

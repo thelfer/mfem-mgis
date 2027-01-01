@@ -1215,11 +1215,52 @@ namespace mfem_mgis {
       real scale = 0.0;
     };
     /*!
+     * \brief resolve the reduced SOCCP of the interior point contact resolution
+     * under the mortar discretization (issue #637)
+     * \param[in, out] ctx: execution context
+     * \param[in] u: current estimate of the unknowns
+     * \param[in] ls: linear solver for the structural tangent
+     * \param[in] A: the free structural tangent at the current iterate
+     * \param[in] res_primary: the structural residual without the contact
+     * loads, primary space
+     * \param[in] primary_dofs: primary degrees of freedom of the problem
+     * \param[in] tol: tolerance of the stopping test of the driver
+     * \param[out] result: the resolution result
+     * \return true on success
+     * \note this is the mortar counterpart of `resolveInteriorPointContact`:
+     * the normal block of the kinematic equation reads the action of the
+     * mortar rows, which is the weighted gap int Phi_i g_n dA at the current
+     * estimate, and the tangential blocks read the slip weighted against the
+     * dual shape functions, int Phi_i s dA. The normal force conjugate to
+     * the weighted gap is the nodal force lambda_i w_i. The essential columns
+     * of the rows are dropped: the displacement of the essential degrees of
+     * freedom is imposed. The method is restricted to sequential computations:
+     * the mortar rows of a parallel computation act on degrees of freedom
+     * owned by the other processes, which the per-process SOCCP does not
+     * carry, see issue #637
+     * \see resolveInteriorPointContact
+     */
+    [[nodiscard]] bool resolveInteriorPointContactMortar(
+        Context& ctx,
+        const mfem::Vector& u,
+        mfem::Solver& ls,
+        const mfem::Operator& A,
+        const mfem::Vector& res_primary,
+        const std::vector<int>& primary_dofs,
+        const real tol,
+        InteriorPointContactResolution::Result& result) noexcept;
+    /*!
      * \brief compute the integrated tangential rows of the sticking active
      * candidate rows of the mortar discretization
      * \param[out] rows_out: per candidate row, per tangent direction: the
      * integrated row. The rows of the nodes which are not active or which do
      * not stick are left empty
+     * \param[in] all_candidate_rows: compute the rows of all the candidate
+     * rows instead of the active sticking ones only. The interior point
+     * contact resolution (#637) resolves the contact membership by the path
+     * following of the reduced SOCCP: the active set and the stick states are
+     * inert, and the tangential rows of the candidate rows retained by the
+     * clearance cutoff are needed
      * \note this method is called by `rebuildExposedData` under the mortar
      * discretization and the augmented Lagrangian friction: the directions
      * whose row is empty are withheld, see `withheld_tangents`. It allocates:
@@ -1227,7 +1268,8 @@ namespace mfem_mgis {
      * callers instead of terminating the process
      */
     bool computeMortarTangentRows(
-        std::vector<std::vector<MortarTangentRow>>& rows_out) const;
+        std::vector<std::vector<MortarTangentRow>>& rows_out,
+        const bool all_candidate_rows = false) const;
     /*!
      * \brief set the rigid body and build the candidate rows
      * \param[in, out] ctx: execution context
@@ -2034,6 +2076,17 @@ namespace mfem_mgis {
     //! slip in the last linearized problem (scope 2), which is null if the
     //! contact laws are satisfied
     real ip_contact_complementarity = real{};
+    //! \brief distributed contact load resolved by the reduced SOCCP (scope 2)
+    //! under the mortar discretization (issue #637), in the true degree of
+    //! freedom numbering: the reaction of the mortar rows mapped back to the
+    //! structure, `B_t^T r`, which spreads the nodal reactions over the degrees
+    //! of freedom of the contact elements. It is the load the reduced SOCCP
+    //! balance belongs to, so it enters the residual in place of the collocated
+    //! nodal loads of the node-to-segment discretization, which coincide with
+    //! it when the biorthogonality condition collapses the mortar rows to the
+    //! nodal rows. Empty until the resolution runs, and under the
+    //! node-to-segment discretization
+    mutable mfem::Vector ip_contact_mortar_load;
     //! \brief the interior point friction unknown set of the last
     //! updateFrictionState call: when the set changes (a node comes into or
     //! leaves contact under compression), the enforcement records, built

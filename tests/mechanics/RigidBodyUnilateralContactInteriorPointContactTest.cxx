@@ -116,6 +116,14 @@ namespace mfem_mgis::unit_tests {
     auto contact = std::make_unique<RigidBodyUnilateralContact>(
         fed, std::vector<size_type>{1});
     contact->setStrategy(mfem_mgis::Strategy::LagrangeMultipliers);
+    // the contact discretization is selected by the --contact-discretization
+    // option (issue #637): the mortar discretization resolves the reduced
+    // SOCCP on the mortar rows, see resolveInteriorPointContactMortar. The
+    // contact patch is flat here: the biorthogonality condition collapses the
+    // mortar rows to the nodal rows of the node-to-segment discretization
+    if (std::string_view{parameters.discretization} == "Mortar") {
+      contact->setDiscretization("Mortar");
+    }
     // the friction model carries no augmentation parameter: the augmentation
     // of the augmented Lagrangian law is deduced from the stiffness of the
     // contacted nodes, and the augmented Lagrangian machinery is rejected

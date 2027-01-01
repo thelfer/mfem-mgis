@@ -137,6 +137,21 @@ add_test(NAME RigidBodyUnilateralContactInteriorPointContactTest
                  "--parallel" "0" "--linearsolver" "2")
 set_property(TEST RigidBodyUnilateralContactInteriorPointContactTest
              PROPERTY DEPENDS BehaviourTest)
+# RigidBodyUnilateralContactInteriorPointContactTestMortar: the same comparison
+# of the interior point resolution of the contact-friction SOCCP with the
+# augmented Lagrangian law, with the mortar discretization of the contact
+# constraint (issue #637): the reduced SOCCP is resolved on the mortar rows,
+# the normal block reading the weighted gap int Phi_i g_n dA and the
+# tangential blocks reading the weighted slip int Phi_i s dA. The contact patch
+# is flat: the biorthogonality condition collapses the mortar rows to the
+# nodal rows of the node-to-segment discretization
+add_test(NAME RigidBodyUnilateralContactInteriorPointContactTestMortar
+         COMMAND ./RigidBodyUnilateralContactInteriorPointContactTest
+                 ${RigidBodyUnilateralContactInteriorPointContactTestParameters}
+                 "--parallel" "0" "--linearsolver" "2"
+                 "--contact-discretization" "Mortar")
+set_property(TEST RigidBodyUnilateralContactInteriorPointContactTestMortar
+             PROPERTY DEPENDS BehaviourTest)
 # InteriorPointContactComparisonTest: comparison of the interior point
 # resolution of the contact with friction to the augmented Lagrangian method
 add_test_executable(InteriorPointContactComparisonTest)

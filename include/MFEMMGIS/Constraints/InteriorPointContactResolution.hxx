@@ -220,6 +220,50 @@ namespace mfem_mgis {
         const bool track = false,
         const std::size_t max_iter = 300);
     /*!
+     * \brief resolve the contact-friction SOCCP from rescaled contact rows
+     * \param[in, out] ctx: execution context
+     * \param[in] ls: linear solver for the structural tangent `A`, only used
+     * without contact row
+     * \param[in] A: the free structural tangent at the current iterate,
+     * `N x N`
+     * \param[in] res: the structural residual without the contact loads,
+     * `N` entries, solver convention (`f_int - f_ext`)
+     * \param[in, out] B_t: the rescaled contact rows, `(n d) x N`. They are
+     * finalized by this method
+     * \param[in, out] w_t: the gap-driven kinematic term, `n d` entries
+     * \param[in] d: cone dimension, mesh_dimension
+     * \param[in] mu: friction coefficient
+     * \param[in] tol: tolerance of the stopping test of the driver
+     * (equation (38) of the paper)
+     * \param[in] params: the Mehrotra heuristics
+     * \param[in] track: record the iteration trace of the driver
+     * \param[in] max_iter: maximum number of driver iterations
+     * \return the result: the reactions, the forces, the contact load and
+     * the displacement correction; on failure the outputs are empty and
+     * `failure` carries the reason
+     * \note this is the core of `solve` once the contact rows are built: the
+     * node-to-segment discretization builds collocated rows
+     * (`buildInteriorPointContactRows`), and the mortar discretization builds
+     * the rows reading the weighted gap and the weighted slip, see
+     * `RigidBodyUnilateralContact::resolveInteriorPointContact` and issue
+     * #637. A vanishing row count is not a failure: the resolution reduces to
+     * the free equilibrium correction `du = -A^-1 res`
+     * \see solve
+     */
+    [[nodiscard]] static Result solveFromRows(
+        Context& ctx,
+        mfem::Solver& ls,
+        const mfem::SparseMatrix& A,
+        const mfem::Vector& res,
+        mfem::SparseMatrix& B_t,
+        mfem::Vector& w_t,
+        const int d,
+        const real mu,
+        const real tol,
+        const InteriorPointContact::Parameters& params = {},
+        const bool track = false,
+        const std::size_t max_iter = 300);
+    /*!
      * \brief run the driver from several starting points, until one of them
      * leads to the solution
      *

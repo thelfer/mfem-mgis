@@ -250,31 +250,28 @@ namespace mfem_mgis {
     result.du = result.driver.du;
   }  // end of InteriorPointContactResolution::mapBack
 
-  InteriorPointContactResolution::Result InteriorPointContactResolution::solve(
+  InteriorPointContactResolution::Result
+  InteriorPointContactResolution::solveFromRows(
       Context& ctx,
       mfem::Solver& ls,
       const mfem::SparseMatrix& A,
       const mfem::Vector& res,
+      mfem::SparseMatrix& B_t,
+      mfem::Vector& w_t,
       const int d,
       const real mu,
-      const std::vector<mfem::Vector>& normals,
-      const std::vector<std::vector<int>>& node_dofs,
-      const std::vector<real>& gaps,
-      const std::vector<mfem::Vector>& slips,
       const real tol,
       const InteriorPointContact::Parameters& params,
       const bool track,
       const std::size_t max_iter) {
     Result result;
     const auto N = A.Height();
-    const auto n = static_cast<int>(normals.size());
+    const auto n = static_cast<int>(B_t.Height()) / d;
     if ((N <= 0) || (A.Width() != N) || (res.Size() != N) || (d <= 0) ||
-        (static_cast<int>(node_dofs.size()) != n) ||
-        (static_cast<int>(gaps.size()) != n) ||
-        (static_cast<int>(slips.size()) != n)) {
+        (B_t.Width() != N) || (w_t.Size() != B_t.Height())) {
       std::ignore = ctx.registerErrorMessage(
-          "InteriorPointContactResolution::solve: the sizes of A, res, "
-          "normals, node_dofs, gaps and slips are inconsistent");
+          "InteriorPointContactResolution::solveFromRows: the sizes of A, "
+          "res, B_t and w_t are inconsistent");
       result.failure = "invalid problem";
       return result;
     }
@@ -290,15 +287,6 @@ namespace mfem_mgis {
       rhs *= -1.0;
       ls.Mult(rhs, result.du);
       result.driver.converged = true;
-      return result;
-    }
-    // the rescaled rows and the gap-driven kinematic term
-    const auto nd = n * d;
-    mfem::SparseMatrix B_t(nd, N);
-    mfem::Vector w_t(nd);
-    if (!RigidBodyUnilateralContact::buildInteriorPointContactRows(
-            ctx, d, mu, normals, node_dofs, B_t, gaps, slips, w_t)) {
-      result.failure = "invalid rows";
       return result;
     }
     // the rows are accumulated with Add: they must be finalized before the
@@ -347,6 +335,47 @@ namespace mfem_mgis {
     mapBack(result, B_t, d, mu);
     result.stiffness = scaling.getStiffness();
     return result;
+  }  // end of InteriorPointContactResolution::solveFromRows
+
+  InteriorPointContactResolution::Result InteriorPointContactResolution::solve(
+      Context& ctx,
+      mfem::Solver& ls,
+      const mfem::SparseMatrix& A,
+      const mfem::Vector& res,
+      const int d,
+      const real mu,
+      const std::vector<mfem::Vector>& normals,
+      const std::vector<std::vector<int>>& node_dofs,
+      const std::vector<real>& gaps,
+      const std::vector<mfem::Vector>& slips,
+      const real tol,
+      const InteriorPointContact::Parameters& params,
+      const bool track,
+      const std::size_t max_iter) {
+    Result result;
+    const auto N = A.Height();
+    const auto n = static_cast<int>(normals.size());
+    if ((N <= 0) || (A.Width() != N) || (res.Size() != N) || (d <= 0) ||
+        (static_cast<int>(node_dofs.size()) != n) ||
+        (static_cast<int>(gaps.size()) != n) ||
+        (static_cast<int>(slips.size()) != n)) {
+      std::ignore = ctx.registerErrorMessage(
+          "InteriorPointContactResolution::solve: the sizes of A, res, "
+          "normals, node_dofs, gaps and slips are inconsistent");
+      result.failure = "invalid problem";
+      return result;
+    }
+    // the rescaled rows and the gap-driven kinematic term
+    const auto nd = n * d;
+    mfem::SparseMatrix B_t(nd, N);
+    mfem::Vector w_t(nd);
+    if (!RigidBodyUnilateralContact::buildInteriorPointContactRows(
+            ctx, d, mu, normals, node_dofs, B_t, gaps, slips, w_t)) {
+      result.failure = "invalid rows";
+      return result;
+    }
+    return solveFromRows(ctx, ls, A, res, B_t, w_t, d, mu, tol, params, track,
+                         max_iter);
   }  // end of InteriorPointContactResolution::solve
 
 }  // namespace mfem_mgis
