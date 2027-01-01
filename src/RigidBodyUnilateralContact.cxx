@@ -105,6 +105,32 @@ namespace mfem_mgis {
     constexpr const auto clearance_cutoff_factor = real{10};
 
     /*!
+     * \brief extract the name of the friction resolution method from the
+     * friction model dictionary, without committing the friction state
+     * \param[in] throwing: dummy attribute to indicate that this function
+     * may throw an exception
+     * \param[in] fm: the friction model dictionary, value of the
+     * `FrictionModel` parameter
+     * \return the name of the resolution method, `AugmentedLagrangian` by
+     * default, or the empty string if the model name is not `Coulomb`, in
+     * which case `parseFrictionModel` reports the error
+     * \throws std::runtime_error if the dictionary has an unexpected shape
+     * or if the `Method` key is not a string
+     * \note this helper lets the constraint reject a resolution method before
+     * the friction state is committed, see `setFrictionModel`
+     */
+    std::string peekFrictionMethodName(attributes::Throwing throwing,
+                                       const Parameters& fm) {
+      const auto [model, model_parameters] = extractFactoryArgument(throwing, fm);
+      if (model != "Coulomb") {
+        return {};
+      }
+      return contains(model_parameters, "Method")
+                 ? get<std::string>(throwing, model_parameters, "Method")
+                 : std::string{"AugmentedLagrangian"};
+    }  // end of peekFrictionMethodName
+
+    /*!
      * \brief characteristic length of the contacted boundary: the largest
      * distance between two vertices of the boundary elements of the
      * contacted boundary attributes (an upper bound of their edge lengths).
@@ -868,16 +894,11 @@ namespace mfem_mgis {
                 "'Mortar', see setDiscretization and issue #553");
     validator.validate(ctx, params) | or_raise;
     // the contact discretization is selected by the optional Discretization
-    // parameter: the mortar discretization is rejected when the friction
-    // model is present, as it does not handle friction yet, and in parallel
+    // parameter: the mortar discretization is rejected in parallel
     // computations, see setDiscretization and issue #553
     if (contains(params, "Discretization")) {
       const auto& discretization =
           get<std::string>(may_throw, params, "Discretization");
-      if ((discretization == "Mortar") && (contains(params, "FrictionModel"))) {
-        raise("RigidBodyUnilateralContact: the mortar discretization does "
-              "not handle friction yet, see issue #553");
-      }
       if ((discretization == "Mortar") &&
           (fed.describesAParallelComputation())) {
         raise("RigidBodyUnilateralContact: the mortar discretization does "
@@ -893,6 +914,16 @@ namespace mfem_mgis {
     if (contains(params, "FrictionModel")) {
       this->parseFrictionModel(
           may_throw, get<Parameters>(may_throw, params, "FrictionModel"));
+      // the reduced SOCCP of the interior point contact resolution models a
+      // gap collocated at each node: it is rejected with the mortar
+      // discretization, whose gap is integrated over the contact elements,
+      // see issue #553
+      if (this->isMortar() &&
+          (this->friction_method == "InteriorPointContact")) {
+        raise("RigidBodyUnilateralContact: the mortar discretization does "
+              "not support the InteriorPointContact friction resolution "
+              "method, which models a per-node gap: see issue #553");
+      }
     }
     // the rigid body is built from the Body parameter, either by the
     // RigidBodyFactory or retrieved from the mesh discretization
@@ -1185,8 +1216,18 @@ namespace mfem_mgis {
       Context& ctx, const Parameters& fm) noexcept {
     try {
       if (this->isMortar()) {
-        raise("RigidBodyUnilateralContact::setFrictionModel: the mortar "
-              "discretization does not handle friction yet, see issue #553");
+        // the reduced SOCCP of the interior point contact resolution models
+        // a gap collocated at each node: it is rejected with the mortar
+        // discretization, whose gap is integrated over the contact elements,
+        // see issue #553. The method is read before the friction state is
+        // committed, so that a rejection leaves the constraint unchanged
+        if (peekFrictionMethodName(attributes::Throwing{}, fm) ==
+            "InteriorPointContact") {
+          raise("RigidBodyUnilateralContact::setFrictionModel: the mortar "
+                "discretization does not support the InteriorPointContact "
+                "friction resolution method, which models a per-node gap: "
+                "see issue #553");
+        }
       }
       this->parseFrictionModel(attributes::Throwing{}, fm);
       return true;
@@ -1364,9 +1405,18 @@ namespace mfem_mgis {
             "shall be set before the rigid body is defined, the candidate "
             "rows being built with it");
     }
-    if ((d == mortar_discretization_name) && (this->hasFriction())) {
+    // the reduced SOCCP of the interior point contact resolution models a gap
+    // collocated at each node: it is rejected with the mortar discretization,
+    // whose gap is integrated over the contact elements, see issue #553. The
+    // augmented Lagrangian and the interior point friction methods are
+    // supported: their node-based slip and tangential rows are consistent
+    // with the mortar normal rows
+    if ((d == mortar_discretization_name) && (this->hasFriction()) &&
+        (this->friction_method == "InteriorPointContact")) {
       raise("RigidBodyUnilateralContact::setDiscretization: the mortar "
-            "discretization does not handle friction yet, see issue #553");
+            "discretization does not support the InteriorPointContact "
+            "friction resolution method, which models a per-node gap: "
+            "see issue #553");
     }
     this->discretization = d;
   }  // end of setDiscretization

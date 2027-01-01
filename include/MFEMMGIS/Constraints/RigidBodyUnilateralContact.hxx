@@ -124,10 +124,18 @@ namespace mfem_mgis {
    * condition `int Phi_i N_j = delta_ij int N_j`, as described in
    * Popp, Wohlmuth, Gee and Wall, "Dual quadratic mortar finite element
    * methods for 3D finite deformation contact", SIAM J. Sci. Comput., 2012,
-   * and in the dual mortar report of the bibliography. The mortar
-   * discretization does not handle friction yet: the `FrictionModel`
-   * parameter is rejected with it, and it is restricted to sequential
-   * computations.
+   * and in the dual mortar report of the bibliography. Friction is supported
+   * by the augmented Lagrangian and the interior point friction methods: the
+   * Coulomb bound reads the normal force carried by the node, and the
+   * stick/slip states, the slip and the tangential rows are the node-based
+   * ones of the node-to-segment discretization, which are exact when the
+   * contact normal is locally constant, i.e. identical to the weak tangential
+   * rows for the linear elements. The reduced SOCCP of the
+   * `InteriorPointContact` method, which models a gap collocated at each
+   * node, is rejected with the mortar discretization, and the mortar
+   * discretization is restricted to sequential computations: the weak
+   * tangential condition and the parallel computations are the follow-ups of
+   * issue #553.
    *
    * \warning the mortar rows act on the degrees of freedom of all the nodes
    * of the contact elements containing the node of the row: a contact
@@ -321,9 +329,9 @@ namespace mfem_mgis {
      * `LagrangeMultipliers`, see `AbstractConstraint::getStrategy`.
      * - `Discretization` (optional): the contact discretization,
      * `NodeToSegment` by default or `Mortar`, see the class documentation and
-     * `setDiscretization`. The mortar discretization is rejected when the
-     * `FrictionModel` parameter is present, as it does not handle friction
-     * yet, and in parallel computations
+     * `setDiscretization`. The mortar discretization is rejected in parallel
+     * computations and with the `InteriorPointContact` friction resolution
+     * method, see `setDiscretization`
      * \warning an exception is thrown if the `Body` parameter is missing, if
      * it is neither a dictionary nor a string, if the rigid body cannot be
      * built or found in the mesh discretization, if its spatial dimension
@@ -425,8 +433,9 @@ namespace mfem_mgis {
      * before the constraint is added to the problem
      * \warning an exception is thrown if `d` is neither `NodeToSegment` nor
      * `Mortar`, if the rigid body has already been defined, the candidate
-     * rows being built with it, or if the friction model is already set, the
-     * mortar discretization not handling friction yet, see issue #553
+     * rows being built with it, or if the friction resolution method is
+     * `InteriorPointContact`, the reduced SOCCP of which models a gap
+     * collocated at each node, see issue #553
      * \note the mortar discretization is restricted to sequential
      * computations: defining the rigid body fails in parallel computations,
      * see issue #553
@@ -447,6 +456,26 @@ namespace mfem_mgis {
      */
     [[nodiscard]] bool isMortar() const noexcept {
       return this->discretization == mortar_discretization_name;
+    }
+    /*!
+     * \brief scale of each candidate row, in the order of the candidate rows
+     * \return the scales: under the node-to-segment discretization, the norm
+     * of the boundary normal row of the node, i.e. the boundary element scale
+     * `h_i`; under the mortar discretization, the nodal weight `w_i` of the
+     * dual basis, the sum of the integrals of the primal shape functions of
+     * the node over the contact elements, see `buildMortarContactElements`
+     * \note the normal contact force carried by the node of a candidate row
+     * is the product of its multiplier by this scale, for a contact normal
+     * which is locally constant: the multiplier conjugate to an exposed row
+     * is the force recovered by
+     * `ConstrainedNewtonSolver::getLagrangeMultipliers`, divided by the norm of
+     * the exposed row, which is this scale under the node-to-segment
+     * discretization and the norm of the integrated row under the mortar
+     * discretization
+     * \see computeContactReaction
+     */
+    [[nodiscard]] const std::vector<real>& getRowScales() const noexcept {
+      return this->row_scales;
     }
     /*!
      * \brief set the friction model of the contact

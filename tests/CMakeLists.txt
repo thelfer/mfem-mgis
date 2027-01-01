@@ -1887,6 +1887,35 @@ if(MFEM_MGIS_HAVE_TFEL)
                    "LagrangeMultipliers")
   set_property(TEST RigidBodyUnilateralContactMortarHertzTestLM
                PROPERTY DEPENDS BehaviourTest)
+  # RigidBodyUnilateralContactMortarFrictionTest executable: checks the
+  # friction of the mortar discretization of the unilateral contact constraint
+  # (issue #553): the case of RigidBodyCoulombFrictionTest in two dimensions,
+  # an elastic block pressed on a flat rigid plane and sheared until it slips.
+  # For the flat plane and the linear elements, the contact normal is constant
+  # over each contact element: the biorthogonality condition collapses the
+  # mortar rows to the nodal rows of the node-to-segment discretization, and
+  # the two discretizations solve the same problem. The test compares the
+  # displacements and the contact reactions of the node-to-segment reference
+  # and of the mortar runs, with the augmented Lagrangian friction, the
+  # interior point friction and the elimination strategy, and checks that the
+  # friction is engaged and the normal multipliers are non negative. The test
+  # builds its own 8 x 8 mesh: the mesh parameter only satisfies the test
+  # command line. The test is sequential: the mortar discretization does not
+  # support parallel computations yet
+  add_test_executable(RigidBodyUnilateralContactMortarFrictionTest)
+  set(RigidBodyUnilateralContactMortarFrictionTestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/mesh/fracture2d.msh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity)
+  add_test(NAME RigidBodyUnilateralContactMortarFrictionTest
+           COMMAND ./RigidBodyUnilateralContactMortarFrictionTest
+                   ${RigidBodyUnilateralContactMortarFrictionTestParameters}
+                   "--parallel" "0" "--linearsolver" "2")
+  set_property(TEST RigidBodyUnilateralContactMortarFrictionTest
+               PROPERTY DEPENDS BehaviourTest)
   if(MFEM_USE_MPI)
     add_test(NAME RigidBodyUnilateralContactTestP
              COMMAND mpirun -n 2 ./RigidBodyUnilateralContactTest
