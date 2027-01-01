@@ -9,3 +9,4 @@ Theory manual
 
    constraint_enforcement.rst
    contact_friction.rst
+   fbar_regularization.rst
