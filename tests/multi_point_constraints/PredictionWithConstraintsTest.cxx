@@ -51,7 +51,7 @@
 #include "MFEMMGIS/UniformDirichletBoundaryCondition.hxx"
 #include "MFEMMGIS/UniformImposedPressureBoundaryCondition.hxx"
 #include "MFEMMGIS/Constraints/RigidBodyUnilateralContact.hxx"
-#include "UnitTestingUtilities.hxx"
+#include "MFEMMGIS/UnitTesting/UnitTestingUtilities.hxx"
 
 namespace {
 

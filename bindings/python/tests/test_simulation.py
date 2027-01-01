@@ -17,7 +17,7 @@ import numpy as np
 
 import mfem_mgis
 
-MESH_FILE = str(Path(__file__).resolve().parents[3] / "tests" / "cube2d.msh")
+MESH_FILE = str(Path(__file__).resolve().parents[3] / "tests" / "mesh" / "cube2d.msh")
 
 
 def build_problem():

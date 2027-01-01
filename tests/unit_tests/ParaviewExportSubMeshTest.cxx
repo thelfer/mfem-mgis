@@ -29,7 +29,7 @@
 #include "MFEMMGIS/PartialQuadratureFunction.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
 #include "MFEMMGIS/VTKExport.hxx"
-#include "UnitTestingUtilities.hxx"
+#include "MFEMMGIS/UnitTesting/UnitTestingUtilities.hxx"
 
 struct {
   const char* mesh_file = nullptr;

@@ -18,7 +18,7 @@
 #include "MFEMMGIS/PartialQuadratureFunction.hxx"
 #include "MFEMMGIS/L2Projection.hxx"
 #include "MFEMMGIS/LinearSolverFactory.hxx"
-#include "UnitTestingUtilities.hxx"
+#include "MFEMMGIS/UnitTesting/UnitTestingUtilities.hxx"
 
 struct TestParameters {
   const char* mesh_file = nullptr;

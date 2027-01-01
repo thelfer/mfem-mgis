@@ -44,7 +44,7 @@
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
 #include "MFEMMGIS/BoundaryConditions/UniformImposedPressureBoundaryCondition.hxx"
-#include "UnitTestingUtilities.hxx"
+#include "MFEMMGIS/UnitTesting/UnitTestingUtilities.hxx"
 
 //! \brief test parameters, filled by main
 mfem_mgis::unit_tests::TestParameters test_parameters;

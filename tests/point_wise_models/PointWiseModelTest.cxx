@@ -12,7 +12,7 @@
 #include "MGIS/Model/Model.hxx"
 #include "MGIS/Behaviour/Integrate.hxx"
 #include "MFEMMGIS/Material.hxx"
-#include "UnitTestingUtilities.hxx"
+#include "MFEMMGIS/UnitTesting/UnitTestingUtilities.hxx"
 
 struct TestParameters {
   const char* mesh_file = nullptr;

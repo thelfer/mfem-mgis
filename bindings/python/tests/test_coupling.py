@@ -28,7 +28,7 @@ import numpy as np
 import mfem_mgis
 import mgis.behaviour
 
-MESH_FILE = str(Path(__file__).resolve().parents[3] / "tests" / "cube2d.msh")
+MESH_FILE = str(Path(__file__).resolve().parents[3] / "tests" / "mesh" / "cube2d.msh")
 
 LIBRARY = os.environ.get("BEHAVIOUR_LIBRARY")
 
@@ -1138,7 +1138,8 @@ class DOFFunctionOnTwoMaterialsTest(unittest.TestCase):
 
     def setUp(self):
         self.ps = mfem_mgis.PhysicalSystem({
-            "MeshFileName": str(Path(MESH_FILE).parent
+            "MeshFileName": str(Path(__file__).resolve().parents[3]
+                                / "tests" / "unit_tests"
                                 / "quad-2-materials.mesh"),
             "NumberOfUniformRefinements": 1,
             "FiniteElementFamily": "H1",

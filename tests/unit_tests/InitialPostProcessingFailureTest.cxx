@@ -41,7 +41,7 @@
 #include "MFEMMGIS/Simulation.hxx"
 #include "MFEMMGIS/TimeIncrementComputerBase.hxx"
 #include "MFEMMGIS/PostProcessing/NonLinearEvolutionProblemPostProcessingBase.hxx"
-#include "UnitTestingUtilities.hxx"
+#include "MFEMMGIS/UnitTesting/UnitTestingUtilities.hxx"
 
 namespace mfem_mgis::unit_tests {
 

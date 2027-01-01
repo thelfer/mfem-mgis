@@ -35,8 +35,8 @@
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblemImplementation.hxx"
 #include "MFEMMGIS/Constraints/RigidBodyUnilateralContact.hxx"
-#include "GlobalRowTieConstraint.hxx"
-#include "UnitTestingUtilities.hxx"
+#include "MFEMMGIS/UnitTesting/GlobalRowTieConstraint.hxx"
+#include "MFEMMGIS/UnitTesting/UnitTestingUtilities.hxx"
 
 namespace mfem_mgis::unit_tests {
 

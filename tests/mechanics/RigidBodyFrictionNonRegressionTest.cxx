@@ -46,7 +46,7 @@
 #include "MFEMMGIS/Constraints/RigidBody/LineRigidBody2D.hxx"
 #include "MFEMMGIS/Constraints/RigidBody/CircleRigidBody2D.hxx"
 #include "MFEMMGIS/Constraints/RigidBody/PlaneRigidBody3D.hxx"
-#include "UnitTestingUtilities.hxx"
+#include "MFEMMGIS/UnitTesting/UnitTestingUtilities.hxx"
 
 namespace mfem_mgis::unit_tests {
 

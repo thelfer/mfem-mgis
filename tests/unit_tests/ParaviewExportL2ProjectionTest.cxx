@@ -24,7 +24,7 @@
 #include "mfem/general/optparser.hpp"
 #include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
-#include "UnitTestingUtilities.hxx"
+#include "MFEMMGIS/UnitTesting/UnitTestingUtilities.hxx"
 
 struct {
   const char* mesh_file = nullptr;

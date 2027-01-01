@@ -1,5 +1,5 @@
 /*!
- * \file   UnitTestingUtilities.hxx
+ * \file   tests/include/MFEMMGIS/UnitTesting/UnitTestingUtilities.hxx
  * \brief  This file declares some utilities shared by the unit tests
  * \author Thomas Helfer
  * \date   08/04/2021
