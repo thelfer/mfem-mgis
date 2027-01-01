@@ -2,7 +2,7 @@ ImposedPressureFiniteStrainTest
 ===============================
 
 The sources of this example live in mfem-mgis, in
-``tests/ImposedPressureFiniteStrainTest.cxx``.
+``tests/mechanics/ImposedPressureFiniteStrainTest.cxx``.
 
 Description:
 
@@ -28,5 +28,5 @@ Run the simulation
 .. code-block:: bash
 
    ./ImposedPressureFiniteStrainTest \
-       --mesh cube.mesh --library libBehaviourTest.so \
+       --mesh mesh/cube.mesh --library libBehaviourTest.so \
        --behaviour SaintVenantKirchhoffElasticityV2

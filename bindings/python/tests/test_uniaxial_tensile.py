@@ -302,7 +302,7 @@ class OrthotropicMaterialTest(unittest.TestCase):
     several orientations of the material."""
 
     # moduli along the three directions of orthotropy, see
-    # tests/OrthotropicElasticity.mfront
+    # tests/mfront/OrthotropicElasticity.mfront
     MODULI = (7.8e10, 2.64233e11, 3.32e11)
 
     def build_problem(self):

@@ -2,7 +2,7 @@ NewtonSolverFacadeTest
 ======================
 
 The sources of this example live in mfem-mgis, in
-``tests/NewtonSolverFacadeTest.cxx``.
+``tests/unit_tests/NewtonSolverFacadeTest.cxx``.
 
 Description:
 
@@ -22,7 +22,7 @@ Run the simulation
 
 .. code-block:: bash
 
-   ./NewtonSolverFacadeTest --mesh rectangle.msh \
+   ./NewtonSolverFacadeTest --mesh mesh/rectangle.msh \
        --library libBehaviourTest.so \
        --behaviour IsotropicLinearElasticity --parallel 0 \
        --linearsolver 2

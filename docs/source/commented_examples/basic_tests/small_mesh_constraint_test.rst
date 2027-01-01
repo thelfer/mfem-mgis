@@ -2,7 +2,7 @@ SmallMeshConstraintTest
 =======================
 
 The sources of this example live in mfem-mgis, in
-``tests/SmallMeshConstraintTest.cxx``.
+``tests/multi_point_constraints/SmallMeshConstraintTest.cxx``.
 
 Description:
 

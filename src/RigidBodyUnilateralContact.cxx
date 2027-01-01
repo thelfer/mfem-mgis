@@ -4468,7 +4468,7 @@ namespace mfem_mgis {
     // is positive): the force exerted by the rigid body on the structure is
     // the opposite of the accumulated conjugate forces, as checked against
     // the reactions recorded from the Cast3M test case Coulomb3D, see
-    // tests/Cast3MCoulomb3DTest.cxx
+    // tests/mechanics/Cast3MCoulomb3DTest.cxx
     reaction *= -1.0;
     return reaction;
   }  // end of RigidBodyUnilateralContact::computeContactReaction

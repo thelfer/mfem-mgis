@@ -2,7 +2,7 @@ Cast3MCoulomb3DTest
 ===================
 
 The sources of this test live in mfem-mgis, in
-``tests/Cast3MCoulomb3DTest.cxx``.
+``tests/mechanics/Cast3MCoulomb3DTest.cxx``.
 
 Description:
 
@@ -46,7 +46,7 @@ Run the simulation
 .. code-block:: bash
 
    ./Cast3MCoulomb3DTest \
-       --mesh coulomb3d-block.msh --library libBehaviourTest.so \
+       --mesh mechanics/coulomb3d-block.msh --library libBehaviourTest.so \
        --behaviour IsotropicLinearElasticity --parallel 0 \
        --linearsolver 2 --constraint-strategy LagrangeMultipliers
 

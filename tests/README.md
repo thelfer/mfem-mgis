@@ -1,5 +1,13 @@
-Mechanical tests
-================
+The sources of the tests are sorted in subdirectories, one per category
+of this document: ``mechanics``, ``multi_point_constraints``,
+``heat_transfer``, ``micromorphic_damage``, ``point_wise_models`` and
+``unit_tests``. Each mesh file lies in the directory of the tests which
+use it, except the meshes shared by several categories, which live in
+``mesh``. The MFront behaviours live in ``mfront`` and the reference
+files in ``references``.
+
+Mechanics
+=========
 
 - `UniaxialTensileTest`: a simple test on a unit cube to test various
   behaviours:
@@ -14,6 +22,112 @@ Mechanical tests
   solution gives the exact solution for a linear elastic material submitted
   to an external pressure.
 	   
+- `RigidBodyUnilateralContactTest`: this test checks the unilateral
+  contact of the top boundary of a unit square in the hypothesis of
+  plane strain on a flat rigid punch described by the implicit surface
+  `f(x, y, t) = 1 + g0 - v t - y`, descending with a constant speed. The
+  normal displacement is constrained on the left and bottom boundaries.
+  Before the contact the constraint is inactive and the solution vanishes;
+  once the punch has reached the top boundary the contact is active, the
+  normal displacement on the top boundary is equal to the gap and the
+  recovered Lagrange multipliers are positive.
+  The solution is compared with the analytical solutions of the associated
+  linear elasticity problems.
+- `RigidBodyUnilateralContactActiveSetTest`: this test moves a rigid body
+  closer to a unit square, and then away from it. It checks that the nodes in
+  traction are released and that the results do not depend on the previous
+  time steps, for a flat punch, a cylinder and a plane in contact with a
+  corner of the square. It also checks a side which does not face the rigid
+  body and a surface which is not defined everywhere.
+- `RigidBodyUnilateralContactMotionTest`: this test checks the unilateral
+  contact with a rigid body carrying a prescribed motion. The kinematics of
+  the moving bodies is first checked against hand-made values. A flat rigid
+  punch, modelled by a line translating downward, descends on the top
+  boundary of a unit square and the solution is compared with the
+  analytical solution. A circle translating downward indents the top
+  boundary: the nodal contact forces are positive, the nodes do not
+  penetrate the body at their deformed position, which is guaranteed by
+  default, where the gap is measured at the deformed position, and the
+  small strain solution differs from the default one. The motion can also
+  be added after the constraint has been added to the problem: the flat
+  punch of the first test is run again with the motion added afterwards
+  and the contact normal is refreshed, so that the solution still matches
+  the analytical solution.
+- `RigidBodyFactoryTest`: this test checks the rigid body infrastructure:
+  the `RigidBodyFactory` builds the six registered bodies from parameters
+  and refuses the unknown names and the invalid parameters; a rigid body
+  built by a time-independent implicit surface accepts a rigid-body motion,
+  while a time-dependent one refuses it; the type-erased handle shares the
+  body; a rigid body can be registered at the mesh discretization level
+  with `addRigidBody` and retrieved with `getRigidBody`; finally the
+  unilateral contact constraint is built by the `ConstraintFactory` from a
+  `Body` parameter, which is either a factory argument or the name of a
+  rigid body registered in the mesh discretization.
+- `RigidBodyUnilateralContactHertzTest`: this test checks the unilateral
+  contact of a rigid circular indenter descending with a constant speed, on
+  the top boundary of an elastic block in the hypothesis of plane strain,
+  against the analytical Hertz solutions. The indenter is defined in two
+  ways and the checks are run for every variant: a `CircleRigidBody2D`
+  built by the `RigidBodyFactory`, the descent being provided by the
+  `Motion` parameter of the body, and a `GeneralRigidBody2D` built by the
+  implicit surface of the indenter, the descent being encoded in the time
+  dependence of the surface. Exploiting the mirror symmetry about the
+  indenter axis, only the half-domain is modelled. The indentation is
+  prescribed through the motion of the indenter. The contact half-width is
+  fitted from the squared nodal contact forces and the total contact force,
+  recovered from the Lagrange multipliers of the active rows and doubled to
+  account for the symmetry, and the vertical displacement of the contacted
+  nodes are compared with the analytical relations, with a 5% relative
+  tolerance. In parallel computations, the displacement check is skipped and
+  the force-based checks are run on the sums reduced over the processes.
+- `RigidBodyUnilateralContactHertzTest3D`: the three dimensional counterpart
+  of the previous test, with a spherical indenter pressing on the top face
+  of an elastic block. The indenter is defined in the same two ways: a
+  `SphereRigidBody3D` built by the `RigidBodyFactory` or a
+  `GeneralRigidBody3D` built by the implicit surface of the indenter, and
+  the checks are run for every variant. Exploiting the mirror symmetries
+  about the indenter axis, only the quarter-domain is modelled. The total
+  contact force, obtained by multiplying the force summed over the modeled
+  quarter-domain by four, and the vertical displacement of the contacted
+  nodes are checked against the analytical Hertz relations of the prescribed
+  indentation depth, with a 5% relative tolerance. The main linear solver is
+  iterative, because the direct solvers need too much memory for this mesh;
+  the elimination linear solver is therefore set and the nonlinear tolerance
+  is relaxed.
+- `InteriorPointFrictionTest`: tests of the interior point resolution of
+  the Coulomb friction law (issue #599, scope 1): the configuration of the
+  barrier law of the ball section of the cone (tangential dimension, active
+  nodes, barrier parameter, schedule), its independence of the system of
+  units, the primal-dual linearization and the rejections.
+- `InteriorPointContactTest`: tests of the Mehrotra predictor-corrector
+  driver and of the cone helpers on manufactured states: the stopping test
+  blocks, the Jordan product, the cone determinant and the step bound to
+  the cone, the tangential norm.
+- `InteriorPointContactRowsTest`: tests of the interior point contact rows
+  in two and three dimensions: the normal rows, the tangent rows scaled by
+  the friction coefficient, the gap-driven kinematic term with the slip
+  projected on the tangent basis, and the invalid sizes.
+- `InteriorPointContactExtendedTest`: tests of the extended sparse coupled
+  system of the paper: its assembly, its parallel partition and the
+  parallel assembly of the extended blocks.
+- `InteriorPointContactResolutionTest`: tests of the resolution driver on
+  manufactured states: the mapping back of the SOCCP forces, the structures
+  which are only held by the contact, the units and the failures.
+- `InteriorPointContactParallelTestP`: the two-process agreement of the
+  parallel extended model with the sequential solution.
+- `RigidBodyUnilateralContactInteriorPointContactTest`: the constraint
+  dispatch of the full contact-friction interior point resolution (a block
+  pressed and sheared on a rigid plane), against the augmented Lagrangian
+  reference of the same problem.
+- `InteriorPointContactComparisonTest`: comparison of the full
+  contact-friction interior point resolution to the augmented Lagrangian
+  law, for several units, bodies and boundary conditions (sequential and
+  three processes).
+- `ContactFrictionExtraRowsTest`: the remote-column numbering regression of
+  the extra rows path with the interior point friction unknowns
+  (sequential, two and three processes): a frictional contact block tied
+  through a global row owned by the second process.
+
 Multi-point constraints
 =======================
 
@@ -129,116 +243,10 @@ Multi-point constraints
   strategy. The entries of the constraint rows are proportional to the area of
   the faces, hence they are compared to the norm of the row and not to an
   absolute threshold nor to the largest entry of the constraint matrix.
-- `RigidBodyUnilateralContactTest`: this test checks the unilateral
-  contact of the top boundary of a unit square in the hypothesis of
-  plane strain on a flat rigid punch described by the implicit surface
-  `f(x, y, t) = 1 + g0 - v t - y`, descending with a constant speed. The
-  normal displacement is constrained on the left and bottom boundaries.
-  Before the contact the constraint is inactive and the solution vanishes;
-  once the punch has reached the top boundary the contact is active, the
-  normal displacement on the top boundary is equal to the gap and the
-  recovered Lagrange multipliers are positive.
-  The solution is compared with the analytical solutions of the associated
-  linear elasticity problems.
-- `RigidBodyUnilateralContactActiveSetTest`: this test moves a rigid body
-  closer to a unit square, and then away from it. It checks that the nodes in
-  traction are released and that the results do not depend on the previous
-  time steps, for a flat punch, a cylinder and a plane in contact with a
-  corner of the square. It also checks a side which does not face the rigid
-  body and a surface which is not defined everywhere.
-- `RigidBodyUnilateralContactMotionTest`: this test checks the unilateral
-  contact with a rigid body carrying a prescribed motion. The kinematics of
-  the moving bodies is first checked against hand-made values. A flat rigid
-  punch, modelled by a line translating downward, descends on the top
-  boundary of a unit square and the solution is compared with the
-  analytical solution. A circle translating downward indents the top
-  boundary: the nodal contact forces are positive, the nodes do not
-  penetrate the body at their deformed position, which is guaranteed by
-  default, where the gap is measured at the deformed position, and the
-  small strain solution differs from the default one. The motion can also
-  be added after the constraint has been added to the problem: the flat
-  punch of the first test is run again with the motion added afterwards
-  and the contact normal is refreshed, so that the solution still matches
-  the analytical solution.
-- `RigidBodyFactoryTest`: this test checks the rigid body infrastructure:
-  the `RigidBodyFactory` builds the six registered bodies from parameters
-  and refuses the unknown names and the invalid parameters; a rigid body
-  built by a time-independent implicit surface accepts a rigid-body motion,
-  while a time-dependent one refuses it; the type-erased handle shares the
-  body; a rigid body can be registered at the mesh discretization level
-  with `addRigidBody` and retrieved with `getRigidBody`; finally the
-  unilateral contact constraint is built by the `ConstraintFactory` from a
-  `Body` parameter, which is either a factory argument or the name of a
-  rigid body registered in the mesh discretization.
-- `RigidBodyUnilateralContactHertzTest`: this test checks the unilateral
-  contact of a rigid circular indenter descending with a constant speed, on
-  the top boundary of an elastic block in the hypothesis of plane strain,
-  against the analytical Hertz solutions. The indenter is defined in two
-  ways and the checks are run for every variant: a `CircleRigidBody2D`
-  built by the `RigidBodyFactory`, the descent being provided by the
-  `Motion` parameter of the body, and a `GeneralRigidBody2D` built by the
-  implicit surface of the indenter, the descent being encoded in the time
-  dependence of the surface. Exploiting the mirror symmetry about the
-  indenter axis, only the half-domain is modelled. The indentation is
-  prescribed through the motion of the indenter. The contact half-width is
-  fitted from the squared nodal contact forces and the total contact force,
-  recovered from the Lagrange multipliers of the active rows and doubled to
-  account for the symmetry, and the vertical displacement of the contacted
-  nodes are compared with the analytical relations, with a 5% relative
-  tolerance. In parallel computations, the displacement check is skipped and
-  the force-based checks are run on the sums reduced over the processes.
-- `RigidBodyUnilateralContactHertzTest3D`: the three dimensional counterpart
-  of the previous test, with a spherical indenter pressing on the top face
-  of an elastic block. The indenter is defined in the same two ways: a
-  `SphereRigidBody3D` built by the `RigidBodyFactory` or a
-  `GeneralRigidBody3D` built by the implicit surface of the indenter, and
-  the checks are run for every variant. Exploiting the mirror symmetries
-  about the indenter axis, only the quarter-domain is modelled. The total
-  contact force, obtained by multiplying the force summed over the modeled
-  quarter-domain by four, and the vertical displacement of the contacted
-  nodes are checked against the analytical Hertz relations of the prescribed
-  indentation depth, with a 5% relative tolerance. The main linear solver is
-  iterative, because the direct solvers need too much memory for this mesh;
-  the elimination linear solver is therefore set and the nonlinear tolerance
-  is relaxed.
 - `UniformNormalDisplacementConstraintTest`: this test checks the uniform
   normal displacement constraint when it carries non uniform forces, on
   two faces of a cube and in a spherical cavity. In parallel computations,
   some processes have no node on the constrained faces.
-- `InteriorPointFrictionTest`: tests of the interior point resolution of
-  the Coulomb friction law (issue #599, scope 1): the configuration of the
-  barrier law of the ball section of the cone (tangential dimension, active
-  nodes, barrier parameter, schedule), its independence of the system of
-  units, the primal-dual linearization and the rejections.
-- `InteriorPointContactTest`: tests of the Mehrotra predictor-corrector
-  driver and of the cone helpers on manufactured states: the stopping test
-  blocks, the Jordan product, the cone determinant and the step bound to
-  the cone, the tangential norm.
-- `InteriorPointContactRowsTest`: tests of the interior point contact rows
-  in two and three dimensions: the normal rows, the tangent rows scaled by
-  the friction coefficient, the gap-driven kinematic term with the slip
-  projected on the tangent basis, and the invalid sizes.
-- `InteriorPointContactExtendedTest`: tests of the extended sparse coupled
-  system of the paper: its assembly, its parallel partition and the
-  parallel assembly of the extended blocks.
-- `InteriorPointContactResolutionTest`: tests of the resolution driver on
-  manufactured states: the mapping back of the SOCCP forces, the structures
-  which are only held by the contact, the units and the failures.
-- `InteriorPointContactParallelTestP`: the two-process agreement of the
-  parallel extended model with the sequential solution.
-- `RigidBodyUnilateralContactInteriorPointContactTest`: the constraint
-  dispatch of the full contact-friction interior point resolution (a block
-  pressed and sheared on a rigid plane), against the augmented Lagrangian
-  reference of the same problem.
-- `InteriorPointContactComparisonTest`: comparison of the full
-  contact-friction interior point resolution to the augmented Lagrangian
-  law, for several units, bodies and boundary conditions (sequential and
-  three processes).
-- `ContactFrictionExtraRowsTest`: the remote-column numbering regression of
-  the extra rows path with the interior point friction unknowns
-  (sequential, two and three processes): a frictional contact block tied
-  through a global row owned by the second process.
-
 Heat transfer
 =============
 

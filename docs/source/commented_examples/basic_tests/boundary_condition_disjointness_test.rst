@@ -2,7 +2,7 @@ BoundaryConditionDisjointnessTest
 =================================
 
 The sources of this example live in mfem-mgis, in
-``tests/BoundaryConditionDisjointnessTest.cxx``.
+``tests/multi_point_constraints/BoundaryConditionDisjointnessTest.cxx``.
 
 Description:
 
@@ -21,7 +21,7 @@ Run the simulation
 .. code-block:: bash
 
    ./BoundaryConditionDisjointnessTest \
-       --mesh rectangle.msh --library libBehaviourTest.so \
+       --mesh mesh/rectangle.msh --library libBehaviourTest.so \
        --behaviour IsotropicLinearElasticity --parallel 0 \
        --linearsolver 2
 

@@ -2,7 +2,7 @@ ImposedNormalDisplacementEvolutionTest
 ======================================
 
 The sources of this example live in mfem-mgis, in
-``tests/ImposedNormalDisplacementEvolutionTest.cxx``.
+``tests/multi_point_constraints/ImposedNormalDisplacementEvolutionTest.cxx``.
 
 Description:
 
@@ -60,7 +60,7 @@ Run the simulation
 .. code-block:: bash
 
    ./ImposedNormalDisplacementEvolutionTest \
-       --mesh rectangle.msh --library libBehaviourTest.so \
+       --mesh mesh/rectangle.msh --library libBehaviourTest.so \
        --behaviour IsotropicLinearElasticity \
        --parallel 0 --linearsolver 2
 

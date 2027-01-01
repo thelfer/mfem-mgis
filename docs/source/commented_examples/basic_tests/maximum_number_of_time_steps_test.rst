@@ -2,7 +2,7 @@ MaximumNumberOfTimeStepsTest
 ============================
 
 The sources of this example live in mfem-mgis, in
-``tests/MaximumNumberOfTimeStepsTest.cxx``.
+``tests/unit_tests/MaximumNumberOfTimeStepsTest.cxx``.
 
 Description:
 

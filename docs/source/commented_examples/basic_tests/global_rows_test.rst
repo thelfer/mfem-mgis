@@ -2,7 +2,7 @@ GlobalRowsTest
 ==============
 
 The sources of this example live in mfem-mgis, in
-``tests/GlobalRowsTest.cxx``.
+``tests/multi_point_constraints/GlobalRowsTest.cxx``.
 
 Description:
 
@@ -29,7 +29,7 @@ Run the simulation
 
 .. code-block:: bash
 
-   ./GlobalRowsTest --mesh uniform2d.msh \
+   ./GlobalRowsTest --mesh multi_point_constraints/uniform2d.msh \
        --library libBehaviourTest.so \
        --behaviour IsotropicLinearElasticity --parallel 0 \
        --linearsolver 2 --nonlinear-solver ConstrainedNewton

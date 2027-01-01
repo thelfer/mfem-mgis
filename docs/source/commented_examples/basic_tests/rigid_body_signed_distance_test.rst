@@ -2,7 +2,7 @@ RigidBodySignedDistanceTest
 ===========================
 
 The sources of this example live in mfem-mgis, in
-``tests/RigidBodySignedDistanceTest.cxx``.
+``tests/mechanics/RigidBodySignedDistanceTest.cxx``.
 
 Description:
 

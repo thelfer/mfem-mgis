@@ -2,7 +2,7 @@ ConstrainedSlidingTest
 ======================
 
 The sources of this example live in mfem-mgis, in
-``tests/ConstrainedSlidingTest.cxx``.
+``tests/multi_point_constraints/ConstrainedSlidingTest.cxx``.
 
 Description:
 
@@ -56,7 +56,7 @@ Run the simulation
 .. code-block:: bash
 
    ./ConstrainedSlidingTest \
-       --mesh trapezoid.msh --library libBehaviourTest.so \
+       --mesh multi_point_constraints/trapezoid.msh --library libBehaviourTest.so \
        --behaviour IsotropicLinearElasticity \
        --reference-file references/ConstrainedSlidingTest.ref \
        --reference-lambda-file references/ConstrainedSlidingTest-lambda.ref \

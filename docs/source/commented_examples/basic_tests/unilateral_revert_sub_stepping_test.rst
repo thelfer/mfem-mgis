@@ -2,7 +2,7 @@ UnilateralRevertSubSteppingTest
 ===============================
 
 The sources of this example live in mfem-mgis, in
-``tests/UnilateralRevertSubSteppingTest.cxx``.
+``tests/mechanics/UnilateralRevertSubSteppingTest.cxx``.
 
 Description:
 

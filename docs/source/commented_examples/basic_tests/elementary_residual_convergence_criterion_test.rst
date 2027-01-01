@@ -2,7 +2,7 @@ ElementaryResidualConvergenceCriterionTest
 ==========================================
 
 The sources of this example live in mfem-mgis, in
-``tests/ElementaryResidualConvergenceCriterionTest.cxx``.
+``tests/unit_tests/ElementaryResidualConvergenceCriterionTest.cxx``.
 
 Description:
 

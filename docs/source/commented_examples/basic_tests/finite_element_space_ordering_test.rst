@@ -2,7 +2,7 @@ FiniteElementSpaceOrderingTest
 ==============================
 
 The sources of this example live in mfem-mgis, in
-``tests/FiniteElementSpaceOrderingTest.cxx``.
+``tests/unit_tests/FiniteElementSpaceOrderingTest.cxx``.
 
 Description:
 

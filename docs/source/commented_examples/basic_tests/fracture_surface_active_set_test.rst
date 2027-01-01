@@ -2,7 +2,7 @@ FractureSurfaceActiveSetTest
 ============================
 
 The sources of this example live in mfem-mgis, in
-``tests/FractureSurfaceActiveSetTest.cxx``.
+``tests/multi_point_constraints/FractureSurfaceActiveSetTest.cxx``.
 
 Description:
 

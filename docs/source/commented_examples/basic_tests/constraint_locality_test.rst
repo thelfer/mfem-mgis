@@ -2,7 +2,7 @@ ConstraintLocalityTest
 ======================
 
 The sources of this example live in mfem-mgis, in
-``tests/ConstraintLocalityTest.cxx``.
+``tests/multi_point_constraints/ConstraintLocalityTest.cxx``.
 
 Description:
 
@@ -23,7 +23,7 @@ Run the simulation
 
 .. code-block:: bash
 
-   ./ConstraintLocalityTest --mesh uniform2d.msh \
+   ./ConstraintLocalityTest --mesh multi_point_constraints/uniform2d.msh \
        --library libBehaviourTest.so \
        --behaviour IsotropicLinearElasticity --parallel 0 \
        --linearsolver 2

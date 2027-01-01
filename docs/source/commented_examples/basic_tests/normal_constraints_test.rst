@@ -2,7 +2,7 @@ NormalConstraintsTest
 =====================
 
 The sources of this example live in mfem-mgis, in
-``tests/NormalConstraintsTest.cxx``.
+``tests/multi_point_constraints/NormalConstraintsTest.cxx``.
 
 Description:
 
