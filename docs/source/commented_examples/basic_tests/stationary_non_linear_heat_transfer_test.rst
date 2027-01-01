@@ -2,7 +2,7 @@ StationaryNonLinearHeatTransferTest
 ===================================
 
 The sources of this example live in mfem-mgis, in
-``tests/StationaryNonLinearHeatTransferTest.cxx``.
+``tests/heat_transfer/StationaryNonLinearHeatTransferTest.cxx``.
 
 Description:
 
@@ -18,7 +18,7 @@ Run the simulation
 .. code-block:: bash
 
    ./StationaryNonLinearHeatTransferTest \
-       --mesh cube.mesh --library libBehaviourTest.so \
+       --mesh mesh/cube.mesh --library libBehaviourTest.so \
        --behaviour StationaryNonLinearHeatTransfer --linearsolver 1
 
 The options are the same as for ``ConstrainedSlidingTest``.

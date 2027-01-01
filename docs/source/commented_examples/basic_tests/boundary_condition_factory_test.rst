@@ -2,7 +2,7 @@ BoundaryConditionFactoryTest
 ============================
 
 The sources of this example live in mfem-mgis, in
-``tests/BoundaryConditionFactoryTest.cxx``.
+``tests/unit_tests/BoundaryConditionFactoryTest.cxx``.
 
 Description:
 

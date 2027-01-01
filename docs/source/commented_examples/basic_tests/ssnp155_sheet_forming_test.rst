@@ -2,7 +2,7 @@ SSNP155SheetFormingTest
 =======================
 
 The sources of this test live in mfem-mgis, in
-``tests/SSNP155SheetFormingTest.cxx``.
+``tests/mechanics/SSNP155SheetFormingTest.cxx``.
 
 Description:
 

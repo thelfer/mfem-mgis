@@ -2,7 +2,7 @@ NonZeroDirichletWithConstraintTest
 ==================================
 
 The sources of this example live in mfem-mgis, in
-``tests/NonZeroDirichletWithConstraintTest.cxx``.
+``tests/multi_point_constraints/NonZeroDirichletWithConstraintTest.cxx``.
 
 Description:
 
@@ -27,7 +27,7 @@ Run the simulation
 .. code-block:: bash
 
    ./NonZeroDirichletWithConstraintTest \
-       --mesh dirichlet-plate.msh --library libBehaviourTest.so \
+       --mesh multi_point_constraints/dirichlet-plate.msh --library libBehaviourTest.so \
        --behaviour IsotropicLinearElasticity --parallel 0 \
        --linearsolver 2
 

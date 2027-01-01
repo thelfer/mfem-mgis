@@ -2,7 +2,7 @@ RigidBodyFrictionReferenceTest
 ==============================
 
 The sources of this test live in mfem-mgis, in
-``tests/RigidBodyFrictionReferenceTest.cxx``.
+``tests/mechanics/RigidBodyFrictionReferenceTest.cxx``.
 
 Description:
 

@@ -2,7 +2,7 @@ HypreBoomerAMGTest
 ==================
 
 The sources of this example live in mfem-mgis, in
-``tests/HypreBoomerAMGTest.cxx``.
+``tests/unit_tests/HypreBoomerAMGTest.cxx``.
 
 Description:
 

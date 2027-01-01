@@ -2,7 +2,7 @@ FractureSurfaceTest
 ===================
 
 The sources of this example live in mfem-mgis, in
-``tests/FractureSurfaceTest.cxx``.
+``tests/multi_point_constraints/FractureSurfaceTest.cxx``.
 
 Description:
 
@@ -77,7 +77,7 @@ Run the simulation
 .. code-block:: bash
 
    ./FractureSurfaceTest \
-       --mesh fracture2d.msh --library libBehaviourTest.so \
+       --mesh mesh/fracture2d.msh --library libBehaviourTest.so \
        --behaviour IsotropicLinearElasticity \
        --parallel 0 --linearsolver 2
 

@@ -116,7 +116,7 @@ Load your mesh with MFEM-MGIS
 
 Example: 
 
-- One example is available here: tests/ParallelReadMode.cxx
+- One example is available here: tests/unit_tests/ParallelReadMode.cxx
 
 .. code-block:: c++
 

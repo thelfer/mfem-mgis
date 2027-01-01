@@ -4,7 +4,7 @@ TensileTest
 website : https://github.com/latug0/mfem-mgis-examples/tree/master/ex1
 
 The sources of this example live in mfem-mgis, in
-``tests/UniaxialTensileTest.cxx``. They are installed in
+``tests/mechanics/UniaxialTensileTest.cxx``. They are installed in
 ``share/mfem-mgis/examples/ex1``.
 
 Description:

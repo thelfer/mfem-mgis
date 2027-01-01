@@ -2,7 +2,7 @@ RigidBodyUnilateralContactMotionTest
 ====================================
 
 The sources of this example live in mfem-mgis, in
-``tests/RigidBodyUnilateralContactMotionTest.cxx``.
+``tests/mechanics/RigidBodyUnilateralContactMotionTest.cxx``.
 
 Description:
 
@@ -36,7 +36,7 @@ Run the simulation
 .. code-block:: bash
 
    ./RigidBodyUnilateralContactMotionTest \
-       --mesh fracture2d.msh --library libBehaviourTest.so \
+       --mesh mesh/fracture2d.msh --library libBehaviourTest.so \
        --behaviour IsotropicLinearElasticity --parallel 0 \
        --linearsolver 2
 
