@@ -1,0 +1,51 @@
+# Documented in docs/source/developer_guide/continuous_integration.rst
+name: Audit the exception usage
+
+# The library follows a dual error handling model: functions taking an
+# execution context report errors through it and do not throw, while
+# exceptions are allowed only in constructors and in functions marked with
+# attributes::Throwing / attributes::MayThrow. tools/audit_exceptions.py
+# flags the usage sites which escape these rules. The run fails when the
+# number of sites to review grows beyond the tracked snapshot
+# tools/exceptions-audit.txt: a change must not add new sites. The full
+# report is uploaded as the exceptions-audit-report artifact.
+#
+# The enforcement is graduated (issue #626): the backlog of the sites
+# recorded in the snapshot is accepted, and the workflow rejects the
+# regressions only. It becomes strict once the snapshot is empty.
+
+on:
+  push:
+    branches: [ "master" ]
+  pull_request:
+    branches: [ "master" ]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: exception audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Run the exception audit
+        run: |
+          python3 tools/audit_exceptions.py --baseline tools/exceptions-audit.txt > exceptions-audit-current.txt 2>&1
+          status=$?
+          cat exceptions-audit-current.txt
+          exit $status
+
+      - name: Upload the audit report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: exceptions-audit-report
+          path: exceptions-audit-current.txt
+          overwrite: true  # when the job is rerun

@@ -108,20 +108,20 @@ namespace mfem_mgis {
      * contacted boundary attributes (an upper bound of their edge lengths).
      * In parallel computations, it is the largest value over the processes
      * \param[in] fed: finite element discretization
-     * \param[in] atts: contacted boundary attributes
+     * \param[in] boundary_attributes: contacted boundary attributes
      * \return the characteristic length, zero if no boundary element was
      * found
      */
     template <bool parallel>
     real computeContactBoundaryCharacteristicLength(
         const FiniteElementDiscretization& fed,
-        const std::vector<size_type>& atts) {
+        const std::vector<size_type>& boundary_attributes) {
       auto& mesh = fed.getMesh<parallel>();
       auto characteristic_length = real{};
       for (int b = 0; b != mesh.GetNBE(); ++b) {
         const auto attribute = mesh.GetBdrAttribute(b);
         auto contacted = false;
-        for (const auto att : atts) {
+        for (const auto att : boundary_attributes) {
           if (attribute == static_cast<int>(att)) {
             contacted = true;
             break;
@@ -163,15 +163,17 @@ namespace mfem_mgis {
      */
     real computeClearanceCutoff(
         const FiniteElementDiscretization& fed,
-        const std::vector<size_type>& atts) {
+        const std::vector<size_type>& boundary_attributes) {
       auto characteristic_length = real{};
       if (!fed.describesAParallelComputation()) {
         characteristic_length =
-            computeContactBoundaryCharacteristicLength<false>(fed, atts);
+            computeContactBoundaryCharacteristicLength<false>(
+                fed, boundary_attributes);
       } else {
 #ifdef MFEM_USE_MPI
         characteristic_length =
-            computeContactBoundaryCharacteristicLength<true>(fed, atts);
+            computeContactBoundaryCharacteristicLength<true>(
+                fed, boundary_attributes);
 #endif /* MFEM_USE_MPI */
       }
       if ((characteristic_length > real{}) &&
@@ -228,15 +230,16 @@ namespace mfem_mgis {
     }
 
     template <bool parallel>
-    void checkBoundaryAttributes(attributes::MayThrow,
-                                 const FiniteElementDiscretization& fed,
-                                 const std::vector<size_type>& atts) {
+    void checkBoundaryAttributes(
+        attributes::MayThrow, const FiniteElementDiscretization& fed,
+        const std::vector<size_type>& boundary_attributes) {
       auto& mesh = fed.getMesh<parallel>();
       // local presence of each attribute
-      auto local_found = std::vector<int>(atts.size(), 0);
-      for (size_type i = 0; i != atts.size(); ++i) {
+      auto local_found = std::vector<int>(boundary_attributes.size(), 0);
+      for (size_type i = 0; i != boundary_attributes.size(); ++i) {
         for (int b = 0; b != mesh.GetNBE(); ++b) {
-          if (mesh.GetBdrAttribute(b) == static_cast<int>(atts[i])) {
+          if (mesh.GetBdrAttribute(b) ==
+              static_cast<int>(boundary_attributes[i])) {
             local_found[i] = 1;
             break;
           }
@@ -249,19 +252,20 @@ namespace mfem_mgis {
         // elsewhere. The check is therefore done globally
         auto& fespace = fed.getFiniteElementSpace<parallel>();
         const auto comm = fespace.GetComm();
-        auto global_found = std::vector<int>(atts.size(), 0);
+        auto global_found = std::vector<int>(boundary_attributes.size(), 0);
         MPI_Allreduce(local_found.data(), global_found.data(),
                       local_found.size(), MPI_INT, MPI_MAX, comm);
         local_found = std::move(global_found);
       }
 #endif /* MFEM_USE_MPI */
-      for (size_type i = 0; i != atts.size(); ++i) {
+      for (size_type i = 0; i != boundary_attributes.size(); ++i) {
         if (local_found[i] == 0) {
           raise(
               "RigidBodyUnilateralContact::"
               "RigidBodyUnilateralContact: boundary "
               "attribute " +
-              std::to_string(atts[i]) + " does not match any boundary element");
+              std::to_string(boundary_attributes[i]) +
+              " does not match any boundary element");
         }
       }
     }  // end of checkBoundaryAttributes
@@ -286,9 +290,9 @@ namespace mfem_mgis {
     std::unique_ptr<mfem::SparseMatrix> buildNormalConstraintsDispatch(
         attributes::MayThrow may_throw,
         const FiniteElementDiscretization& fed,
-        const std::vector<size_type>& atts,
+        const std::vector<size_type>& boundary_attributes,
         mfem::Array<int>& row_starts) {
-      if (atts.empty()) {
+      if (boundary_attributes.empty()) {
         raise(
             "RigidBodyUnilateralContact::"
             "RigidBodyUnilateralContact: at least one "
@@ -297,9 +301,9 @@ namespace mfem_mgis {
       if (fed.describesAParallelComputation()) {
 #ifdef MFEM_USE_MPI
         checkNormalDisplacementDimensions<true>(may_throw, fed);
-        checkBoundaryAttributes<true>(may_throw, fed, atts);
+        checkBoundaryAttributes<true>(may_throw, fed, boundary_attributes);
         return buildNormalConstraints<true>(fed.getFiniteElementSpace<true>(),
-                                            atts, row_starts);
+                                            boundary_attributes, row_starts);
 #else  /* MFEM_USE_MPI */
         raise(
             "RigidBodyUnilateralContact::"
@@ -308,9 +312,9 @@ namespace mfem_mgis {
 #endif /* MFEM_USE_MPI */
       }
       checkNormalDisplacementDimensions<false>(may_throw, fed);
-      checkBoundaryAttributes<false>(may_throw, fed, atts);
+      checkBoundaryAttributes<false>(may_throw, fed, boundary_attributes);
       return buildNormalConstraints<false>(fed.getFiniteElementSpace<false>(),
-                                           atts, row_starts);
+                                           boundary_attributes, row_starts);
     }  // end of buildNormalConstraintsDispatch
 
     /*!
@@ -401,13 +405,13 @@ namespace mfem_mgis {
      *   interior of the volume element is approximated by the average of its
      *   corner vertices, which is valid for convex elements.
      * \param[in] fed: finite element discretization
-     * \param[in] atts: identifiers of the constrained boundaries
+     * \param[in] boundary_attributes: identifiers of the constrained boundaries
      * \return an empty string if the check passes, else the error message
      */
     template <bool parallel>
     std::string checkTrueOutwardBoundaries(
         const FiniteElementDiscretization& fed,
-        const std::vector<size_type>& atts) {
+        const std::vector<size_type>& boundary_attributes) {
       auto& mesh = fed.getMesh<parallel>();
       const auto dim = mesh.Dimension();
 
@@ -415,7 +419,8 @@ namespace mfem_mgis {
       std::vector<int> constrained_bdr;
       for (int i = 0; i != mesh.GetNBE(); ++i) {
         const int att = mesh.GetBdrAttribute(i);
-        if (std::find(atts.begin(), atts.end(), att) != atts.end()) {
+        if (std::find(boundary_attributes.begin(), boundary_attributes.end(),
+                      att) != boundary_attributes.end()) {
           constrained_bdr.push_back(i);
         }
       }
@@ -605,10 +610,10 @@ namespace mfem_mgis {
     void checkTrueOutwardBoundariesDispatch(
         attributes::MayThrow,
         const FiniteElementDiscretization& fed,
-        const std::vector<size_type>& atts) {
+        const std::vector<size_type>& boundary_attributes) {
       if (fed.describesAParallelComputation()) {
 #ifdef MFEM_USE_MPI
-        auto msg = checkTrueOutwardBoundaries<true>(fed, atts);
+        auto msg = checkTrueOutwardBoundaries<true>(fed, boundary_attributes);
         // the result of the check must be the same on all the processes, else
         // the exception thrown by some processes would desynchronize the
         // computation
@@ -629,7 +634,7 @@ namespace mfem_mgis {
 #endif /* MFEM_USE_MPI */
         return;
       }
-      auto msg = checkTrueOutwardBoundaries<false>(fed, atts);
+      auto msg = checkTrueOutwardBoundaries<false>(fed, boundary_attributes);
       if (!msg.empty()) {
         raise(msg);
       }
@@ -715,7 +720,7 @@ namespace mfem_mgis {
       std::vector<size_type> boundary_attributes)
       : boundary_attributes(std::move(boundary_attributes)),
         mesh_dimension{},
-        true_vsize{},
+        true_vector_size{},
         row_scales{},
         row_coordinates{},
         row_dofs{},
@@ -740,7 +745,7 @@ namespace mfem_mgis {
     const auto boundary_normals = buildNormalConstraintsDispatch(
         may_throw, fed, this->boundary_attributes, blocks);
     this->mesh_dimension = getSpaceDimension(fed);
-    this->true_vsize = boundary_normals->Width();
+    this->true_vector_size = boundary_normals->Width();
 #ifdef MFEM_USE_MPI
     if (fed.describesAParallelComputation()) {
       this->comm = fed.getFiniteElementSpace<true>().GetComm();
@@ -807,7 +812,7 @@ namespace mfem_mgis {
     // the candidate matrix is empty until the rigid body is defined with
     // `defineRigidBody` or `defineRigidBodyOuterSurface`
     this->candidate_matrix =
-        std::make_unique<mfem::SparseMatrix>(0, this->true_vsize);
+        std::make_unique<mfem::SparseMatrix>(0, this->true_vector_size);
     this->row_starts.Append(0);
     // the clearance cutoff of the interior point resolution: ten times the
     // characteristic length of the contacted boundary, see the helper
@@ -1427,7 +1432,7 @@ namespace mfem_mgis {
     // `rebuildExposedData`/`fillExposedRHS` index `active_rows[r]` for
     // `r < candidate_matrix->Height()`, hence an out-of-bounds read
     auto new_candidate_matrix =
-        std::make_unique<mfem::SparseMatrix>(n_rows, this->true_vsize);
+        std::make_unique<mfem::SparseMatrix>(n_rows, this->true_vector_size);
     auto new_row_sigmas = std::vector<real>(n_rows);
     auto new_row_normals =
         std::vector<mfem::Vector>(n_rows, mfem::Vector(this->mesh_dimension));

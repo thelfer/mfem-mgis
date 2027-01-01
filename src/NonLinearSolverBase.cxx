@@ -321,7 +321,7 @@ namespace mfem_mgis {
                               this->ctx_ptr->isProfilingEnabled())
                         : mgis::ProfilingSection{};
     if (a) {
-      this->nue_actions.push_back(std::move(a));
+      this->new_unknowns_estimate_actions.push_back(std::move(a));
     }
   }  // end of addNewUnknownsEstimateActions
 
@@ -332,7 +332,7 @@ namespace mfem_mgis {
                               "NS::processNewUnknownsEstimate",
                               this->ctx_ptr->isProfilingEnabled())
                         : mgis::ProfilingSection{};
-    for (const auto &a : this->nue_actions) {
+    for (const auto &a : this->new_unknowns_estimate_actions) {
       if (!a(u)) {
         return false;
       }

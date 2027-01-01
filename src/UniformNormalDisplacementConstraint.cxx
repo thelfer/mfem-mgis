@@ -40,18 +40,19 @@ namespace mfem_mgis {
      * \param[in] may_throw: dummy attribute to indicate that this function
      * may throw an exception
      * \param[in] fed: finite element discretization
-     * \param[in] atts: identifiers of the constrained boundaries
+     * \param[in] boundary_attributes: identifiers of the constrained boundaries
      */
     template <bool parallel>
-    void checkBoundaryAttributes(attributes::MayThrow,
-                                 const FiniteElementDiscretization& fed,
-                                 const std::vector<size_type>& atts) {
+    void checkBoundaryAttributes(
+        attributes::MayThrow, const FiniteElementDiscretization& fed,
+        const std::vector<size_type>& boundary_attributes) {
       auto& mesh = fed.getMesh<parallel>();
       // local presence of each attribute
-      auto local_found = std::vector<int>(atts.size(), 0);
-      for (std::size_t i = 0; i != atts.size(); ++i) {
+      auto local_found = std::vector<int>(boundary_attributes.size(), 0);
+      for (std::size_t i = 0; i != boundary_attributes.size(); ++i) {
         for (int b = 0; b != mesh.GetNBE(); ++b) {
-          if (mesh.GetBdrAttribute(b) == static_cast<int>(atts[i])) {
+          if (mesh.GetBdrAttribute(b) ==
+              static_cast<int>(boundary_attributes[i])) {
             local_found[i] = 1;
             break;
           }
@@ -64,19 +65,20 @@ namespace mfem_mgis {
         // elsewhere. The check is therefore done globally
         auto& fespace = fed.getFiniteElementSpace<parallel>();
         const auto comm = fespace.GetComm();
-        auto global_found = std::vector<int>(atts.size(), 0);
+        auto global_found = std::vector<int>(boundary_attributes.size(), 0);
         MPI_Allreduce(local_found.data(), global_found.data(),
                       local_found.size(), MPI_INT, MPI_MAX, comm);
         local_found = std::move(global_found);
       }
 #endif /* MFEM_USE_MPI */
-      for (std::size_t i = 0; i != atts.size(); ++i) {
+      for (std::size_t i = 0; i != boundary_attributes.size(); ++i) {
         if (local_found[i] == 0) {
           raise(
               "UniformNormalDisplacementConstraint::"
               "UniformNormalDisplacementConstraint: boundary "
               "attribute " +
-              std::to_string(atts[i]) + " does not match any boundary element");
+              std::to_string(boundary_attributes[i]) +
+              " does not match any boundary element");
         }
       }
     }  // end of checkBoundaryAttributes
@@ -149,8 +151,9 @@ namespace mfem_mgis {
   }  // end of anonymous namespace
 
   UniformNormalDisplacementConstraint::UniformNormalDisplacementConstraint(
-      const FiniteElementDiscretization& fed, std::vector<size_type> atts)
-      : boundary_attributes(std::move(atts)),
+      const FiniteElementDiscretization& fed,
+      std::vector<size_type> boundary_attributes)
+      : boundary_attributes(std::move(boundary_attributes)),
         row_starts{},
         constraint_matrix{},
         constraint_rhs{} {

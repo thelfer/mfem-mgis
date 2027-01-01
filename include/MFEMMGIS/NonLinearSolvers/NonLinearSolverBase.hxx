@@ -192,7 +192,8 @@ namespace mfem_mgis {
      * \brief actions performed when a new estimate of the unknowns is
      * available
      */
-    std::vector<std::function<bool(const mfem::Vector &)>> nue_actions;
+    std::vector<std::function<bool(const mfem::Vector &)>>
+        new_unknowns_estimate_actions;
 
     bool processAdditionalConvergenceCriterionIsSatisfied(
         Context&, const bool,

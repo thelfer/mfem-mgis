@@ -54,6 +54,12 @@ Exception usage is audited by ``tools/audit_exceptions.py``, which reports every
 
 The script inspects ``src/`` and ``include/`` and prints a summary followed by the list of the reported sites. A change must not add new sites; the file ``tools/exceptions-audit.txt`` records the current state of the library and must be updated when the number of sites changes.
 
+The continuous integration enforces this rule: the ``audit-exceptions.yml`` workflow runs the tool on every push and pull request on ``master`` with ``--baseline tools/exceptions-audit.txt``, and the run fails when the number of sites to review grows beyond the snapshot. The same check can be run locally:
+
+.. code-block:: bash
+
+   python3 tools/audit_exceptions.py --baseline tools/exceptions-audit.txt
+
 Other checks
 ------------
 
