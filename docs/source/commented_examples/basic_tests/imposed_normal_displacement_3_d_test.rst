@@ -2,7 +2,7 @@ ImposedNormalDisplacement3DTest
 ===============================
 
 The sources of this example live in mfem-mgis, in
-``tests/ImposedNormalDisplacement3DTest.cxx``.
+``tests/multi_point_constraints/ImposedNormalDisplacement3DTest.cxx``.
 
 Description:
 
@@ -65,7 +65,7 @@ Run the simulation
 .. code-block:: bash
 
    ./ImposedNormalDisplacement3DTest \
-       --mesh cube3d.msh --library libBehaviourTest.so \
+       --mesh multi_point_constraints/cube3d.msh --library libBehaviourTest.so \
        --behaviour IsotropicLinearElasticity \
        --parallel 0 --linearsolver 2
 

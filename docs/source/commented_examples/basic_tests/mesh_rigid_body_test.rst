@@ -2,7 +2,7 @@ MeshRigidBodyTest
 =================
 
 The sources of this example live in mfem-mgis, in
-``tests/MeshRigidBodyTest.cxx``.
+``tests/mechanics/MeshRigidBodyTest.cxx``.
 
 Description:
 
@@ -33,7 +33,7 @@ Run the simulation
 
 .. code-block:: bash
 
-   ./MeshRigidBodyTest --mesh2d cube2d.msh --mesh3d cube.mesh
+   ./MeshRigidBodyTest --mesh2d mesh/cube2d.msh --mesh3d mesh/cube.mesh
 
 This test does not solve a mechanical problem: it checks the bodies
 against hand-made and analytic values. The two mesh files are the unit

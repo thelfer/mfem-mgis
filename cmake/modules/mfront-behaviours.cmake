@@ -1,7 +1,10 @@
 function(add_mfront_behaviour_sources lib  file)
   set(mfront_file   "${CMAKE_CURRENT_SOURCE_DIR}/${file}.mfront")
-  set(mfront_output1 "src/${file}.cxx")
-  set(mfront_output2 "src/${file}-generic.cxx")
+  # the generated sources are named after the behaviour, not after the
+  # location of the .mfront file: the behaviours may live in subdirectories
+  get_filename_component(behaviour_name "${file}" NAME)
+  set(mfront_output1 "src/${behaviour_name}.cxx")
+  set(mfront_output2 "src/${behaviour_name}-generic.cxx")
   add_custom_command(
     OUTPUT  "${mfront_output1}"
     OUTPUT  "${mfront_output2}"

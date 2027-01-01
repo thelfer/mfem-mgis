@@ -2,7 +2,7 @@ FractureSurfaceTest
 ===================
 
 The sources of this example live in mfem-mgis, in
-``tests/FractureSurfaceTest.cxx``.
+``tests/multi_point_constraints/FractureSurfaceTest.cxx``.
 
 Description:
 
@@ -52,16 +52,16 @@ Problem solved
    [ Shear Modulus          , 1.0      ];
 
    Boundary conditions:
-   - uniform pressure p(t) = 0.1 t on the top (attribute 4) or on the
-     right (attribute 3) boundary, depending on the load case
-   - fracture surface on the right boundary (attribute 3), through the
+   - uniform pressure p(t) = 0.1 t on the top (attribute 3) or on the
+     right (attribute 2) boundary, depending on the load case
+   - fracture surface on the right boundary (attribute 2), through the
      FractureSurface multi-point constraint: n . u <= gap, the admissible
      maximal normal displacement being zero or set with the addGap method
-   - normal displacement constrained on the left (attribute 1) and on the
-     bottom (attribute 2) boundaries, tangential displacement free
+   - normal displacement constrained on the left (attribute 4) and on the
+     bottom (attribute 1) boundaries, tangential displacement free
 
-   The mesh fracture2d.msh is a 16x16 grid on the unit square, derived
-   from uniaxial2d.msh with a complete bottom boundary attribute.
+The mesh is a 16x16 grid on the unit square, generated with the
+   Cartesian mesh generator.
 
    Solver : ConstrainedNewton, UMFPackSolver
 
@@ -77,7 +77,7 @@ Run the simulation
 .. code-block:: bash
 
    ./FractureSurfaceTest \
-       --mesh fracture2d.msh --library libBehaviourTest.so \
+       --library libBehaviourTest.so \
        --behaviour IsotropicLinearElasticity \
        --parallel 0 --linearsolver 2
 

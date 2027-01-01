@@ -228,7 +228,8 @@ namespace mfem_mgis {
      * `(n d) x (n d)`
      * \param[in] q: the gap-driven term, `n d` entries
      * \param[in] n: the number of contact nodes
-     * \param[in] d: the cone dimension, `mesh_dimension`
+     * \param[in] d: the cone dimension: `mesh_dimension` for a contact with
+     * friction, 1 in the frictionless limit
      * \param[in] tol: the tolerance of the stopping test (equation (38)),
      * in the regime `1e-3` to `1e-14` of the paper
      * \return the result: the starting point is the dimensionless point of
@@ -249,7 +250,8 @@ namespace mfem_mgis {
      * `(n d) x (n d)`
      * \param[in] q: the gap-driven term, `n d` entries
      * \param[in] n: the number of contact nodes
-     * \param[in] d: the cone dimension, `mesh_dimension`
+     * \param[in] d: the cone dimension: `mesh_dimension` for a contact with
+     * friction, 1 in the frictionless limit
      * \param[in] tol: the tolerance of the stopping test (equation (38)),
      * in the regime `1e-3` to `1e-14` of the paper
      * \param[in] params: the Mehrotra heuristics
@@ -274,7 +276,8 @@ namespace mfem_mgis {
      * \param[in, out] ctx: execution context
      * \param[in] model: the linear model of the iteration
      * \param[in] n: the number of contact nodes
-     * \param[in] d: the cone dimension, `mesh_dimension`
+     * \param[in] d: the cone dimension: `mesh_dimension` for a contact with
+     * friction, 1 in the frictionless limit
      * \param[in] tol: the tolerance of the stopping test (equation (38))
      * \return the result
      */
@@ -301,7 +304,8 @@ namespace mfem_mgis {
      * process owning no local contact row runs the iteration with empty
      * cone blocks (the reductions of the model keep the control flow uniform
      * across the processes)
-     * \param[in] d: the cone dimension, `mesh_dimension`
+     * \param[in] d: the cone dimension: `mesh_dimension` for a contact with
+     * friction, 1 in the frictionless limit
      * \param[in] tol: the tolerance of the stopping test (equation (38))
      * \param[in] params: the Mehrotra heuristics
      * \param[in] track: record the iteration trace

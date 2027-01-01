@@ -2,7 +2,7 @@ ConstraintNonRegressionTest
 ===========================
 
 The sources of this example live in mfem-mgis, in
-``tests/ConstraintNonRegressionTest.cxx``.
+``tests/multi_point_constraints/ConstraintNonRegressionTest.cxx``.
 
 Description:
 

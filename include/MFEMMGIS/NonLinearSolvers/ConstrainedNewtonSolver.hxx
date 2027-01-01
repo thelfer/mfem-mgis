@@ -292,12 +292,15 @@ namespace mfem_mgis {
      * of the contact-friction SOCCP (scope 2):
      * the contact membership, the friction state and the contact forces
      * emerge from the path following at the Newton iterate, the correction
-     * being the displacement correction of the resolution. The path
+     * being the displacement correction of the resolution. The candidate
+     * nodes of all the contact constraints resolved by the interior point
+     * method are merged into one SOCCP, coupled only through the structural
+     * tangent (issue #627). The path
      * following is run to a tight inner tolerance: the contact laws are only
      * enforced here, the solver convergence criterion monitoring the
      * structural residual
-     * \param[in] ip_contact: the constraint carrying the interior point
-     * resolution
+     * \param[in] ip_contacts: the constraints carrying the interior point
+     * resolution, in the order of the problem constraints
      * \param[out] c: opposite of the Newton correction, lifted back to the
      * full space
      * \param[in] u: current estimate of the unknowns
@@ -306,7 +309,7 @@ namespace mfem_mgis {
      * \see computeNewtonCorrection, issue #599
      */
     [[nodiscard]] bool computeInteriorPointCorrection(
-        ContactConstraintBase& ip_contact,
+        const std::vector<ContactConstraintBase*>& ip_contacts,
         mfem::Vector& c,
         const mfem::Vector& u,
         mfem::Solver& ls) const noexcept;

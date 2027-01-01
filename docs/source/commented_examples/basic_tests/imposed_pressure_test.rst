@@ -2,7 +2,7 @@ ImposedPressureTest
 ===================
 
 The sources of this example live in mfem-mgis, in
-``tests/ImposedPressureTest.cxx``.
+``tests/mechanics/ImposedPressureTest.cxx``.
 
 Description:
 
@@ -19,7 +19,8 @@ Problem solved
 
    Linear elastic behaviour, IsotropicLinearElasticity.mfront
 
-   The mesh cube.mesh is a unit cube.
+   The mesh is a unit cube generated with the Cartesian mesh
+   generator.
 
    Solver : UMFPackSolver
 
@@ -29,7 +30,7 @@ Run the simulation
 .. code-block:: bash
 
    ./ImposedPressureTest \
-       --mesh cube.mesh --library libBehaviourTest.so \
+       --library libBehaviourTest.so \
        --behaviour IsotropicLinearElasticity \
        --reference-file references/IsotropicLinearElasticity.ref
 

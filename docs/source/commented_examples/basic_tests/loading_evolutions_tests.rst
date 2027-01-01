@@ -2,8 +2,8 @@ LoadingEvolutionTest and LoadingEvolutionBoundaryConditionsTest
 ===============================================================
 
 The sources of these examples live in mfem-mgis, in
-``tests/LoadingEvolutionTest.cxx`` and
-``tests/LoadingEvolutionBoundaryConditionsTest.cxx``.
+``tests/unit_tests/LoadingEvolutionTest.cxx`` and
+``tests/unit_tests/LoadingEvolutionBoundaryConditionsTest.cxx``.
 
 Description:
 

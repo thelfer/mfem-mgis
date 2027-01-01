@@ -2,7 +2,7 @@ RigidBodyFrictionModelTest
 ==========================
 
 The sources of this test live in mfem-mgis, in
-``tests/RigidBodyFrictionModelTest.cxx``.
+``tests/mechanics/RigidBodyFrictionModelTest.cxx``.
 
 Description:
 
@@ -11,7 +11,8 @@ This test checks the grammar of the ``FrictionModel`` parameter of the
 parameter is a dictionary with a single key, the name of the friction
 model, associated with a dictionary of the parameters of the model. The
 only valid key is ``Coulomb`` and its dictionary accepts the required
-``FrictionCoefficient`` key, associated with a strictly positive value,
+``FrictionCoefficient`` key, associated with a non-negative value, zero
+being the frictionless limit,
 and the optional ``Method`` key, selecting the friction resolution method,
 ``AugmentedLagrangian`` by default. The augmentation parameter of the
 friction law is deduced from the stiffness of the contacted nodes and of

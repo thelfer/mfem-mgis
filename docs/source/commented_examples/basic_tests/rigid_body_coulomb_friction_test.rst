@@ -2,7 +2,7 @@ RigidBodyCoulombFrictionTest
 ============================
 
 The sources of this test live in mfem-mgis, in
-``tests/RigidBodyCoulombFrictionTest.cxx``.
+``tests/mechanics/RigidBodyCoulombFrictionTest.cxx``.
 
 Description:
 

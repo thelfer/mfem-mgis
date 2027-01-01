@@ -2,7 +2,7 @@ Cast3MCoulomb3DMeshFloorTest
 ============================
 
 The sources of this example live in mfem-mgis, in
-``tests/Cast3MCoulomb3DMeshFloorTest.cxx``.
+``tests/mechanics/Cast3MCoulomb3DMeshFloorTest.cxx``.
 
 Description:
 
@@ -28,7 +28,7 @@ Run the simulation
 .. code-block:: bash
 
    ./Cast3MCoulomb3DMeshFloorTest \
-       --mesh coulomb3d-block.msh --library libBehaviourTest.so \
+       --library libBehaviourTest.so \
        --behaviour IsotropicLinearElasticity --parallel 0 \
        --linearsolver 2 --constraint-strategy LagrangeMultipliers
 

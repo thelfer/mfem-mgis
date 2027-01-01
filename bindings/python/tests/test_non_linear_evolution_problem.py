@@ -16,12 +16,25 @@ import numpy as np
 
 import mfem_mgis
 
-MESH_FILE = str(Path(__file__).resolve().parents[3] / "tests" / "cube2d.msh")
+CUBE_MESH = str(Path(__file__).resolve().parents[3] / "tests" / "mesh" / "cube.mesh")
+
+
+def mesh_parameters():
+    """Return the parameters of the mesh: a uniform 30 x 30 grid of
+    quadrilaterals on the unit square [0, 1]^2, like tests/mesh/cube2d.msh.
+    The generator names the material and the boundaries: in 2D the
+    boundaries are 1 bottom, 2 right, 3 top and 4 left."""
+    return {"MeshGenerator": {"CartesianMesh": {
+        "SpaceDimension": 2,
+        "Lengths": [1.0, 1.0],
+        "CenterPosition": [0.5, 0.5],
+        "NumberOfElements": [30, 30],
+        "Material": "Square"}}}
 
 
 def build_problem():
     return mfem_mgis.NonLinearEvolutionProblem(
-        MeshFileName=MESH_FILE, Hypothesis="PlaneStrain", UnknownsSize=2)
+        **mesh_parameters(), Hypothesis="PlaneStrain", UnknownsSize=2)
 
 
 class NonLinearEvolutionProblemTest(unittest.TestCase):
@@ -48,7 +61,7 @@ class NonLinearEvolutionProblemTest(unittest.TestCase):
     def test_constructor_with_context_and_kwargs(self):
         ctx = mfem_mgis.Context()
         problem = mfem_mgis.NonLinearEvolutionProblem(
-            ctx, MeshFileName=MESH_FILE, Hypothesis="PlaneStrain",
+            ctx, **mesh_parameters(), Hypothesis="PlaneStrain",
             UnknownsSize=2)
         self.assertEqual(problem.getMaterialsIdentifiers(1), [1])
 
@@ -62,7 +75,7 @@ class NonLinearEvolutionProblemTest(unittest.TestCase):
 
     def test_constructor_with_manager_and_kwargs(self):
         manager = mfem_mgis.PhysicalSystem(
-            MeshFileName=MESH_FILE).getFiniteElementSpacesManager()
+            **mesh_parameters()).getFiniteElementSpacesManager()
         for args in ((), (mfem_mgis.Context(),)):
             problem = mfem_mgis.NonLinearEvolutionProblem(
                 *args, manager, Hypothesis="PlaneStrain", UnknownsSize=2)
@@ -80,7 +93,7 @@ class NonLinearEvolutionProblemTest(unittest.TestCase):
         # an invalid order must be reported instead of aborting the process
         with self.assertRaises(RuntimeError) as cm:
             mfem_mgis.NonLinearEvolutionProblem(
-                MeshFileName=MESH_FILE, Hypothesis="PlaneStrain",
+                **mesh_parameters(), Hypothesis="PlaneStrain",
                 UnknownsSize=2, FiniteElementOrder=0)
         self.assertIn("invalid finite element order", str(cm.exception))
 
@@ -130,7 +143,7 @@ class NonLinearEvolutionProblemTest(unittest.TestCase):
         problem = build_problem()
         with self.assertRaises(RuntimeError) as cm:
             problem.addBoundaryCondition("UniformDirichlet",
-                                         {"Boundary": 2, "Component": 2})
+                                         {"Boundary": 4, "Component": 2})
         self.assertIn("invalid component '2'", str(cm.exception))
 
     def test_add_boundary_condition_with_unknown_name(self):
@@ -154,15 +167,15 @@ class NonLinearEvolutionProblemTest(unittest.TestCase):
         # parameter: its absence must be reported cleanly
         problem = build_problem()
         with self.assertRaises(RuntimeError) as cm:
-            problem.addBoundaryCondition("UniformDirichlet", {"Boundary": 2})
+            problem.addBoundaryCondition("UniformDirichlet", {"Boundary": 4})
         self.assertIn("Component", str(cm.exception))
 
     def test_add_dirichlet_boundary_condition(self):
         # a Dirichlet boundary condition can be added by name and parameters:
-        # boundary 2 and component 0 are valid for this 2D problem
+        # boundary 4 and component 0 are valid for this 2D problem
         problem = build_problem()
         problem.addBoundaryCondition("UniformDirichlet", {
-            "Boundary": 2,
+            "Boundary": 4,
             "Component": 0,
         })
 
@@ -422,7 +435,7 @@ class NonLinearEvolutionProblemTest(unittest.TestCase):
 
 class UnknownsFunctionTest(unittest.TestCase):
     def build(self, **params):
-        p = {"MeshFileName": MESH_FILE, "Hypothesis": "PlaneStrain",
+        p = {**mesh_parameters(), "Hypothesis": "PlaneStrain",
              "UnknownsSize": 2}
         p.update(params)
         return mfem_mgis.NonLinearEvolutionProblem(p)
@@ -524,7 +537,7 @@ class UnknownsFunctionTest(unittest.TestCase):
 
 class DofCoordinatesTest(unittest.TestCase):
     def build(self, **params):
-        p = {"MeshFileName": MESH_FILE, "Hypothesis": "PlaneStrain",
+        p = {**mesh_parameters(), "Hypothesis": "PlaneStrain",
              "UnknownsSize": 2}
         p.update(params)
         return mfem_mgis.NonLinearEvolutionProblem(p)
@@ -535,7 +548,7 @@ class DofCoordinatesTest(unittest.TestCase):
         unknowns = problem.getUnknowns(mfem_mgis.ets).asNumpy()
         # the index space is the same as the one of the unknowns
         self.assertEqual(coords.shape[0], unknowns.shape[0])
-        # cube2d.msh is a two-dimensional mesh: two spatial coordinates
+        # the generated mesh is two-dimensional: two spatial coordinates
         self.assertEqual(coords.shape[1], 2)
         self.assertTrue(np.isfinite(coords).all())
 
@@ -564,7 +577,7 @@ class DofCoordinatesTest(unittest.TestCase):
     def test_coordinates_of_a_mesh_with_nodes(self):
         # the order of the nodes of this mesh is equal to the order of the
         # finite elements, or lower
-        mesh = os.path.join(os.path.dirname(MESH_FILE), "cube.mesh")
+        mesh = CUBE_MESH
         for order in (1, 2):
             problem = mfem_mgis.NonLinearEvolutionProblem({
                 "MeshFileName": mesh, "FiniteElementFamily": "H1",

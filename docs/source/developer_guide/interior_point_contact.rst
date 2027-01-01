@@ -60,7 +60,11 @@ Files and classes
        the row assembly, the dimensionless form of the problem
        (:cxx:`InteriorPointContactScaling`), the starting points
        (:cxx:`solveFromSeveralStartingPoints`), the mapping back of the
-       SOCCP forces to the contact loads).
+       SOCCP forces to the contact loads). The merged resolution of several
+       contact constraints (:cxx:`InteriorPointContactCandidates`, issue
+       #627) dispatches between the sparse matrix (sequential computations)
+       and the hypre parallel matrix (parallel computations), where the
+       condensation and the coupled system are used.
    * - ``src/InteriorPointContactCondensedModel.cxx``,
        ``include/MFEMMGIS/Constraints/InteriorPointContactCondensedModel.hxx``
      - the condensation of the structure on the contact nodes by MUMPS
@@ -88,10 +92,13 @@ Files and classes
        (``InteriorPointTheta`` and companions), the fraction-to-the-
        boundary corrections.
    * - ``src/RigidBodyUnilateralContact.cxx``
-     - the constraint side: the candidate collection and the resolution
-       dispatch (:cxx:`resolveInteriorPointContact`: the imposed
-       displacements, the clearance cutoff, the sequential/parallel
-       dispatch), the check of the laws of contact at the end of the Newton
+     - the constraint side: the candidate collection of the merged SOCCP
+       (:cxx:`collectInteriorPointContactCandidates`: the imposed
+       displacements, the clearance cutoff) and the scattering of the merged
+       resolved forces back to the candidate layout
+       (:cxx:`applyInteriorPointContactResult`); the sequential/parallel
+       dispatch lives in :cxx:`InteriorPointContactResolution::solve`, the
+       check of the laws of contact at the end of the Newton
        iterations (:cxx:`areInteriorPointContactLawsSatisfied`), the
        interior point rows
        (:cxx:`buildInteriorPointContactRows`: the normal rows carry the
@@ -102,11 +109,12 @@ Files and classes
        schedule parameter parsing.
    * - ``src/ConstrainedNewtonSolver.cxx``
      - the Newton dispatch: :cxx:`computeNewtonCorrection` detects the
-       interior point constraint and delegates to
+       interior point contact constraints and delegates to
        :cxx:`computeInteriorPointCorrection` (the inner tolerance, the
-       resolution, the correction and the lift);
-       the strategy check (``LagrangeMultipliers`` required) lives in
-       :cxx:`buildConstraintData`.
+       merged resolution of the candidate nodes of all the constraints, the
+       scattering of the resolved forces and the lift of the correction);
+       the strategy check (``LagrangeMultipliers`` required) and the common
+       cone dimension check live in :cxx:`buildConstraintData`.
    * - ``src/ConstraintEnforcement.cxx``
      - the coupled assemblies: :cxx:`assembleCoupledSystemParallel`
        (``with_friction``: the friction unknowns follow the multiplier
@@ -132,6 +140,16 @@ Newton loop re-linearizes the materials and the geometry and re-runs the
 resolution. The Newton iterations are resumed until the laws of contact
 are satisfied, as the convergence criteria only check the balance of the
 forces.
+
+The frictionless limit of scope 2 is the cone of dimension one: a zero
+friction coefficient degenerates the cone of each candidate node to its
+normal component, the tangential rows and the friction forces vanish, and
+the resolution reduces to the path following of the normal
+complementarity, against which it is compared in
+``InteriorPointContactComparisonTest``. The friction-only scope-1
+resolution rejects a zero coefficient: the ball section of the cone
+degenerates at zero radius, and the friction blocks of the coupled system
+vanish.
 
 Parallel computations
 ---------------------
@@ -159,8 +177,18 @@ Restrictions and known limitations
 - the scope-2 resolution requires the contact constraint to be the only one
   enforced by Lagrange multipliers, and rejects the elimination of a degree
   of freedom of a node which may come into contact;
+- the contact constraints resolved by the interior point methods may share
+  their candidate degrees of freedom (issue #627): the scope-2 candidate
+  nodes are merged into one product of Lorentz cones and the scope-1
+  friction unknowns are carried per constraint record, the exposed normal
+  rows being decided by each constraint's own active set. The merged
+  scope-2 problem requires a common cone dimension: a frictionless contact
+  cannot be merged with a contact with friction;
 - the sequential scope-2 resolution requires ``MFEM`` to be built with
   ``SuiteSparse``.
+
+These limitations are collected, with the ways to overcome them, in
+`issue #627 <https://github.com/thelfer/mfem-mgis/issues/627>`__.
 
 Tests
 -----
@@ -175,7 +203,9 @@ mapping back, the starting points),
 problem against the coupled system),
 ``RigidBodyUnilateralContactInteriorPointContactTest`` (the constraint
 dispatch), ``InteriorPointContactComparisonTest`` (the comparison to the
-augmented Lagrangian law), ``ContactFrictionExtraRowsTest`` (the
+augmented Lagrangian law, including the frictionless limit),
+``InteriorPointContactMultipleContactsTest`` (the merged resolution of
+several contact constraints, issue #627), ``ContactFrictionExtraRowsTest`` (the
 remote-column numbering regression). The benchmark variants, whose categories
 are given in :doc:`continuous_integration`: ``Cast3MCoulomb3DTestIPM``,
 ``Cast3MCoulomb3DTestIPMP``, ``Cast3MCoulomb3DTestIPMContact``,

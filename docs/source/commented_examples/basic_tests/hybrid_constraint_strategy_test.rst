@@ -2,7 +2,7 @@ HybridConstraintStrategyTest
 ============================
 
 The sources of this example live in mfem-mgis, in
-``tests/HybridConstraintStrategyTest.cxx``.
+``tests/multi_point_constraints/HybridConstraintStrategyTest.cxx``.
 
 Description:
 
@@ -14,14 +14,14 @@ enforced by Lagrange multipliers, in a single Newton solve. Two load
 cases are checked, with lambda = mu = 1:
 
 - an evolving normal displacement g(t) = 1e-2 t is imposed on the top
-  boundary (attribute 4) through a constraint enforced by Lagrange
+  boundary (attribute 3) through a constraint enforced by Lagrange
   multipliers, while the normal displacement is constrained on the left
-  (attribute 1) and on the bottom (attribute 2) boundaries through
+  (attribute 4) and on the bottom (attribute 1) boundaries through
   constraints enforced by elimination. The solution is compared with the
   analytical solution of the associated linear elasticity problem;
 - a compressive pressure p(t) = 0.1 t is imposed on the top boundary,
   the fracture surface constraint is imposed on the right boundary
-  (attribute 3) through a constraint enforced by Lagrange multipliers
+  (attribute 2) through a constraint enforced by Lagrange multipliers
   and the normal displacement is constrained on the left and bottom
   boundaries through constraints enforced by elimination. The Poisson
   effect pushes the right boundary outward, hence the fracture surface
@@ -52,21 +52,22 @@ Problem solved
 
    Boundary conditions:
    - first load case: evolving normal displacement g(t) = 1e-2 t imposed
-     on the top boundary (attribute 4), through the
+     on the top boundary (attribute 3), through the
      ImposedNormalDisplacement multi-point constraint whose strategy is
      LagrangeMultipliers; normal displacement constrained on the left
-     (attribute 1) and on the bottom (attribute 2) boundaries, tangential
+     (attribute 4) and on the bottom (attribute 1) boundaries, tangential
      displacement free, through ImposedNormalDisplacement constraints
      whose strategy is Elimination
    - second load case: uniform pressure p(t) = 0.1 t on the top boundary
-     (attribute 4); fracture surface on the right boundary (attribute 3),
+     (attribute 3); fracture surface on the right boundary (attribute 2),
      through the FractureSurface multi-point constraint whose strategy is
      LagrangeMultipliers; normal displacement constrained on the left
-     (attribute 1) and on the bottom (attribute 2) boundaries, tangential
+     (attribute 4) and on the bottom (attribute 1) boundaries, tangential
      displacement free, through ImposedNormalDisplacement constraints
      whose strategy is Elimination
 
-   The mesh fracture2d.msh is a 16x16 grid on the unit square.
+The mesh is a 16x16 grid on the unit square, generated with the
+   Cartesian mesh generator.
 
    Solver : ConstrainedNewton, UMFPackSolver
 
@@ -82,7 +83,7 @@ Run the simulation
 .. code-block:: bash
 
    ./HybridConstraintStrategyTest \
-       --mesh fracture2d.msh --library libBehaviourTest.so \
+       --library libBehaviourTest.so \
        --behaviour IsotropicLinearElasticity \
        --parallel 0 --linearsolver 2
 

@@ -2,7 +2,7 @@ RigidBodyUnilateralContactActiveSetTest
 =======================================
 
 The sources of this example live in mfem-mgis, in
-``tests/RigidBodyUnilateralContactActiveSetTest.cxx``.
+``tests/mechanics/RigidBodyUnilateralContactActiveSetTest.cxx``.
 
 Description:
 

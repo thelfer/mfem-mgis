@@ -2,8 +2,8 @@ PerTimeStepPostProcessingTest and NonLinearEvolutionProblemPostProcessingsTest
 ==============================================================================
 
 The sources of these examples live in mfem-mgis, in
-``tests/PerTimeStepPostProcessingTest.cxx`` and
-``tests/NonLinearEvolutionProblemPostProcessingsTest.cxx``.
+``tests/unit_tests/PerTimeStepPostProcessingTest.cxx`` and
+``tests/unit_tests/NonLinearEvolutionProblemPostProcessingsTest.cxx``.
 
 Description:
 

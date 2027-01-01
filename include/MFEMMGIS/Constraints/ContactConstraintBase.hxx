@@ -199,34 +199,74 @@ namespace mfem_mgis {
     [[nodiscard]] virtual bool hasInteriorPointContactResolution()
         const noexcept;
     /*!
-     * \brief resolve the contact-friction problem at a Newton iterate by
-     * the reduced second-order cone complementarity problem (scope 2)
+     * \brief the cone dimension of the interior point contact resolution of
+     * the constraint: mesh_dimension for a contact with friction, one in the
+     * frictionless limit (zero friction coefficient), where the single cone
+     * of each candidate node is the normal complementarity (issue #627)
+     * \return zero by default; the contact constraints involving the interior
+     * point contact resolution override it
+     * \see InteriorPointContactResolution, hasInteriorPointContactResolution
+     */
+    [[nodiscard]] virtual int getInteriorPointContactConeDimension()
+        const noexcept;
+    /*!
+     * \brief collect the candidate nodes of the contact into the merged
+     * interior point contact problem (issue #627)
+     *
+     * The contact-friction SOCCP is a product of Lorentz cones, one family
+     * per candidate node: the candidate nodes of all the contact constraints
+     * resolved by the interior point method are concatenated in one problem,
+     * coupled only through the structural tangent. The candidate nodes of
+     * this constraint are appended to the merged arrays, in the order of the
+     * candidate rows, and a record carrying the offset of the constraint in
+     * the merged arrays, the candidate row of each of its nodes and the rows
+     * whose normal displacement is imposed is appended to the records
      * \param[in, out] ctx: execution context
      * \param[in] u: current estimate of the solution
-     * \param[in] ls: linear solver for the free structural tangent, only used
-     * without candidate node, or in parallel computations without `MUMPS`
-     * \param[in] A: the free structural tangent, primary space
-     * \param[in] res_primary: the structural residual without the contact
-     * loads, primary space
      * \param[in] primary_dofs: primary degrees of freedom of the problem
-     * \param[in] tol: tolerance of the stopping test of the driver
-     * \param[out] result: the resolution result, carrying the displacement
-     * correction (primary space) and the resolved reactions
+     * \param[in, out] candidates: the merged candidate nodes and records
      * \return true on success
-     * \see RigidBodyUnilateralContact::resolveInteriorPointContact
+     * \note the default does nothing; only the contact constraints involving
+     * the interior point contact resolution override it, see
+     * RigidBodyUnilateralContact::collectInteriorPointContactCandidates
+     * \see InteriorPointContactResolution::solve
      */
-    [[nodiscard]] virtual bool resolveInteriorPointContact(
+    [[nodiscard]] virtual bool collectInteriorPointContactCandidates(
         Context& ctx,
         const mfem::Vector& u,
-        mfem::Solver& ls,
-        const mfem::Operator& A,
-        const mfem::Vector& res_primary,
         const std::vector<int>& primary_dofs,
-        const real tol,
-        InteriorPointContactResolution::Result& result) noexcept;
+        InteriorPointContactCandidates& candidates) noexcept;
+    /*!
+     * \brief scatter the resolved forces of the merged interior point contact
+     * problem back to the candidate layout of the constraint (issue #627)
+     *
+     * The forces of the record of this constraint in the merged result are
+     * scattered to the candidate rows, the gaps and the slips in balance
+     * with them are updated, and the largest normal force and the largest
+     * product of a contact force and of the associated gap and slip are
+     * recorded for `areInteriorPointContactLawsSatisfied`
+     * \param[in, out] ctx: execution context
+     * \param[in] u: current estimate of the solution
+     * \param[in] result: the merged resolution result
+     * \param[in] candidates: the merged candidate nodes collected by
+     * `collectInteriorPointContactCandidates`
+     * \param[in] record: the record of this constraint
+     * \return true on success
+     * \note the default does nothing; only the contact constraints involving
+     * the interior point contact resolution override it, see
+     * RigidBodyUnilateralContact::applyInteriorPointContactResult
+     * \see InteriorPointContactResolution::solve
+     */
+    [[nodiscard]] virtual bool applyInteriorPointContactResult(
+        Context& ctx,
+        const mfem::Vector& u,
+        const InteriorPointContactResolution::Result& result,
+        const InteriorPointContactCandidates& candidates,
+        const InteriorPointContactCandidates::Record& record) noexcept;
     /*!
      * \brief check that the contact laws are satisfied at the given estimate
-     * of the solution by the forces resolved by `resolveInteriorPointContact`
+     * of the solution by the forces resolved by the interior point contact
+     * resolution, see `applyInteriorPointContactResult`
      * \param[in] u: estimate of the solution, at which the residual has been
      * evaluated
      * \param[in] largest_displacement: largest displacement of the structure on

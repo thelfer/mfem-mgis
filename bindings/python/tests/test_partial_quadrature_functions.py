@@ -21,7 +21,7 @@ MESHES = os.environ.get("MESHES_DIRECTORY")
 def build_problem():
     """Return a problem defined on a mesh made of two materials."""
     problem = mfem_mgis.NonLinearEvolutionProblem(
-        MeshFileName=os.path.join(MESHES, "cube_2mat_per.mesh"),
+        MeshFileName=os.path.join(MESHES, "unit_tests", "cube_2mat_per.mesh"),
         FiniteElementFamily="H1", FiniteElementOrder=1,
         UnknownsSize=3, Hypothesis="Tridimensional")
     for material in (1, 2):

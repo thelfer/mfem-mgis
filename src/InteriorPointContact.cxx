@@ -237,11 +237,11 @@ namespace mfem_mgis {
       const Parameters& p,
       const bool track,
       const std::size_t max_iter) {
-    if ((n <= 0) || (d < 2) || (q.Size() != n * d) || (W.Height() != n * d) ||
+    if ((n <= 0) || (d < 1) || (q.Size() != n * d) || (W.Height() != n * d) ||
         (W.Width() != n * d)) {
       std::ignore = ctx.registerErrorMessage(
           "InteriorPointContact::solve: the problem must have a positive "
-          "number of nodes, a cone dimension of at least 2, and `q` and `W` "
+          "number of nodes, a cone dimension of at least 1, and `q` and `W` "
           "with the sizes of the reduced system");
       Result failure;
       failure.failure = "invalid problem";
@@ -267,10 +267,10 @@ namespace mfem_mgis {
     // row runs the driver with empty cone blocks, the reductions of the
     // barrier and of the stopping test keeping the control flow uniform
     // across the processes (the local fraction-to-the-boundary is then 1)
-    if ((n < 0) || (d < 2)) {
+    if ((n < 0) || (d < 1)) {
       std::ignore = ctx.registerErrorMessage(
           "InteriorPointContact::solve: the number of nodes must not be "
-          "negative and the cone dimension must be at least 2");
+          "negative and the cone dimension must be at least 1");
       result.failure = "invalid problem";
       return result;
     }

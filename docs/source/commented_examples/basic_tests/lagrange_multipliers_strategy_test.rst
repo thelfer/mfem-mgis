@@ -2,7 +2,7 @@ LagrangeMultipliersStrategyTest
 ===============================
 
 The sources of this example live in mfem-mgis, in
-``tests/LagrangeMultipliersStrategyTest.cxx``.
+``tests/multi_point_constraints/LagrangeMultipliersStrategyTest.cxx``.
 
 Description:
 

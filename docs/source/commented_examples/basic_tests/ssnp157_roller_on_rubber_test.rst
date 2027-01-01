@@ -2,7 +2,7 @@ SSNP157RollerOnRubberTest
 =========================
 
 The sources of this test live in mfem-mgis, in
-``tests/SSNP157RollerOnRubberTest.cxx``.
+``tests/mechanics/SSNP157RollerOnRubberTest.cxx``.
 
 Description:
 

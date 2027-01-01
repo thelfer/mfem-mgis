@@ -2,7 +2,7 @@ ImposedNormalDisplacementTest
 =============================
 
 The sources of this example live in mfem-mgis, in
-``tests/ImposedNormalDisplacementTest.cxx``.
+``tests/multi_point_constraints/ImposedNormalDisplacementTest.cxx``.
 
 Description:
 
@@ -51,7 +51,7 @@ Run the simulation
 .. code-block:: bash
 
    ./ImposedNormalDisplacementTest \
-       --mesh trapezoid.msh --library libBehaviourTest.so \
+       --mesh multi_point_constraints/trapezoid.msh --library libBehaviourTest.so \
        --behaviour SaintVenantKirchhoffElasticityV2 \
        --reference-file references/ConstrainedSlidingTest.ref \
        --parallel 0 --linearsolver 2

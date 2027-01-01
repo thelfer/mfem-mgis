@@ -103,6 +103,58 @@ namespace mfem_mgis {
   };  // end of struct InteriorPointContactScaling
 
   /*!
+   * \brief the candidate nodes of the interior point contact resolution,
+   * merged over the contact constraints of the problem
+   *
+   * The contact-friction SOCCP is a product of Lorentz cones, one family per
+   * candidate node: k rigid bodies resolved by the interior point contact
+   * resolution are k cone families coupled only through the structural
+   * tangent (issue #627). The candidate nodes of all the constraints are
+   * concatenated in this object, in the constraint order, and the friction
+   * coefficient of each constraint scales the tangential rows of its nodes:
+   * the barrier is additive and its Hessian is block diagonal per node, so
+   * the Mehrotra driver runs on the merged problem. The records carry the
+   * bookkeeping of the constraints: the offset of each constraint in the
+   * merged arrays, the candidate row of each of its nodes and the rows whose
+   * normal displacement is imposed, for the mapping back of the resolved
+   * forces. The resolution reads the node arrays only; the records are read
+   * by the constraints when they scatter the resolved forces back
+   */
+  struct MFEM_MGIS_EXPORT InteriorPointContactCandidates {
+    /*!
+     * \brief the candidate record of one contact constraint
+     */
+    struct Record {
+      //! offset of the constraint in the merged arrays
+      std::size_t offset = 0;
+      /*!
+       * \brief the candidate row of each node of the constraint, in the
+       * merged order: the resolved forces are compacted (some rows are
+       * withheld), and they are scattered back to the candidate layout for
+       * the residual contribution
+       */
+      std::vector<int> row_of;
+      //! the candidate rows whose normal displacement is imposed
+      std::vector<int> imposed_rows;
+    };
+    //! unit contact normal of each candidate node, pointing from the
+    //! structure into the rigid body
+    std::vector<mfem::Vector> normals;
+    //! degrees of freedom of each candidate node, ordered by component
+    std::vector<std::vector<int>> node_dofs;
+    //! gap of each candidate node at the current estimate (the clearance,
+    //! positive when open)
+    std::vector<real> gaps;
+    //! slip of each candidate node, the tangential displacement since the
+    //! beginning of the time step in the physical space
+    std::vector<mfem::Vector> slips;
+    //! friction coefficient of each candidate node
+    std::vector<real> mus;
+    //! the records of the contributing constraints, in the merged order
+    std::vector<Record> records;
+  };  // end of struct InteriorPointContactCandidates
+
+  /*!
    * \brief the resolution of the contact-friction SOCCP at a Newton iterate:
    * rows, Mehrotra path following and mapping back to contact forces and a
    * displacement correction
@@ -180,7 +232,8 @@ namespace mfem_mgis {
      * is held by the contact
      * \param[in] res: the structural residual without the contact loads,
      * `N` entries, solver convention (`f_int - f_ext`)
-     * \param[in] d: cone dimension, mesh_dimension
+     * \param[in] d: cone dimension: mesh_dimension for a contact with
+     * friction, 1 in the frictionless limit
      * \param[in] mu: friction coefficient
      * \param[in] normals: unit contact normal of each candidate node,
      * pointing from the structure into the rigid body
@@ -216,6 +269,61 @@ namespace mfem_mgis {
         const std::vector<real>& gaps,
         const std::vector<mfem::Vector>& slips,
         const real tol,
+        const InteriorPointContact::Parameters& params = {},
+        const bool track = false,
+        const std::size_t max_iter = 300);
+    /*!
+     * \brief solve the contact-friction problems of several contact
+     * constraints merged into one SOCCP, at a Newton iterate
+     *
+     * The candidate nodes of all the interior point contact constraints form
+     * one product of Lorentz cones, coupled only through the structural
+     * tangent (issue #627): the rows are concatenated, the friction
+     * coefficient of each candidate node scaling its tangential rows, and
+     * the driver runs on the merged problem. The structural tangent is
+     * dispatched inside this method between the sparse matrix (sequential
+     * computations) and the hypre parallel matrix (parallel computations),
+     * where the condensation and the coupled system are used, see
+     * `solveCondensedProblem` and `InteriorPointContactParallelModel`
+     * \param[in, out] ctx: execution context
+     * \param[in] ls: linear solver for the structural tangent `A`, only used
+     * without candidate node, or in parallel computations without `MUMPS`
+     * \param[in] A: the free structural tangent at the current iterate,
+     * primary space: a sparse matrix in sequential computations, a hypre
+     * parallel matrix in parallel computations. It may be singular or not
+     * positive definite, if the structure is held by the contact
+     * \param[in] res_primary: the structural residual without the contact
+     * loads, primary space, solver convention (`f_int - f_ext`)
+     * \param[in] primary_dofs: primary degrees of freedom of the problem,
+     * used by the parallel coupled system
+     * \param[in] d: cone dimension, common to all the constraints:
+     * mesh_dimension for a contact with friction, 1 in the frictionless
+     * limit
+     * \param[in] tol: tolerance of the stopping test of the driver
+     * (equation (38) of the paper)
+     * \param[in] candidates: the merged candidate nodes and the records of
+     * the constraints: only the node arrays are read here, the records are
+     * the bookkeeping of the constraints
+     * \param[in] params: the Mehrotra heuristics
+     * \param[in] track: record the iteration trace of the driver
+     * \param[in] max_iter: maximum number of driver iterations
+     * \return the result: the reactions, the forces, the contact load and
+     * the displacement correction; on failure the outputs are empty and
+     * `failure` carries the reason
+     *
+     * A vanishing candidate set is not a failure: there is no contact row,
+     * the resolution reduces to the free equilibrium correction
+     * `du = -A^-1 res`.
+     */
+    [[nodiscard]] static Result solve(
+        Context& ctx,
+        mfem::Solver& ls,
+        const mfem::Operator& A,
+        const mfem::Vector& res_primary,
+        const std::vector<int>& primary_dofs,
+        const int d,
+        const real tol,
+        const InteriorPointContactCandidates& candidates,
         const InteriorPointContact::Parameters& params = {},
         const bool track = false,
         const std::size_t max_iter = 300);
@@ -295,6 +403,20 @@ namespace mfem_mgis {
                         const mfem::SparseMatrix& B_t,
                         const int d,
                         const real mu);
+    /*!
+     * \brief compute the contact forces and the displacement correction from
+     * the result of the driver, the friction coefficient being that of each
+     * candidate node (the merged resolution of several contact constraints,
+     * issue #627)
+     * \param[in, out] result: result, whose driver has converged
+     * \param[in] B_t: contact rows
+     * \param[in] d: dimension of the cones
+     * \param[in] mus: friction coefficient of each candidate node
+     */
+    static void mapBack(Result& result,
+                        const mfem::SparseMatrix& B_t,
+                        const int d,
+                        const std::vector<real>& mus);
     //! \brief destructor
     ~InteriorPointContactResolution() = default;
   };  // end of struct InteriorPointContactResolution

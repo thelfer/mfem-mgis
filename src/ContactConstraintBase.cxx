@@ -77,19 +77,31 @@ namespace mfem_mgis {
     return false;
   }  // end of ContactConstraintBase::hasInteriorPointContactResolution
 
-  bool ContactConstraintBase::resolveInteriorPointContact(
+  int ContactConstraintBase::getInteriorPointContactConeDimension()
+      const noexcept {
+    return 0;
+  }  // end of ContactConstraintBase::getInteriorPointContactConeDimension
+
+  bool ContactConstraintBase::collectInteriorPointContactCandidates(
       Context& ctx,
       const mfem::Vector&,
-      mfem::Solver&,
-      const mfem::Operator&,
-      const mfem::Vector&,
       const std::vector<int>&,
-      const real,
-      InteriorPointContactResolution::Result&) noexcept {
+      InteriorPointContactCandidates&) noexcept {
     return ctx.registerErrorMessage(
-        "ContactConstraintBase::resolveInteriorPointContact: the contact "
+        "ContactConstraintBase::collectInteriorPointContactCandidates: the "
+        "contact constraint does not involve the reduced SOCCP resolution");
+  }  // end of ContactConstraintBase::collectInteriorPointContactCandidates
+
+  bool ContactConstraintBase::applyInteriorPointContactResult(
+      Context& ctx,
+      const mfem::Vector&,
+      const InteriorPointContactResolution::Result&,
+      const InteriorPointContactCandidates&,
+      const InteriorPointContactCandidates::Record&) noexcept {
+    return ctx.registerErrorMessage(
+        "ContactConstraintBase::applyInteriorPointContactResult: the contact "
         "constraint does not involve the reduced SOCCP resolution");
-  }  // end of ContactConstraintBase::resolveInteriorPointContact
+  }  // end of ContactConstraintBase::applyInteriorPointContactResult
 
   bool ContactConstraintBase::areInteriorPointContactLawsSatisfied(
       const mfem::Vector&, const real) const noexcept {

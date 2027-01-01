@@ -3,7 +3,7 @@ TwoLayerCube
 
 website: https://github.com/latug0/mfem-mgis-examples/tree/master/ex3
 
-The sources of this example live in mfem-mgis, in ``tests/TwoLayerCube.cxx``.
+The sources of this example live in mfem-mgis, in ``tests/unit_tests/TwoLayerCube.cxx``.
 They are installed in ``share/mfem-mgis/examples/ex3``.
 
 Description:

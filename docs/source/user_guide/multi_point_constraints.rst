@@ -997,7 +997,12 @@ and the algorithm is described in the theory manual, see
 :ref:`mfem_mgis_theory_contact_friction`. The augmentation parameter of
 the friction law is not a user parameter: it is deduced from the stiffness
 of the contacted nodes and of their Coulomb bound. The contact is
-frictionless when the parameter is absent.
+frictionless when the parameter is absent. A zero coefficient is the
+frictionless limit of the Coulomb model: the ``InteriorPointContact``
+resolution resolves it as the one-dimensional cone of the normal
+complementarity, and the ``InteriorPoint`` resolution requires a strictly
+positive coefficient, the ball section of the cone degenerating at zero
+radius.
 
 The value of ``FrictionModel`` is a dictionary with a unique entry, whose
 key is the name of the friction model and whose value is a dictionary of
@@ -1012,7 +1017,8 @@ the parameters of the model. The only valid model is ``Coulomb``:
      - Meaning
    * - ``FrictionCoefficient``
      - yes
-     - Friction coefficient :math:`\mu`, a strictly positive real
+     - Friction coefficient :math:`\mu`, a non-negative real, zero being the
+       frictionless limit
    * - ``Method``
      - no (``AugmentedLagrangian``)
      - Friction resolution method: ``AugmentedLagrangian``,
@@ -1132,8 +1138,8 @@ coupled system, and the physical reaction of the rigid body on the
 structure is their opposite.
 
 The constraint is validated against the analytical Hertz solutions in
-``tests/RigidBodyUnilateralContactHertzTest.cxx`` and
-``tests/RigidBodyUnilateralContactHertzTest3D.cxx``: a rigid
+``tests/mechanics/RigidBodyUnilateralContactHertzTest.cxx`` and
+``tests/mechanics/RigidBodyUnilateralContactHertzTest3D.cxx``: a rigid
 circular or spherical indenter descends onto the top boundary of an elastic
 block whose bottom is clamped, the indentation being prescribed through the
 motion of the indenter. Exploiting the symmetry of the problem, only a
@@ -1188,11 +1194,17 @@ nodes, and its tangent is only factorized once per Newton iteration. Without
 ``MUMPS``, it is factorized ten to twenty times per Newton iteration.
 
 The augmented Lagrangian law is advised for the thin sheets, where the
-condensation would cost more than the coupled factorizations, for the
-buildings of ``MFEM`` without ``MUMPS`` and for the several contact
-constraints, which it is the only supported route; ``InteriorPointContact``
+condensation would cost more than the coupled factorizations, and for
+the buildings of ``MFEM`` without ``MUMPS``; ``InteriorPointContact``
 is advised for the solids with a small contact zone, above all in three
-dimensions.
+dimensions. Several contact constraints resolved by the same interior
+point method are merged into a single problem (issue #627): the
+candidate nodes of all the constraints form one product of Lorentz
+cones, coupled only through the structural tangent. The merged
+resolutions require a common cone dimension: a frictionless contact
+(zero ``FrictionCoefficient``, resolved as the one-dimensional cone of
+the normal complementarity) cannot be merged with a contact with
+friction.
 
 The same snippet as above, with the friction-only interior point
 resolution:

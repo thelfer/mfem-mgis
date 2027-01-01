@@ -2,7 +2,7 @@ UniformNormalDisplacementConstraintTest
 =======================================
 
 The sources of this example live in mfem-mgis, in
-``tests/UniformNormalDisplacementConstraintTest.cxx``.
+``tests/multi_point_constraints/UniformNormalDisplacementConstraintTest.cxx``.
 
 Description:
 

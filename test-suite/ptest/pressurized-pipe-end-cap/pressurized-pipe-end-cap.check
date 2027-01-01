@@ -1,0 +1,25 @@
+@Command "@mfront@ --obuild --interface=generic Elasticity.mfront";
+@Command "@python@ pressurized-pipe-end-cap.py";
+
+// the radial displacements at the inner and outer boundaries are compared
+// to the Lamé solution of the pressurized pipe under the end cap effect:
+// the first column is the finite element order, the second column is the
+// radial displacement at the inner boundary and the third column is the
+// radial displacement at the outer boundary. The script also checks the
+// absolute errors against the tolerance of the ptest function tests
+// (1e-10 m).
+@TestType Relative;
+@Precision 1.e-4;
+@Test "reference/pipe-displacements.res" "pipe-displacements.res" 1 2 3;
+
+// the stress profile computed at the Gauss points of the quadratic run is
+// compared to the reference profile shipped with mtest: the first column
+// is the radial position, the second column is the radial stress, the
+// third column is the axial stress and the fourth column is the hoop
+// stress. The script also checks the absolute error against the tolerance
+// of the ptest profile test (1e-3 Pa). The Gauss points are checked to
+// match the reference Gauss points by the script. The linear and cubic
+// orders have no reference profile.
+@TestType Absolute;
+@Precision 1.e-3;
+@Test "reference/isotropic-elastic2-quadratic.ref" "pipe-profile-quadratic.res" 2 3 4;
