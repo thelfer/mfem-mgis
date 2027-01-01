@@ -2169,6 +2169,20 @@ if(MFEM_MGIS_HAVE_TFEL)
   set_property(TEST Cast3MCoulomb3DTest PROPERTY DEPENDS BehaviourTest)
   set_property(TEST Cast3MCoulomb3DTest PROPERTY TIMEOUT 5400)
   set_property(TEST Cast3MCoulomb3DTest PROPERTY LABELS "stress;heavy")
+  # Cast3MCoulomb3DTestMortar: the same benchmark with the mortar
+  # discretization of the contact constraint (issue #639): the floor is a
+  # plane, the contact normal is constant over the contact elements and the
+  # biorthogonality condition collapses the mortar rows to the nodal rows of
+  # the node-to-segment discretization. The reactions recorded from Cast3M
+  # must be reproduced
+  add_test(NAME Cast3MCoulomb3DTestMortar
+           COMMAND ./Cast3MCoulomb3DTest
+                   ${Cast3MCoulomb3DTestParameters} "--parallel" "0"
+                   "--linearsolver" "2" "--constraint-strategy"
+                   "LagrangeMultipliers" "--contact-discretization" "Mortar")
+  set_property(TEST Cast3MCoulomb3DTestMortar PROPERTY DEPENDS BehaviourTest)
+  set_property(TEST Cast3MCoulomb3DTestMortar PROPERTY TIMEOUT 5400)
+  set_property(TEST Cast3MCoulomb3DTestMortar PROPERTY LABELS "stress;heavy")
   # Cast3MCoulomb3DTestIPM: the Cast3M Coulomb3D benchmark in the interior
   # point resolution of the Coulomb friction law (issue #599): the friction
   # forces are the unknowns of
@@ -2349,6 +2363,18 @@ if(MFEM_MGIS_HAVE_TFEL)
                    "--length-elements" "60" "--height-elements" "5"
                    ${SSNP157RollerOnRubberTestParameters})
   set_property(TEST SSNP157RollerOnRubberTest PROPERTY DEPENDS BehaviourTest)
+  # SSNP157RollerOnRubberTestMortar: the same benchmark with the mortar
+  # discretization of the contact constraint (issue #639): the contact patch
+  # is curved, the roller being a circle, and the friction state converges
+  # on it in sequential computations, see issue #553. The NAFEMS reference
+  # must be reproduced within the coarse-mesh tolerance
+  add_test(NAME SSNP157RollerOnRubberTestMortar
+           COMMAND ./SSNP157RollerOnRubberTest
+                   "--length-elements" "60" "--height-elements" "5"
+                   ${SSNP157RollerOnRubberTestParameters}
+                   "--contact-discretization" "Mortar")
+  set_property(TEST SSNP157RollerOnRubberTestMortar
+               PROPERTY DEPENDS BehaviourTest)
   add_test(NAME SSNP157RollerOnRubberTestFine
            COMMAND ./SSNP157RollerOnRubberTest
                    "--length-elements" "120" "--height-elements" "10"
@@ -2784,28 +2810,28 @@ if(MFEM_MGIS_HAVE_TFEL)
   # punch) is in the stress tier
   add_test_executable(SSNP155SheetFormingTest)
   add_test(NAME SSNP155SheetFormingTest
-           COMMAND ./SSNP155SheetFormingTest "$<TARGET_FILE:BehaviourTest>")
+           COMMAND ./SSNP155SheetFormingTest "--library"
+                   "$<TARGET_FILE:BehaviourTest>")
   set_property(TEST SSNP155SheetFormingTest PROPERTY DEPENDS BehaviourTest)
   # 55.6 s on the reference machine: standard category
   set_property(TEST SSNP155SheetFormingTest PROPERTY LABELS standard)
   add_test(NAME SSNP155SheetFormingTestComplete
-           COMMAND ./SSNP155SheetFormingTest "$<TARGET_FILE:BehaviourTest>"
-                   "complete")
+           COMMAND ./SSNP155SheetFormingTest "--library"
+                   "$<TARGET_FILE:BehaviourTest>" "--complete")
   set_property(TEST SSNP155SheetFormingTestComplete
                PROPERTY DEPENDS BehaviourTest)
   set_property(TEST SSNP155SheetFormingTestComplete PROPERTY TIMEOUT 5400)
   set_property(TEST SSNP155SheetFormingTestComplete PROPERTY LABELS "stress;heavy")
   # SSNP155SheetFormingTestMortar: the same benchmark with the mortar
-  # discretization of the contact constraint (issue #639): the mortar rows are
-  # integrated over the contact elements of the sheet, against the analytic
-  # punch and die, and the NAFEMS reference is reproduced. The discretization
-  # is selected by the environment variable MFEM_MGIS_MORTAR
+  # discretization of the contact constraints (issue #639): the mortar rows
+  # are integrated over the contact elements of the sheet, against the
+  # analytic punch and die, and the NAFEMS reference is reproduced
   add_test(NAME SSNP155SheetFormingTestMortar
-           COMMAND ./SSNP155SheetFormingTest "$<TARGET_FILE:BehaviourTest>")
+           COMMAND ./SSNP155SheetFormingTest "--library"
+                   "$<TARGET_FILE:BehaviourTest>" "--contact-discretization"
+                   "Mortar")
   set_property(TEST SSNP155SheetFormingTestMortar
                PROPERTY DEPENDS BehaviourTest)
-  set_property(TEST SSNP155SheetFormingTestMortar
-               PROPERTY ENVIRONMENT "MFEM_MGIS_MORTAR=1")
   # comparable to the node-to-segment benchmark: standard category
   set_property(TEST SSNP155SheetFormingTestMortar PROPERTY LABELS standard)
 

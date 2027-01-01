@@ -75,6 +75,76 @@ namespace mfem_mgis {
     constexpr const auto positivity_tolerance = real{1e-12};
 
     /*!
+     * \brief invert a small dense matrix by Gauss-Jordan elimination with
+     * partial pivoting
+     * \param[in] a: the matrix to invert, square
+     * \param[out] inva: its inverse
+     * \throws std::runtime_error if the matrix is singular
+     * \note mfem::CalcInverse handles matrices of size at most 3 x 3: the
+     * element-local primal mass matrix is n_e x n_e, n_e being the number
+     * of nodes of the boundary element, which is 4 for a first-order
+     * quadrilateral face of a three dimensional mesh and larger for
+     * higher-order boundary elements, see buildMortarContactElementData
+     */
+    void invertSmallDenseMatrix(const mfem::DenseMatrix& a,
+                                mfem::DenseMatrix& inva) {
+      const auto n = a.Height();
+      if (n != a.Width()) {
+        raise(
+            "RigidBodyUnilateralContact: the matrix to invert shall be square");
+      }
+      // the augmented matrix [a | I]
+      mfem::DenseMatrix aug(n, 2 * n);
+      for (int i = 0; i != n; ++i) {
+        for (int j = 0; j != n; ++j) {
+          aug(i, j) = a(i, j);
+          aug(i, n + j) = (i == j) ? real{1} : real{};
+        }
+      }
+      for (int c = 0; c != n; ++c) {
+        // partial pivoting: the row with the largest entry in the column is
+        // swapped to the pivot row
+        int p = c;
+        for (int i = c + 1; i != n; ++i) {
+          if (std::abs(aug(i, c)) > std::abs(aug(p, c))) {
+            p = i;
+          }
+        }
+        if (p != c) {
+          for (int j = 0; j != 2 * n; ++j) {
+            std::swap(aug(c, j), aug(p, j));
+          }
+        }
+        const auto pivot = aug(c, c);
+        if (pivot == real{}) {
+          raise(
+              "RigidBodyUnilateralContact: the mass matrix of a contact "
+              "element is singular: the boundary element is degenerate");
+        }
+        for (int j = 0; j != 2 * n; ++j) {
+          aug(c, j) /= pivot;
+        }
+        for (int i = 0; i != n; ++i) {
+          if (i == c) {
+            continue;
+          }
+          const auto f = aug(i, c);
+          if (f == real{}) {
+            continue;
+          }
+          for (int j = 0; j != 2 * n; ++j) {
+            aug(i, j) -= f * aug(c, j);
+          }
+        }
+      }
+      for (int i = 0; i != n; ++i) {
+        for (int j = 0; j != n; ++j) {
+          inva(i, j) = aug(i, n + j);
+        }
+      }
+    }
+
+    /*!
      * \brief check that a boundary element geometry supports the mortar
      * quadrature
      * \param[in] gt: geometry type of the boundary element
@@ -238,7 +308,13 @@ namespace mfem_mgis {
       }
     }
     auto mass_inv = mfem::DenseMatrix(n_e, n_e);
-    mfem::CalcInverse(mass, mass_inv);
+    // mfem::CalcInverse handles matrices of size at most 3 x 3: the mass
+    // matrix is n_e x n_e, n_e being the number of nodes of the boundary
+    // element, which is 4 for a first-order quadrilateral face of a three
+    // dimensional mesh and larger for higher-order boundary elements: the
+    // inverse is computed by Gauss-Jordan elimination with partial pivoting,
+    // see invertSmallDenseMatrix
+    invertSmallDenseMatrix(mass, mass_inv);
     element.transformation.assign(n_e * n_e, real{});
     for (int k = 0; k != n_e; ++k) {
       for (int j = 0; j != n_e; ++j) {
@@ -1709,7 +1785,14 @@ namespace mfem_mgis {
       return std::binary_search(ess_sorted.begin(), ess_sorted.end(), col);
     };
     for (int r = 0; r != n_rows; ++r) {
-      if ((!this->active_rows[r]) || (this->sticking_rows[r] == 0)) {
+      // the candidate state may be incomplete: on the failure path of
+      // setRigidBody, the candidate matrix and the active set are restored
+      // empty while the node degrees of freedom are kept, see setRigidBody:
+      // a row whose active or friction status is missing carries no
+      // tangential row
+      if ((static_cast<std::size_t>(r) >= this->active_rows.size()) ||
+          (static_cast<std::size_t>(r) >= this->sticking_rows.size()) ||
+          (!this->active_rows[r]) || (this->sticking_rows[r] == 0)) {
         continue;
       }
       rows_out[r].resize(n_tan);

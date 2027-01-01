@@ -2961,11 +2961,17 @@ namespace mfem_mgis {
           parent[rb] = ra;
         }
       };
-      // the rows of a contact element are coupled by the dual basis
+      // the rows of a contact element are coupled by the dual basis. A row
+      // whose active status is missing carries no coupling: the candidate
+      // state may be incomplete, e.g. on the failure path of setRigidBody,
+      // where the active set is restored empty while the contact elements
+      // are kept
       for (const auto& element : this->mortar_contact_elements) {
         auto first = -1;
         for (const auto r : element.rows) {
-          if (!this->active_rows[r]) {
+          if ((r < 0) ||
+              (static_cast<std::size_t>(r) >= this->active_rows.size()) ||
+              (!this->active_rows[r])) {
             continue;
           }
           if (first < 0) {
@@ -2986,8 +2992,14 @@ namespace mfem_mgis {
         for (std::size_t m = 1; m != elements_of_k.size(); ++m) {
           const auto e = elements_of_k[m].first;
           for (const auto r : this->mortar_contact_elements[e].rows) {
-            if (this->active_rows[r]) {
-              unite(r, this->mortar_contact_elements[e_ref].rows[0]);
+            if ((r >= 0) &&
+                (static_cast<std::size_t>(r) < this->active_rows.size()) &&
+                this->active_rows[r]) {
+              const auto r_ref = this->mortar_contact_elements[e_ref].rows[0];
+              if ((r_ref >= 0) &&
+                  (static_cast<std::size_t>(r_ref) < parent.size())) {
+                unite(r, r_ref);
+              }
             }
           }
         }

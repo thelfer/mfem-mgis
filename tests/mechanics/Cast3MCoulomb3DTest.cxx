@@ -191,6 +191,15 @@ namespace {
     } else {
       contact->setStrategy(mfem_mgis::Strategy::LagrangeMultipliers);
     }
+    // the mortar discretization is selected by the
+    // --contact-discretization option (issue #639): the node-to-segment
+    // discretization is the default. The floor is a plane: the contact normal
+    // is constant over the contact elements and the biorthogonality condition
+    // collapses the mortar rows to the nodal rows of the node-to-segment
+    // discretization
+    if (std::string_view{parameters.discretization} == "Mortar") {
+      contact->setDiscretization("Mortar");
+    }
     // the interior point resolution of the Coulomb friction law (issue
     // #599): selected by the
     // MFEM_MGIS_IPM_FRICTION environment variable (the registration with

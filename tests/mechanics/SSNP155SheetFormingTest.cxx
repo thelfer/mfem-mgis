@@ -44,8 +44,8 @@
 #include <limits>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
-#include <cstdlib>
 #include <utility>
 #include <iostream>
 #include <iterator>
@@ -53,6 +53,7 @@
 #include <algorithm>
 #include <mfem/fem/gridfunc.hpp>
 #include <mfem/fem/coefficient.hpp>
+#include <mfem/general/optparser.hpp>
 #include "MFEMMGIS/Material.hxx"
 #include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
@@ -167,7 +168,8 @@ namespace {
     }
   };
 
-  bool solve(const std::string& library, const TestCase& test_case) {
+  bool solve(const std::string& library, const TestCase& test_case,
+             std::string_view discretization) {
     auto ctx = Context{};
     auto or_die = ctx.getFatalFailureHandler();
     // boundary attributes: 1 lower face, 2 end, 3 upper face, 4 symmetry
@@ -203,10 +205,10 @@ namespace {
       auto c = std::make_unique<RigidBodyUnilateralContact>(
           fed, std::vector<size_type>{boundary});
       c->setStrategy(Strategy::LagrangeMultipliers);
-      // the mortar discretization is selected by the environment variable
-      // MFEM_MGIS_MORTAR, set by the test registration of the mortar variant
-      // (issue #639): the node-to-segment discretization is the default
-      if (getenv("MFEM_MGIS_MORTAR") != nullptr) {
+      // the mortar discretization is selected by the
+      // --contact-discretization option (issue #639): the node-to-segment
+      // discretization is the default
+      if (discretization == "Mortar") {
         c->setDiscretization("Mortar");
       }
       c->defineRigidBody(ctx, std::move(tool)) | or_die;
@@ -325,19 +327,34 @@ namespace {
 
 int main(int argc, char** argv) {
   mfem_mgis::initialize(argc, argv);
-  const auto complete = (argc == 3) && (std::string{argv[2]} == "complete");
-  if ((argc != 2) && (!complete)) {
-    std::cerr << "usage: " << argv[0] << " <library> [complete]\n";
+  std::string library;
+  std::string discretization = "NodeToSegment";
+  bool complete = false;
+  mfem::OptionsParser args(argc, argv);
+  args.AddOption(&library, "-l", "--library", "Material library.");
+  args.AddOption(&discretization, "-d", "--contact-discretization",
+                 "contact discretization of the contact constraints: "
+                 "NodeToSegment or Mortar.");
+  args.AddOption(&complete, "", "--complete", "", "--no-complete",
+                 "complete case: end of the stroke and removal of the punch.");
+  args.Parse();
+  if ((!args.Good()) || library.empty()) {
+    args.PrintUsage(std::cerr);
+    std::cerr << "usage: " << argv[0] << " --library <library>"
+              << " [--contact-discretization NodeToSegment|Mortar]"
+              << " [--complete]\n";
     mfem_mgis::finalize();
     return EXIT_FAILURE;
   }
   const auto success = solve(
-      argv[1], complete ? TestCase{.viscosity = 50,
-                                   .force_tolerance = 0.04,
-                                   .angles = {{1, 20.50, 0.5}, {2, 48.20, 1}}}
-                        : TestCase{.viscosity = 10,
-                                   .force_tolerance = 0.03,
-                                   .angles = {{15 / stroke, 101.46, 0.5}}});
+      library,
+      complete ? TestCase{.viscosity = 50,
+                          .force_tolerance = 0.04,
+                          .angles = {{1, 20.50, 0.5}, {2, 48.20, 1}}}
+               : TestCase{.viscosity = 10,
+                          .force_tolerance = 0.03,
+                          .angles = {{15 / stroke, 101.46, 0.5}}},
+      discretization);
   mfem_mgis::finalize();
   return success ? EXIT_SUCCESS : EXIT_FAILURE;
 }
