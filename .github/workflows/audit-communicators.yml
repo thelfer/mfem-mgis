@@ -1,0 +1,46 @@
+# Documented in docs/source/developer_guide/continuous_integration.rst
+name: Audit the default-communicator usage
+
+# The library shall not use the default communicator (MPI_COMM_WORLD) nor the
+# MFEM world communicator: every collective operation is carried over the
+# communicator of the mesh or of the finite element space.
+# tools/audit_communicators.py reports every usage site found in src/ and
+# include/. The check is warn-only: the report is produced and uploaded, the
+# run does not fail. The job-level operations which have no mesh nor finite
+# element space in scope are provisional exceptions; issue #638 settles their
+# exact scope, after which the check can become strict (audit_communicators.py
+# --strict).
+
+on:
+  push:
+    branches: [ "master" ]
+  pull_request:
+    branches: [ "master" ]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: default-communicator audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Run the default-communicator audit
+        run: |
+          python3 tools/audit_communicators.py > communicators-audit-current.txt 2>&1
+          cat communicators-audit-current.txt
+
+      - name: Upload the audit report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: communicators-audit-report
+          path: communicators-audit-current.txt
+          overwrite: true  # when the job is rerun

@@ -76,6 +76,19 @@ General Rules
           // x is zero
         }
 
+11. **Communicators**: the library shall not use the default communicator
+    (``MPI_COMM_WORLD``) nor the MFEM world communicator (``mfem::Mpi::World``
+    and ``mfem::Mpi::WorldSize``): every collective operation is carried over
+    the communicator of the mesh or of the finite element space. These are
+    retrieved with ``getMPICommunicator``, which returns the communicator of a
+    ``MeshDiscretization``, of a ``FiniteElementDiscretization`` or of an
+    evolution problem, and with ``mfem::ParMesh::GetComm`` and
+    ``mfem::FiniteElementSpace::GetComm``. The default communicator is
+    restricted to the job-level operations that have no mesh nor finite
+    element space in scope, such as the initialization and the abort of the
+    run, the profiling reductions and the creation of the mesh. The exact
+    scope of this exception is under investigation.
+
 Error Handling
 --------------
 

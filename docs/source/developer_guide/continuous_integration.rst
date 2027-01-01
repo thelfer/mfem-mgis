@@ -54,7 +54,14 @@ Workflows
    * - ``audit-exceptions.yml``
      - pushes and pull requests on ``master``, manual
      - runs ``tools/audit_exceptions.py`` and rejects the addition of new
-       exception sites (see `The exception audit`_)
+       exception sites (see :ref:`the exception audit
+       <mfem_mgis_developer_guide_continuous_integration_exception_audit>`)
+   * - ``audit-communicators.yml``
+     - pushes and pull requests on ``master``, manual
+     - runs ``tools/audit_communicators.py`` and reports the default
+       communicator usage sites (warn-only, see :ref:`the default-communicator
+       audit
+       <mfem_mgis_developer_guide_continuous_integration_communicator_audit>`)
    * - ``spack.yml``
      - pushes and pull requests on ``master``, every night, releases, manual
      - Spack builds and tests of the checked out sources
@@ -150,6 +157,28 @@ the snapshot is accepted, and the workflow rejects the regressions only. It
 becomes strict once the snapshot records no site anymore. The file-scope
 entries, which the tool cannot attribute to a function, are part of the
 counted sites and of the backlog: they require a manual review.
+
+.. _mfem_mgis_developer_guide_continuous_integration_communicator_audit:
+
+``audit-communicators.yml``
+---------------------------
+
+The coding guidelines forbid the use of the default communicator
+(``MPI_COMM_WORLD``) and of the MFEM world communicator (``mfem::Mpi::World``,
+``mfem::Mpi::WorldSize``) in the library: a collective operation is carried
+over the communicator of the mesh or of the finite element space (see the
+:ref:`coding guidelines <mfem_mgis_developer_guide_guidelines>`). The ``audit``
+job runs ``tools/audit_communicators.py``, which reports every such usage site
+found in ``src/`` and ``include/``; the tests and the benchmarks are not
+inspected.
+
+The job-level operations which have no mesh nor finite element space in scope
+are provisional exceptions: they are reported and classified but not counted as
+violations. The check is warn-only: the report is produced and uploaded as the
+``communicators-audit-report`` artifact and the run does not fail. Issue #638
+settles the exact scope of the exception; once it is settled, the check can
+become strict with ``tools/audit_communicators.py --strict``, which exits with
+a nonzero status on a usage site that falls into no exception.
 
 Test categories and check targets
 =================================
