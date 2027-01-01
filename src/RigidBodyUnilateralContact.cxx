@@ -2980,6 +2980,25 @@ namespace mfem_mgis {
           }
           return false;
         };
+    // same test for the integrated tangential rows of the mortar
+    // discretization: their entries are keyed by the global true degree of
+    // freedom of the degrees of freedom they act on, see
+    // computeMortarTangentRows. The rows are only available for the active
+    // sticking rows, which are the only ones classified here
+    const auto tangent_row_has_remote_free_column = [this, &mortar_tangent_rows,
+                                                     &is_essential_global](
+                                                        const int r,
+                                                        const int k) noexcept {
+      for (const auto& [g, v] : mortar_tangent_rows[static_cast<std::size_t>(r)]
+                                                   [static_cast<std::size_t>(k)]
+                                                       .entries) {
+        if ((v != real{}) && (!is_essential_global(g)) &&
+            (!this->isLocalMortarDof(g))) {
+          return true;
+        }
+      }
+      return false;
+    };
     auto n_total = 0;
     auto n_global = 0;
     for (const auto& group : row_groups) {
@@ -2991,8 +3010,20 @@ namespace mfem_mgis {
             ++n_total;
           }
         }
-        if (has_state && this->sticking_rows[r] != 0) {
-          n_total += number_of_tangential_rows(r);
+        if (has_state && (this->sticking_rows[r] != 0)) {
+          // the tangential rows of a parallel mortar computation are split
+          // into processor-local and global rows as the normal rows, see
+          // tangent_row_has_remote_free_column
+          for (int k = 0; k != n_tan; ++k) {
+            if ((this->withheld_tangents[r] & (1 << k)) != 0) {
+              continue;
+            }
+            if (parallel_mortar && tangent_row_has_remote_free_column(r, k)) {
+              ++n_global;
+            } else {
+              ++n_total;
+            }
+          }
         }
       }
     }
@@ -3017,6 +3048,8 @@ namespace mfem_mgis {
     this->row_starts.Append(0);
     this->exposed_normal_rows.assign(n_rows, -1);
     this->exposed_tangential_rows.assign(n_rows, -1);
+    this->exposed_tangent_row_ids.assign(
+        static_cast<std::size_t>(n_rows) * static_cast<std::size_t>(n_tan), -1);
     this->exposed_candidate_rows.resize(n_total);
     this->mortar_tangent_rhs.assign(n_total, real{});
     // the action of each exposed row on the essential degrees of freedom at
@@ -3063,6 +3096,12 @@ namespace mfem_mgis {
               this->exposed_global_rows[r] = new_global_row;
               this->global_row_folds[new_global_row] = fold;
               this->global_row_candidates[new_global_row] = r;
+              // the right-hand side of the global row: the weighted gap of
+              // the row minus its action on the essential degrees of freedom
+              // at the last estimate of the unknowns, as for the
+              // processor-local rows, see fillExposedRHS
+              this->global_rhs[new_global_row] =
+                  this->row_gaps[static_cast<std::size_t>(r)] - fold;
               ++new_global_row;
             } else {
               for (const auto& [g, v] :
@@ -3104,21 +3143,91 @@ namespace mfem_mgis {
         // acting wholly on them are withheld, see the computation of
         // withheld_tangents. Under the mortar discretization, the rows are the
         // integrated rows computed by computeMortarTangentRows: their entries
-        // and their folded right-hand side are already computed
+        // are already computed, and their right-hand side is folded into the
+        // essential degrees of freedom by computeMortarTangentRows in
+        // sequential computations and here in parallel computations, where
+        // the essential degrees of freedom are gathered
         if (has_state && (this->sticking_rows[r] != 0) &&
             (number_of_tangential_rows(r) != 0)) {
           if (integrated_tangents) {
-            this->exposed_tangential_rows[r] = new_row;
-            for (int k = 0; k != n_tan; ++k) {
-              const auto row = this->getExposedTangentRow(r, k);
-              if (row < 0) {
-                continue;
+            if (parallel_mortar) {
+              // the entries of the rows are keyed by the global true degree
+              // of freedom numbering, see computeMortarTangentRows. The
+              // columns acting on the essential degrees of freedom, gathered
+              // from the processes owning them, are folded into the
+              // right-hand side. The rows acting on the degrees of freedom
+              // of this process only are processor-local rows; the others
+              // are emitted as global rows. The multipliers of the global
+              // tangential rows are not read by the friction state, which
+              // reads the multipliers of the processor-local rows only, see
+              // issue #640: for a contact normal constant over the contact
+              // elements the biorthogonality condition collapses the rows to
+              // the degrees of freedom of their own node, so the rows of a
+              // flat contact patch remain processor-local
+              auto first_local = -1;
+              for (int k = 0; k != n_tan; ++k) {
+                if ((this->withheld_tangents[r] & (1 << k)) != 0) {
+                  continue;
+                }
+                const auto& tangent_row =
+                    mortar_tangent_rows[static_cast<std::size_t>(r)]
+                                       [static_cast<std::size_t>(k)];
+                const auto id = static_cast<std::size_t>(r) *
+                                    static_cast<std::size_t>(n_tan) +
+                                static_cast<std::size_t>(k);
+                auto fold = real{};
+                if (tangent_row_has_remote_free_column(r, k)) {
+                  for (const auto& [g, v] : tangent_row.entries) {
+                    if (has_u && is_essential_global(g)) {
+                      fold += v * essential_value(g);
+                      continue;
+                    }
+                    this->global_rows->Add(new_global_row, g, v);
+                  }
+                  this->exposed_tangent_row_ids[id] = -1;
+                  this->global_row_folds[new_global_row] = fold;
+                  this->global_row_candidates[new_global_row] = r;
+                  // the right-hand side of the global row: the weighted
+                  // tangential displacement at the beginning of the time
+                  // step minus its action on the essential degrees of
+                  // freedom at the last estimate of the unknowns, as for
+                  // the processor-local rows
+                  this->global_rhs[new_global_row] = tangent_row.rhs - fold;
+                  ++new_global_row;
+                } else {
+                  for (const auto& [g, v] : tangent_row.entries) {
+                    if (has_u && is_essential_global(g)) {
+                      fold += v * essential_value(g);
+                      continue;
+                    }
+                    this->constraint_matrix->Add(
+                        new_row,
+                        static_cast<int>(g - this->true_dof_offset_local), v);
+                  }
+                  if (first_local < 0) {
+                    first_local = new_row;
+                  }
+                  this->mortar_tangent_rhs[new_row] = tangent_row.rhs - fold;
+                  this->exposed_candidate_rows[new_row] = r;
+                  this->exposed_tangent_row_ids[id] = new_row;
+                  ++new_row;
+                }
               }
-              for (const auto& [col, v] : mortar_tangent_rows[r][k].entries) {
-                this->constraint_matrix->Add(row, col, v);
+              this->exposed_tangential_rows[r] = first_local;
+            } else {
+              this->exposed_tangential_rows[r] = new_row;
+              for (int k = 0; k != n_tan; ++k) {
+                const auto row = this->getExposedTangentRow(r, k);
+                if (row < 0) {
+                  continue;
+                }
+                for (const auto& [col, v] : mortar_tangent_rows[r][k].entries) {
+                  this->constraint_matrix->Add(row, col, v);
+                }
+                this->mortar_tangent_rhs[row] = mortar_tangent_rows[r][k].rhs;
+                this->exposed_candidate_rows[row] = r;
               }
-              this->mortar_tangent_rhs[row] = mortar_tangent_rows[r][k].rhs;
-              this->exposed_candidate_rows[row] = r;
+              new_row += number_of_tangential_rows(r);
             }
           } else {
             mfem::Vector t1(this->mesh_dimension),
@@ -3149,8 +3258,8 @@ namespace mfem_mgis {
               this->exposed_row_folds[row] = fold;
               this->exposed_candidate_rows[row] = r;
             }
+            new_row += number_of_tangential_rows(r);
           }
-          new_row += number_of_tangential_rows(r);
         }
       }
       // each group of rows defines a block of the exposed constraint matrix
@@ -3158,17 +3267,9 @@ namespace mfem_mgis {
     }
     this->constraint_matrix->Finalize();
     if (parallel_mortar && (this->global_rows != nullptr)) {
+      // the right-hand sides of the global rows were filled at their
+      // emission, see above
       this->global_rows->Finalize();
-      // the right-hand side of the global rows: the weighted gap of the row
-      // minus its action on the essential degrees of freedom at the last
-      // estimate of the unknowns, as for the processor-local rows, see
-      // fillExposedRHS
-      for (auto gr = 0; gr != this->global_rows->Height(); ++gr) {
-        const auto r = this->global_row_candidates[static_cast<std::size_t>(gr)];
-        this->global_rhs[gr] =
-            this->row_gaps[static_cast<std::size_t>(r)] -
-            this->global_row_folds[static_cast<std::size_t>(gr)];
-      }
     }
     this->are_exposed_data_outdated = false;
     // the directions of the slips are not settled any more when a status or the
@@ -3253,6 +3354,23 @@ namespace mfem_mgis {
 
   int RigidBodyUnilateralContact::getExposedTangentRow(
       const int r, const int k) const noexcept {
+#ifdef MFEM_USE_MPI
+    const auto parallel_mortar =
+        (this->comm != MPI_COMM_NULL) && this->isMortar();
+#else
+    const auto parallel_mortar = false;
+#endif /* MFEM_USE_MPI */
+    if (parallel_mortar) {
+      // in parallel computations, the tangential rows whose columns span
+      // several processes are emitted as global rows, which have no
+      // processor-local row index, see rebuildExposedData and issue #640
+      const auto id = static_cast<std::size_t>(r) *
+                          static_cast<std::size_t>(this->mesh_dimension - 1) +
+                      static_cast<std::size_t>(k);
+      return (id < this->exposed_tangent_row_ids.size())
+                 ? this->exposed_tangent_row_ids[id]
+                 : -1;
+    }
     const auto first = this->exposed_tangential_rows[r];
     if ((first < 0) || ((this->withheld_tangents[r] & (1 << k)) != 0)) {
       return -1;

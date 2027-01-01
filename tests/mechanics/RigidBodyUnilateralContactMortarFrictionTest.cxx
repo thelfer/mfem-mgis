@@ -34,8 +34,17 @@
  * RigidBodyCoulombFrictionTest against an independent solver; this test
  * checks the wiring of the mortar discretization.
  *
- * The test is sequential: the mortar discretization does not support parallel
- * computations yet, see issue #553.
+ * The test runs in parallel computations as well: the elements of the mesh
+ * are distributed in a cyclic way over the processes, as in
+ * RigidBodyCoulombFrictionTest, so that the contact boundary is split over
+ * the processes. The reference state of the nodes of the contact elements
+ * owned by the other processes is gathered, and for the flat plane the
+ * biorthogonality condition collapses the tangential rows to the degrees of
+ * freedom of their own node, which remain processor-local, see issue #640.
+ * The elimination and the interior point runs are left out of the parallel
+ * variant: the elimination strategy is rejected in parallel computations,
+ * see issue #572, and the parallel friction is the augmented Lagrangian
+ * one, see issue #640.
  * \author Thomas Helfer
  * \date   01/01/2027
  * \copyright Copyright (C) 2020-present CEA.
@@ -86,6 +95,7 @@ namespace {
   /*!
    * \brief build the problem of the friction test and add the contact
    * constraint described by `run`
+   * \tparam parallel: flag stating if a parallel computation is considered
    * \param[in] ctx: execution context
    * \param[in] parameters: test parameters
    * \param[in] run: description of the run
@@ -94,6 +104,7 @@ namespace {
    * owned by the problem and stays valid
    * \return the non linear evolution problem
    */
+  template <bool parallel>
   mfem_mgis::NonLinearEvolutionProblem buildProblem(
       mgis::Context& ctx,
       const mfem_mgis::unit_tests::TestParameters& parameters,
@@ -102,9 +113,28 @@ namespace {
       const mfem_mgis::RigidBodyUnilateralContact*& contact) {
     auto or_die = ctx.getFatalFailureHandler();
     constexpr const auto dim = mfem_mgis::size_type{2};
-    // the mesh of the RigidBodyCoulombFrictionTest in two dimensions
-    auto mesh = std::make_shared<mfem::Mesh>(
+    // the mesh of the RigidBodyCoulombFrictionTest in two dimensions: in
+    // parallel computations, the elements are distributed in a cyclic way,
+    // as in RigidBodyCoulombFrictionTest, so that the contact boundary is
+    // split over the processes, see issue #640
+    std::shared_ptr<mfem_mgis::Mesh<parallel>> mesh;
+#ifdef MFEM_USE_MPI
+    if constexpr (parallel) {
+      auto m = mfem::Mesh::MakeCartesian2D(8, 8, mfem::Element::QUADRILATERAL);
+      auto partition = mfem::Array<int>(m.GetNE());
+      for (int i = 0; i != m.GetNE(); ++i) {
+        partition[i] = i % mfem::Mpi::WorldSize();
+      }
+      mesh = std::make_shared<mfem_mgis::Mesh<parallel>>(MPI_COMM_WORLD, m,
+                                                         partition.GetData());
+    } else {
+      mesh = std::make_shared<mfem_mgis::Mesh<parallel>>(
+          mfem::Mesh::MakeCartesian2D(8, 8, mfem::Element::QUADRILATERAL));
+    }
+#else  /* MFEM_USE_MPI */
+    mesh = std::make_shared<mfem_mgis::Mesh<parallel>>(
         mfem::Mesh::MakeCartesian2D(8, 8, mfem::Element::QUADRILATERAL));
+#endif /* MFEM_USE_MPI */
     auto fed = mfem_mgis::construct<mfem_mgis::FiniteElementDiscretization>(
                    ctx, mesh,
                    mfem_mgis::Parameters{{"FiniteElementFamily", "H1"},
@@ -260,20 +290,10 @@ namespace {
 
 }  // end of anonymous namespace
 
-int main(int argc, char** argv) {
-  auto ctx = mgis::Context{};
+template <bool parallel>
+int run(mgis::Context& ctx,
+        const mfem_mgis::unit_tests::TestParameters& parameters) {
   auto or_die = ctx.getFatalFailureHandler();
-  auto parameters = mfem_mgis::unit_tests::TestParameters{};
-  // options treatment
-  mfem_mgis::initialize(argc, argv);
-  mfem_mgis::unit_tests::parseCommandLineOptions(parameters, argc, argv);
-  if (parameters.parallel != 0) {
-    mfem_mgis::getErrorStream()
-        << "the mortar friction test is sequential: the mortar "
-           "discretization does not support parallel computations yet, "
-           "see issue #553\n";
-    return EXIT_FAILURE;
-  }
   auto success = true;
   // the case of the RigidBodyCoulombFrictionTest in two dimensions with
   // mu = 0.3: the block is pressed, sheared until it slips, and sheared in
@@ -282,38 +302,46 @@ int main(int argc, char** argv) {
                                     {.displacement = {0.002, -0.01}},
                                     {.displacement = {0.02, -0.01}},
                                     {.displacement = {0.0, -0.01}}};
-  // the runs: the node-to-segment reference, the mortar discretization with
-  // the augmented Lagrangian friction, with the interior point friction and
-  // with the elimination strategy, and the frictionless node-to-segment
-  // contact: the friction must change the solution
-  const std::vector<RunDescription> runs{
-      {.discretization = "NodeToSegment",
-       .friction_coefficient = 0.3,
-       .friction_method = "AugmentedLagrangian",
-       .strategy = "LagrangeMultipliers"},
-      {.discretization = "Mortar",
-       .friction_coefficient = 0.3,
-       .friction_method = "AugmentedLagrangian",
-       .strategy = "LagrangeMultipliers"},
-      {.discretization = "Mortar",
-       .friction_coefficient = 0.3,
-       .friction_method = "InteriorPoint",
-       .strategy = "LagrangeMultipliers"},
-      {.discretization = "Mortar",
-       .friction_coefficient = 0.3,
-       .friction_method = "AugmentedLagrangian",
-       .strategy = "Elimination"},
-      {.discretization = "NodeToSegment",
-       .friction_coefficient = 0.0,
-       .friction_method = {},
-       .strategy = "LagrangeMultipliers"}};
+  // the runs: the node-to-segment reference, the mortar discretization
+  // with the augmented Lagrangian friction, with the interior point
+  // friction and with the elimination strategy, and the frictionless
+  // node-to-segment contact: the friction must change the solution. In
+  // parallel computations, the elimination strategy is rejected by the
+  // mortar discretization: the rows whose columns span several processes
+  // are global rows, which require the Lagrange multiplier strategy, see
+  // issue #572, and the interior point run is left out of the parallel
+  // scope: the parallel friction is the augmented Lagrangian one, whose
+  // tangential rows are exposed and folded, see issue #640
+  std::vector<RunDescription> runs{{.discretization = "NodeToSegment",
+                                    .friction_coefficient = 0.3,
+                                    .friction_method = "AugmentedLagrangian",
+                                    .strategy = "LagrangeMultipliers"},
+                                   {.discretization = "Mortar",
+                                    .friction_coefficient = 0.3,
+                                    .friction_method = "AugmentedLagrangian",
+                                    .strategy = "LagrangeMultipliers"}};
+  if (!parallel) {
+    runs.push_back({.discretization = "Mortar",
+                    .friction_coefficient = 0.3,
+                    .friction_method = "InteriorPoint",
+                    .strategy = "LagrangeMultipliers"});
+    runs.push_back({.discretization = "Mortar",
+                    .friction_coefficient = 0.3,
+                    .friction_method = "AugmentedLagrangian",
+                    .strategy = "Elimination"});
+  }
+  runs.push_back({.discretization = "NodeToSegment",
+                  .friction_coefficient = 0.0,
+                  .friction_method = {},
+                  .strategy = "LagrangeMultipliers"});
   std::vector<mfem_mgis::NonLinearEvolutionProblem> problems;
   std::vector<const mfem_mgis::RigidBodyUnilateralContact*> contacts;
   problems.reserve(runs.size());
   contacts.reserve(runs.size());
   for (const auto& run : runs) {
     const mfem_mgis::RigidBodyUnilateralContact* contact = nullptr;
-    problems.push_back(buildProblem(ctx, parameters, run, steps, contact));
+    problems.push_back(
+        buildProblem<parallel>(ctx, parameters, run, steps, contact));
     contacts.push_back(contact);
   }
   // time loop: the time steps of the RigidBodyCoulombFrictionTest
@@ -339,22 +367,35 @@ int main(int argc, char** argv) {
     // within the barrier tolerance, which is looser
     const auto alm =
         compareUnknowns(problems[1].getUnknowns(mfem_mgis::ets), u_ref);
-    const auto ipm =
-        compareUnknowns(problems[2].getUnknowns(mfem_mgis::ets), u_ref);
-    const auto elim =
-        compareUnknowns(problems[3].getUnknowns(mfem_mgis::ets), u_ref);
+    // the interior point and the elimination runs are sequential only, see
+    // above
+    auto ipm = DiffNorms{};
+    auto elim = DiffNorms{};
+    if (!parallel) {
+      ipm = compareUnknowns(problems[2].getUnknowns(mfem_mgis::ets), u_ref);
+      elim = compareUnknowns(problems[3].getUnknowns(mfem_mgis::ets), u_ref);
+    }
     // the friction changes the solution with respect to the frictionless
-    // contact: the friction is engaged
-    const auto fric =
-        compareUnknowns(u_ref, problems[4].getUnknowns(mfem_mgis::ets));
+    // contact: the friction is engaged. The frictionless run is the last one
+    const auto fric = compareUnknowns(
+        u_ref, problems[parallel ? 2 : 4].getUnknowns(mfem_mgis::ets));
     // the contact reactions must agree between the discretizations
     const auto r_ref = contactReaction(ctx, problems[0], *contacts[0]);
     const auto r_alm = contactReaction(ctx, problems[1], *contacts[1]);
-    const auto r_ipm = contactReaction(ctx, problems[2], *contacts[2]);
-    const auto r_elim = contactReaction(ctx, problems[3], *contacts[3]);
+    auto r_ipm = mfem::Vector(2);
+    auto r_elim = mfem::Vector(2);
+    if (!parallel) {
+      r_ipm = contactReaction(ctx, problems[2], *contacts[2]);
+      r_elim = contactReaction(ctx, problems[3], *contacts[3]);
+    }
+    std::vector<const mfem::Vector*> reactions{&r_alm};
+    if (!parallel) {
+      reactions.push_back(&r_ipm);
+      reactions.push_back(&r_elim);
+    }
     DiffNorms rr;
     for (int d = 0; d != r_ref.Size(); ++d) {
-      for (const auto* r : {&r_alm, &r_ipm, &r_elim}) {
+      for (const auto* r : reactions) {
         const auto v = (*r)(d)-r_ref(d);
         rr.diff += v * v;
         rr.ref += r_ref(d) * r_ref(d);
@@ -362,14 +403,18 @@ int main(int argc, char** argv) {
     }
     mfem_mgis::getOutputStream()
         << "step " << i + 1 << ": mortar (AL) vs reference: " << alm.diff
-        << " (norm: " << alm.ref << "), mortar (IPM): " << ipm.diff
-        << ", mortar (Elimination): " << elim.diff << ", friction vs "
-        << "frictionless: " << fric.diff << " (norm: " << fric.ref
+        << " (norm: " << alm.ref << ")";
+    if (!parallel) {
+      mfem_mgis::getOutputStream() << ", mortar (IPM): " << ipm.diff
+                                   << ", mortar (Elimination): " << elim.diff;
+    }
+    mfem_mgis::getOutputStream()
+        << ", friction vs frictionless: " << fric.diff << " (norm: " << fric.ref
         << "), reaction error: " << rr.diff << " (norm: " << rr.ref << ")\n";
     if ((alm.diff > 1e-14 * alm.ref + 1e-18) ||
-        (elim.diff > 1e-14 * elim.ref + 1e-18) ||
-        (ipm.diff > 1e-10 * ipm.ref + 1e-14) ||
-        (rr.diff > 1e-10 * rr.ref + 1e-16)) {
+        (rr.diff > 1e-10 * rr.ref + 1e-16) ||
+        (!parallel && ((elim.diff > 1e-14 * elim.ref + 1e-18) ||
+                       (ipm.diff > 1e-10 * ipm.ref + 1e-14)))) {
       mfem_mgis::getErrorStream()
           << "the mortar discretization does not agree with the "
              "node-to-segment discretization\n";
@@ -421,4 +466,18 @@ int main(int argc, char** argv) {
   }
   mfem_mgis::Profiler::OutputManager::printTimeTable(ctx);
   return success ? EXIT_SUCCESS : EXIT_FAILURE;
+}
+
+int main(int argc, char** argv) {
+  auto ctx = mgis::Context{};
+  auto parameters = mfem_mgis::unit_tests::TestParameters{};
+  // options treatment
+  mfem_mgis::initialize(argc, argv);
+  mfem_mgis::unit_tests::parseCommandLineOptions(parameters, argc, argv);
+#ifdef MFEM_USE_MPI
+  if (parameters.parallel != 0) {
+    return run<true>(ctx, parameters);
+  }
+#endif /* MFEM_USE_MPI */
+  return run<false>(ctx, parameters);
 }

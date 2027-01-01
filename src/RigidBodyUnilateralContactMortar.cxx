@@ -1416,12 +1416,15 @@ namespace mfem_mgis {
       // strategy in parallel computations: the rows whose columns span
       // several processes are emitted as global rows, which the enforcement
       // supports only with this strategy, see
-      // AbstractConstraint::getGlobalRows and issue #572. The friction state
-      // of the node-to-segment discretization does not converge when it is
-      // applied to the coupled mortar rows whose normal varies across the
-      // contact elements, see issue #553: the friction law is rejected here,
-      // and the augmented Lagrangian and interior point friction methods are
-      // validated on contact patches whose normal is locally constant
+      // AbstractConstraint::getGlobalRows and issue #572. The Coulomb
+      // friction law is supported in parallel computations, but the friction
+      // state of the node-to-segment discretization does not converge when
+      // it is applied to the coupled mortar rows whose normal varies across
+      // the contact elements, see issue #553: the friction methods are
+      // validated on contact patches whose normal is locally constant, for
+      // which the biorthogonality condition collapses the tangential rows
+      // to the degrees of freedom of their own node, so that the tangential
+      // rows remain processor-local, see rebuildExposedData and issue #640
       if (this->getStrategy() != Strategy::LagrangeMultipliers) {
         std::ignore = ctx.registerErrorMessage(
             "RigidBodyUnilateralContact::buildCandidateRowsMortar: the mortar "
@@ -1429,17 +1432,6 @@ namespace mfem_mgis {
             "parallel computations: the rows whose columns span several "
             "processes are global rows, which are supported only by the "
             "Lagrange multiplier strategy, see issue #553 and #572");
-        return false;
-      }
-      if (this->hasFriction()) {
-        std::ignore = ctx.registerErrorMessage(
-            "RigidBodyUnilateralContact::buildCandidateRowsMortar: the mortar "
-            "discretization does not support the Coulomb friction law in "
-            "parallel computations: the friction state of the node-to-segment "
-            "discretization reads the normal force of the processor-local "
-            "rows, whereas the mortar rows are coupled across the processes. "
-            "The reformulation of the friction state for the coupled mortar "
-            "rows is a follow-up of issue #553");
         return false;
       }
       if (this->small_strain) {

@@ -146,12 +146,15 @@ namespace mfem_mgis {
    * `InteriorPointContact` method, which models a gap collocated at each
    * node, is rejected with the mortar discretization. The mortar
    * discretization is available in parallel computations as well, restricted
-   * there to the Lagrange multiplier strategy and to frictionless contact
-   * under the finite strain hypothesis: the rows whose columns span several
-   * processes are emitted as global rows, see
-   * AbstractConstraint::getGlobalRows and issue #572, and the reformulation
-   * of the friction state for the coupled mortar rows is a follow-up of
-   * issue #553.
+   * there to the Lagrange multiplier strategy and to the finite strain
+   * hypothesis: the rows whose columns span several processes are emitted as
+   * global rows, see AbstractConstraint::getGlobalRows and issue #572. The
+   * Coulomb friction law is supported in parallel computations: the
+   * reference state of the contact nodes is gathered across the processes,
+   * and for a contact normal constant over the contact elements the
+   * biorthogonality condition collapses the tangential rows to the degrees
+   * of freedom of their own node, so that the rows of a flat contact patch
+   * remain processor-local, see issue #640.
    *
    * \warning the mortar rows act on the degrees of freedom of all the nodes
    * of the contact elements containing the node of the row: a contact
@@ -348,9 +351,9 @@ namespace mfem_mgis {
      * `LagrangeMultipliers`, see `AbstractConstraint::getStrategy`.
      * - `Discretization` (optional): the contact discretization,
      * `NodeToSegment` by default or `Mortar`, see the class documentation and
-     * `setDiscretization`. The mortar discretization is rejected in parallel
-     * computations and with the `InteriorPointContact` friction resolution
-     * method, see `setDiscretization`
+     * `setDiscretization`. The mortar discretization is rejected with the
+     * `InteriorPointContact` friction resolution method and is restricted in
+     * parallel computations, see `setDiscretization`
      * \warning an exception is thrown if the `Body` parameter is missing, if
      * it is neither a dictionary nor a string, if the rigid body cannot be
      * built or found in the mesh discretization, if its spatial dimension
@@ -456,9 +459,11 @@ namespace mfem_mgis {
      * `InteriorPointContact`, the reduced SOCCP of which models a gap
      * collocated at each node, see issue #553
      * \note in parallel computations, the mortar discretization is restricted
-     * to the Lagrange multiplier strategy and to frictionless contact under
-     * the finite strain hypothesis: building the candidate rows fails
-     * otherwise, see issue #553
+     * to the Lagrange multiplier strategy and to the finite strain
+     * hypothesis: building the candidate rows fails otherwise, see issue
+     * #553. The Coulomb friction law is supported, but the friction state
+     * does not converge on curved contact patches, see the class
+     * documentation and issue #640
      * \see getDiscretization
      */
     void setDiscretization(const std::string& d);
@@ -714,7 +719,12 @@ namespace mfem_mgis {
     /*!
      * \brief index of the first exposed tangential row of each candidate row,
      * or -1: a sticking active node exposes `mesh_dimension - 1` contiguous
-     * tangential rows after its normal row, see rebuildExposedData
+     * tangential rows after its normal row, see rebuildExposedData. In
+     * parallel computations of the mortar discretization, a tangential row
+     * whose columns span several processes is emitted as a global row, which
+     * has no processor-local index: the tangential rows of a node are no
+     * longer contiguous then, see exposed_tangent_row_ids, getExposedTangentRow
+     * and issue #640
      * \return the mapping from the candidate rows to the first exposed
      * tangential row
      * \see getExposedNormalRows
@@ -1179,10 +1189,13 @@ namespace mfem_mgis {
       //! entry. The row is withheld when it is empty: it acts wholly on the
       //! essential degrees of freedom, whose displacement is imposed
       std::vector<std::pair<int, real>> entries;
-      //! \brief right-hand side of the row, folded: the weighted tangential
-      //! displacement at the beginning of the time step, minus the action of
-      //! the row on the essential degrees of freedom at the last estimate of
-      //! the unknowns
+      //! \brief right-hand side of the row: the weighted tangential
+      //! displacement at the beginning of the time step. In sequential
+      //! computations it is folded: the action of the row on the essential
+      //! degrees of freedom at the last estimate of the unknowns is
+      //! subtracted. In parallel computations the folding is achieved by
+      //! rebuildExposedData, which owns the gathered essential degrees of
+      //! freedom, see issue #640
       real rhs = 0.0;
     };
     /*!
@@ -2073,6 +2086,15 @@ namespace mfem_mgis {
     //! tangential row: the friction force is then the saturated load
     //! mu P tau, see addFrictionContribution
     std::vector<int> exposed_tangential_rows;
+    //! \brief index of the processor-local exposed row of each tangential
+    //! direction of each candidate row, or -1: in parallel computations of
+    //! the mortar discretization, the tangential rows whose columns span
+    //! several processes are emitted as global rows, see getGlobalRows, and
+    //! have no processor-local row index, see rebuildExposedData and issue
+    //! #640. The entries are indexed by `r * (mesh_dimension - 1) + k`. This
+    //! array is unused in sequential computations, where the tangential rows
+    //! are contiguous, see exposed_tangential_rows and getExposedTangentRow
+    std::vector<int> exposed_tangent_row_ids;
     //! \brief for each candidate row, bit `k` is set if the `k`-th tangential
     //! row is withheld because it only acts on essential degrees of freedom,
     //! e.g. for a node of a symmetry plane, see getExposedTangentRow

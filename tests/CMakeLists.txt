@@ -1932,8 +1932,10 @@ if(MFEM_MGIS_HAVE_TFEL)
   # interior point friction and the elimination strategy, and checks that the
   # friction is engaged and the normal multipliers are non negative. The test
   # builds its own 8 x 8 mesh: the mesh parameter only satisfies the test
-  # command line. The test is sequential: the mortar discretization does not
-  # support parallel computations yet
+  # command line. The elimination and the interior point runs are sequential
+  # only: the elimination strategy is rejected in parallel computations, see
+  # issue #572, and the parallel friction is the augmented Lagrangian one,
+  # see issue #640
   add_test_executable(RigidBodyUnilateralContactMortarFrictionTest)
   set(RigidBodyUnilateralContactMortarFrictionTestParameters
       "--mesh"
@@ -1949,6 +1951,25 @@ if(MFEM_MGIS_HAVE_TFEL)
   set_property(TEST RigidBodyUnilateralContactMortarFrictionTest
                PROPERTY DEPENDS BehaviourTest)
   if(MFEM_USE_MPI)
+    # RigidBodyUnilateralContactMortarFrictionTestP: parallel variant of the
+    # mortar friction test (issue #640): the elements of the 8 x 8 mesh are
+    # distributed in a cyclic way over the two processes, so that the contact
+    # boundary is split over the processes and the tangential rows of the
+    # nodes close to the partition integrate contact elements owned by the
+    # other process: their reference state is gathered, and for the flat
+    # plane the tangential rows remain processor-local, see issue #640. The
+    # Lagrange multiplier strategy is required and the coupled KKT system is
+    # solved by the unsymmetric MUMPS solver, the friction coupling making
+    # the system unsymmetric, as in RigidBodyCoulombFrictionTestP. The
+    # elimination and the interior point runs are left out of this variant,
+    # see issue #572 and #640
+    add_test(NAME RigidBodyUnilateralContactMortarFrictionTestP
+             COMMAND mpirun -n 2
+                     ./RigidBodyUnilateralContactMortarFrictionTest
+                     ${RigidBodyUnilateralContactMortarFrictionTestParameters}
+                     "--parallel" "1" "--linearsolver" "6")
+    set_property(TEST RigidBodyUnilateralContactMortarFrictionTestP
+                 PROPERTY DEPENDS BehaviourTest)
     add_test(NAME RigidBodyUnilateralContactTestP
              COMMAND mpirun -n 2 ./RigidBodyUnilateralContactTest
                      ${RigidBodyUnilateralContactTestParameters} "--parallel"
