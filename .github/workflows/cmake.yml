@@ -231,7 +231,10 @@ jobs:
         mgis=$(git ls-remote https://github.com/thelfer/MFrontGenericInterfaceSupport.git refs/heads/master | cut -f1)
         # the python bindings of MFEM/MGIS require the python bindings of MGIS,
         # which require the python bindings of TFEL (the mfront.database module)
-        deps="^tfel@master commit=$tfel +python +python_bindings ^mgis@master commit=$mgis +python~fortran"
+        # MFEM must be built shared: the python module is a shared object, which
+        # cannot link the static MFEM library because it is compiled without
+        # -fPIC (relocation R_X86_64_PC32 against a non-PIC object)
+        deps="^mfem+shared ^tfel@master commit=$tfel +python +python_bindings ^mgis@master commit=$mgis +python~fortran"
         spack install --only dependencies mfem-mgis@master $deps
 
     - name: Push dependencies to the build cache
