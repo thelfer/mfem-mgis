@@ -51,6 +51,10 @@ Workflows
      - weekly and manual
      - full test suite: every test except the known failures, the heavy
        contact benchmarks included
+   * - ``audit-exceptions.yml``
+     - pushes and pull requests on ``master``, manual
+     - runs ``tools/audit_exceptions.py`` and rejects the addition of new
+       exception sites (see `The exception audit`_)
    * - ``spack.yml``
      - pushes and pull requests on ``master``, every night, releases, manual
      - Spack builds and tests of the checked out sources
@@ -113,6 +117,39 @@ mfem-mgis to the checked out sources. It installs the dependencies and, on
 ``master``, pushes them to the cache. ``spack install --test=root`` then builds
 and tests mfem-mgis. Only the hash of mfem-mgis differs from a regular
 installation, so the dependencies still come from the cache.
+
+.. _mfem_mgis_developer_guide_continuous_integration_exception_audit:
+
+``audit-exceptions.yml``
+------------------------
+
+The library follows a dual error handling model: functions taking an execution
+context report errors through it and do not throw, while exceptions are allowed
+only in constructors and in functions marked with ``attributes::Throwing`` /
+``attributes::MayThrow`` (see the :ref:`coding guidelines
+<mfem_mgis_developer_guide_guidelines>`). The ``audit`` job runs
+``tools/audit_exceptions.py``, which attributes every ``raise``, ``throw`` and
+throwing failure handler usage site to its enclosing function and reports the
+sites which escape these rules.
+
+The job runs the tool with ``--baseline tools/exceptions-audit.txt``: the
+number of sites to review is compared to the number recorded in the tracked
+snapshot and the run fails when the current number is greater. A change must
+thus not add new exception sites. A smaller number is reported as an
+improvement and the snapshot shall be regenerated:
+
+.. code-block:: bash
+
+   python3 tools/audit_exceptions.py > tools/exceptions-audit.txt
+
+The full report is uploaded as the ``exceptions-audit-report`` artifact, so
+that the sites can be reviewed even when the run fails.
+
+The enforcement is graduated (issue #626): the backlog of sites recorded in
+the snapshot is accepted, and the workflow rejects the regressions only. It
+becomes strict once the snapshot records no site anymore. The file-scope
+entries, which the tool cannot attribute to a function, are part of the
+counted sites and of the backlog: they require a manual review.
 
 Test categories and check targets
 =================================

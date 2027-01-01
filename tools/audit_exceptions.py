@@ -11,13 +11,20 @@ bound to a variable named `or_raise`) or through a raw `throw` statement --
 outside of constructors and throwing-marked functions.
 
 Usage:
-    python3 tools/audit_exceptions.py [source_root]
+    python3 tools/audit_exceptions.py [--baseline SNAPSHOT] [source_root]
 
 `source_root` defaults to the repository root (the parent of this script's
 directory). The sources inspected are `src/*.cxx` and `include/**/*.hxx` +
 `include/**/*.ixx`; the tests are not inspected. `include/MFEMMGIS/Config.hxx`
 and `include/MFEMMGIS/Config.ixx` are skipped: they define `mfem_mgis::raise`
 itself.
+
+With `--baseline SNAPSHOT`, the number of sites to review is compared to the
+summary recorded in the tracked snapshot (e.g. `tools/exceptions-audit.txt`):
+the command exits with a nonzero status when the current count is greater than
+the baseline count, which is how the continuous integration rejects the
+addition of new exception sites. A smaller count is reported as an improvement
+and the snapshot shall be regenerated.
 
 Method: comments, string and character literals and preprocessor directives
 are blanked out, then brace depth is tracked to attribute every usage site to
@@ -34,12 +41,17 @@ Known limitations:
 - a `raise` inside a noexcept lambda is attributed to the enclosing function
   unless that lambda is the innermost function-like block.
 
+A line such as `auto or_raise = ctx.getThrowingFailureHandler();` mentions
+both the throwing failure handler and the variable bound to it: it is a
+single usage site and is reported once, through the handler.
+
 The output lists every usage site that is not allowed, with the enclosing
 signature, the source line and a category describing how the exception is
 handled (escaping, contained by a try/catch bridge, or risking
 `std::terminate` in a noexcept function).
 """
 
+import ast
 import re
 import sys
 from bisect import bisect_right
@@ -341,8 +353,17 @@ def analyze(path):
     results = []
     for m in RAISE_RE.finditer(text):
         results.append((m.start(), "raise"))
-    for m in ORRAISE_RE.finditer(text):
-        results.append((m.start(), "or_raise"))
+    oraise = [(m.start(), m.group(0)) for m in ORRAISE_RE.finditer(text)]
+    # `auto or_raise = ctx.getThrowingFailureHandler();` mentions both the
+    # throwing failure handler and the variable bound to it: this is a single
+    # usage site, reported through the handler, so the redundant variable
+    # token is dropped when both tokens share a line
+    handler_lines = {line_of(off) for off, token in oraise
+                     if token == "getThrowingFailureHandler"}
+    for off, token in oraise:
+        if token == "or_raise" and line_of(off) in handler_lines:
+            continue
+        results.append((off, "or_raise"))
     for m in THROW_RE.finditer(text):
         results.append((m.start(), "throw"))
     results.sort()
@@ -378,8 +399,30 @@ def analyze(path):
     return out
 
 
+def parse_baseline_counts(path):
+    """Extract the class counts recorded in a tracked snapshot."""
+    text = path.read_text(errors="replace")
+    m = re.search(r"^=== summary: (\{.*\})\s*$", text, re.MULTILINE)
+    if not m:
+        raise SystemExit(f"no summary line found in {path}")
+    return ast.literal_eval(m.group(1))
+
+
+def count_problems(total):
+    """Number of sites to review: everything that is not an OK class."""
+    return sum(n for klass, n in total.items() if not klass.startswith("OK"))
+
+
 def main():
-    root = (Path(sys.argv[1]).resolve() if len(sys.argv) > 1
+    argv = sys.argv[1:]
+    baseline_path = None
+    if "--baseline" in argv:
+        i = argv.index("--baseline")
+        if i + 1 >= len(argv):
+            raise SystemExit("--baseline requires a snapshot path")
+        baseline_path = Path(argv[i + 1])
+        argv = argv[:i] + argv[i + 2:]
+    root = (Path(argv[0]).resolve() if argv
             else Path(__file__).resolve().parent.parent)
     files = (sorted((root / "src").rglob("*.cxx"))
              + sorted((root / "include").rglob("*.hxx"))
@@ -404,6 +447,21 @@ def main():
     print(f"=== {len(problems)} sites to review:")
     for p in problems:
         print(p)
+    if baseline_path is not None:
+        baseline = count_problems(parse_baseline_counts(baseline_path))
+        current = count_problems(total)
+        print(f"=== baseline ({baseline_path}): {baseline} sites to review")
+        if current > baseline:
+            print(f"=== REGRESSION: {current} sites to review,"
+                  f" {current - baseline} more than the baseline."
+                  " A change must not add new sites: report the errors"
+                  " through the context or mark the function with"
+                  " attributes::Throwing / attributes::MayThrow")
+            sys.exit(1)
+        if current < baseline:
+            print(f"=== IMPROVEMENT: {current} sites to review,"
+                  f" {baseline - current} fewer than the baseline."
+                  f" Regenerate {baseline_path}")
 
 
 if __name__ == "__main__":
