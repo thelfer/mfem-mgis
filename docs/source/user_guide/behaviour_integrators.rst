@@ -152,6 +152,8 @@ When this parameter is set, the behaviour integrator is able to compute
 the reference elementary residual norm, see
 :code:`AbstractBehaviourIntegrator::canComputeReferenceElementaryResidualNorm`.
 
+.. _mfem_mgis_fbar_formulations:
+
 FBar formulations
 ^^^^^^^^^^^^^^^^^
 
@@ -194,6 +196,9 @@ This formulation is enabled by passing an additional parameter to the
 
      mechanics.addBehaviourIntegrator("Mechanics", "beam", library, behaviour,
                                       Regularization={"FBar": {}})
+
+The algorithm implemented in MFEM-MGIS is described in the theory
+manual, see :ref:`mfem_mgis_theory_fbar_regularization`.
 
 Faltus 2026 regularization
 ^^^^^^^^^^^^^^^^^^^^^^^^^^
