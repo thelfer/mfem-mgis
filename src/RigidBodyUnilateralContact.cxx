@@ -892,10 +892,12 @@ namespace mfem_mgis {
     validator.validate(ctx, params) | or_raise;
     // the contact discretization is selected by the optional Discretization
     // parameter. The mortar discretization is restricted in parallel
-    // computations to the Lagrange multiplier strategy, without friction and
-    // under the finite strain hypothesis: the restrictions are checked when
-    // the candidate rows are built, see buildCandidateRowsMortar and issue
-    // #553
+    // computations to the finite strain hypothesis, and the rows whose
+    // columns span several processes are supported only by the Lagrange
+    // multiplier strategy: these restrictions are checked when the candidate
+    // rows are built and when the enforcement is built, see
+    // buildCandidateRowsMortar, ConstraintEnforcement::build and issues
+    // #553 and #641
     if (contains(params, "Discretization")) {
       const auto& discretization =
           get<std::string>(may_throw, params, "Discretization");

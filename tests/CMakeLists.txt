@@ -1864,6 +1864,25 @@ if(MFEM_MGIS_HAVE_TFEL)
                    "LagrangeMultipliers")
   set_property(TEST RigidBodyUnilateralContactMortarTestP
                PROPERTY DEPENDS BehaviourTest)
+  # RigidBodyUnilateralContactMortarTestEliminationP: parallel variant of the
+  # flat punch test under the elimination strategy (issue #641): the contact
+  # boundary is split over the two processes and the biorthogonality
+  # condition collapses the mortar rows of the flat punch to the degrees of
+  # freedom of their own node, so that the rows remain processor-local and
+  # the elimination projection is local, see rebuildExposedData. The reduced
+  # system is symmetric positive definite: it is solved by the hypre PCG
+  # solver preconditioned by BoomerAMG, as in
+  # RigidBodyCoulombFrictionTestEliminationP. The rows whose columns span
+  # several processes would be global rows, which are rejected under the
+  # elimination strategy, see ConstraintEnforcement::build: the curved patch
+  # test is left to the Lagrange multiplier strategy
+  add_test(NAME RigidBodyUnilateralContactMortarTestEliminationP
+           COMMAND mpirun -n 2 ./RigidBodyUnilateralContactMortarTest
+                   ${RigidBodyUnilateralContactMortarTestParameters}
+                   "--parallel" "1" "--linearsolver" "7" "--constraint-strategy"
+                   "Elimination")
+  set_property(TEST RigidBodyUnilateralContactMortarTestEliminationP
+               PROPERTY DEPENDS BehaviourTest)
   # RigidBodyUnilateralContactMortarSecondOrderTest: second-order variant of
   # RigidBodyUnilateralContactMortarTest: the dual basis is quadratic on the
   # contact elements, as described in Popp et al., SIAM J. Sci. Comput., 2012.
@@ -1932,10 +1951,8 @@ if(MFEM_MGIS_HAVE_TFEL)
   # interior point friction and the elimination strategy, and checks that the
   # friction is engaged and the normal multipliers are non negative. The test
   # builds its own 8 x 8 mesh: the mesh parameter only satisfies the test
-  # command line. The elimination and the interior point runs are sequential
-  # only: the elimination strategy is rejected in parallel computations, see
-  # issue #572, and the parallel friction is the augmented Lagrangian one,
-  # see issue #640
+  # command line. The interior point run is sequential only: the parallel
+  # friction is the augmented Lagrangian one, see issue #640
   add_test_executable(RigidBodyUnilateralContactMortarFrictionTest)
   set(RigidBodyUnilateralContactMortarFrictionTestParameters
       "--mesh"
@@ -1961,8 +1978,9 @@ if(MFEM_MGIS_HAVE_TFEL)
     # Lagrange multiplier strategy is required and the coupled KKT system is
     # solved by the unsymmetric MUMPS solver, the friction coupling making
     # the system unsymmetric, as in RigidBodyCoulombFrictionTestP. The
-    # elimination and the interior point runs are left out of this variant,
-    # see issue #572 and #640
+    # interior point run is left out of this variant, see issue #640, and
+    # the elimination run exercises the parallel elimination of the mortar
+    # rows on the flat patch, see issue #641
     add_test(NAME RigidBodyUnilateralContactMortarFrictionTestP
              COMMAND mpirun -n 2
                      ./RigidBodyUnilateralContactMortarFrictionTest

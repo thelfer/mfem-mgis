@@ -1412,28 +1412,16 @@ namespace mfem_mgis {
     }
 #ifdef MFEM_USE_MPI
     if (this->comm != MPI_COMM_NULL) {
-      // the mortar discretization is restricted to the Lagrange multiplier
-      // strategy in parallel computations: the rows whose columns span
-      // several processes are emitted as global rows, which the enforcement
-      // supports only with this strategy, see
-      // AbstractConstraint::getGlobalRows and issue #572. The Coulomb
-      // friction law is supported in parallel computations, but the friction
-      // state of the node-to-segment discretization does not converge when
-      // it is applied to the coupled mortar rows whose normal varies across
-      // the contact elements, see issue #553: the friction methods are
-      // validated on contact patches whose normal is locally constant, for
-      // which the biorthogonality condition collapses the tangential rows
-      // to the degrees of freedom of their own node, so that the tangential
-      // rows remain processor-local, see rebuildExposedData and issue #640
-      if (this->getStrategy() != Strategy::LagrangeMultipliers) {
-        std::ignore = ctx.registerErrorMessage(
-            "RigidBodyUnilateralContact::buildCandidateRowsMortar: the mortar "
-            "discretization does not support the elimination strategy in "
-            "parallel computations: the rows whose columns span several "
-            "processes are global rows, which are supported only by the "
-            "Lagrange multiplier strategy, see issue #553 and #572");
-        return false;
-      }
+      // the rows whose columns span several processes are emitted as global
+      // rows, which the enforcement supports only with the Lagrange
+      // multiplier strategy, see AbstractConstraint::getGlobalRows, issue
+      // #572 and ConstraintEnforcement::build: rows with remote columns are
+      // rejected under the elimination strategy. For a contact patch whose
+      // normal is locally constant, which is the case both strategies are
+      // validated on, the biorthogonality condition collapses the normal
+      // and the tangential rows to the degrees of freedom of their own
+      // node, so that they remain processor-local, see rebuildExposedData
+      // and issues #640 and #641
       if (this->small_strain) {
         std::ignore = ctx.registerErrorMessage(
             "RigidBodyUnilateralContact::buildCandidateRowsMortar: the mortar "

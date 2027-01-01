@@ -146,15 +146,18 @@ namespace mfem_mgis {
    * `InteriorPointContact` method, which models a gap collocated at each
    * node, is rejected with the mortar discretization. The mortar
    * discretization is available in parallel computations as well, restricted
-   * there to the Lagrange multiplier strategy and to the finite strain
-   * hypothesis: the rows whose columns span several processes are emitted as
-   * global rows, see AbstractConstraint::getGlobalRows and issue #572. The
+   * there to the finite strain hypothesis: the rows whose columns span
+   * several processes are emitted as global rows, see
+   * AbstractConstraint::getGlobalRows, which are supported only by the
+   * Lagrange multiplier strategy, see ConstraintEnforcement::build and
+   * issue #572. Both enforcement strategies are validated in parallel
+   * computations on contact patches whose normal is locally constant: the
+   * biorthogonality condition collapses the normal and the tangential rows
+   * to the degrees of freedom of their own node, so that the rows of a flat
+   * contact patch remain processor-local, see rebuildExposedData. The
    * Coulomb friction law is supported in parallel computations: the
    * reference state of the contact nodes is gathered across the processes,
-   * and for a contact normal constant over the contact elements the
-   * biorthogonality condition collapses the tangential rows to the degrees
-   * of freedom of their own node, so that the rows of a flat contact patch
-   * remain processor-local, see issue #640.
+   * see issue #640.
    *
    * \warning the mortar rows act on the degrees of freedom of all the nodes
    * of the contact elements containing the node of the row: a contact
@@ -459,11 +462,11 @@ namespace mfem_mgis {
      * `InteriorPointContact`, the reduced SOCCP of which models a gap
      * collocated at each node, see issue #553
      * \note in parallel computations, the mortar discretization is restricted
-     * to the Lagrange multiplier strategy and to the finite strain
-     * hypothesis: building the candidate rows fails otherwise, see issue
-     * #553. The Coulomb friction law is supported, but the friction state
-     * does not converge on curved contact patches, see the class
-     * documentation and issue #640
+     * to the finite strain hypothesis: building the candidate rows fails
+     * otherwise, see issue #553. The friction law does not converge on
+     * curved contact patches, see the class documentation, and the rows
+     * whose columns span several processes are supported only by the
+     * Lagrange multiplier strategy, see issue #641
      * \see getDiscretization
      */
     void setDiscretization(const std::string& d);

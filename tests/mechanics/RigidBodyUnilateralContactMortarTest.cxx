@@ -150,6 +150,14 @@ int main(int argc, char** argv) {
     // set the linear solver
     mfem_mgis::unit_tests::setLinearSolver(mfem_mgis::may_abort, ctx, problem,
                                            parameters);
+    if (mfem_mgis::unit_tests::constraintStrategy(parameters) ==
+        mfem_mgis::Strategy::Elimination) {
+      // the elimination of the multi-point constraints requires its own
+      // linear solver when the main one is iterative, see
+      // RigidBodyCoulombFrictionTest (issue #588)
+      mfem_mgis::unit_tests::setEliminationLinearSolver(
+          mfem_mgis::may_abort, ctx, problem, parameters);
+    }
     // set the solver parameters
     problem.setSolverParameters(ctx, {{"VerbosityLevel", 0},
                                       {"RelativeTolerance", 1e-10},

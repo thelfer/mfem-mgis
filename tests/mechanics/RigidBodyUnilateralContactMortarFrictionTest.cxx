@@ -41,10 +41,11 @@
  * owned by the other processes is gathered, and for the flat plane the
  * biorthogonality condition collapses the tangential rows to the degrees of
  * freedom of their own node, which remain processor-local, see issue #640.
- * The elimination and the interior point runs are left out of the parallel
- * variant: the elimination strategy is rejected in parallel computations,
- * see issue #572, and the parallel friction is the augmented Lagrangian
- * one, see issue #640.
+ * The interior point run is left out of the parallel variant: the parallel
+ * friction is the augmented Lagrangian one, see issue #640. The elimination
+ * run is executed in parallel computations as well: the biorthogonality
+ * condition collapses the mortar rows to the degrees of freedom of their
+ * own node, so that they remain processor-local, see issue #641.
  * \author Thomas Helfer
  * \date   01/01/2027
  * \copyright Copyright (C) 2020-present CEA.
@@ -306,12 +307,11 @@ int run(mgis::Context& ctx,
   // with the augmented Lagrangian friction, with the interior point
   // friction and with the elimination strategy, and the frictionless
   // node-to-segment contact: the friction must change the solution. In
-  // parallel computations, the elimination strategy is rejected by the
-  // mortar discretization: the rows whose columns span several processes
-  // are global rows, which require the Lagrange multiplier strategy, see
-  // issue #572, and the interior point run is left out of the parallel
-  // scope: the parallel friction is the augmented Lagrangian one, whose
-  // tangential rows are exposed and folded, see issue #640
+  // parallel computations, the interior point run is left out of the
+  // parallel scope: the parallel friction is the augmented Lagrangian
+  // one, whose tangential rows are exposed and folded, see issue #640.
+  // The elimination run is supported in parallel computations on contact
+  // patches whose normal is locally constant, see issue #641
   std::vector<RunDescription> runs{{.discretization = "NodeToSegment",
                                     .friction_coefficient = 0.3,
                                     .friction_method = "AugmentedLagrangian",
@@ -325,11 +325,11 @@ int run(mgis::Context& ctx,
                     .friction_coefficient = 0.3,
                     .friction_method = "InteriorPoint",
                     .strategy = "LagrangeMultipliers"});
-    runs.push_back({.discretization = "Mortar",
-                    .friction_coefficient = 0.3,
-                    .friction_method = "AugmentedLagrangian",
-                    .strategy = "Elimination"});
   }
+  runs.push_back({.discretization = "Mortar",
+                  .friction_coefficient = 0.3,
+                  .friction_method = "AugmentedLagrangian",
+                  .strategy = "Elimination"});
   runs.push_back({.discretization = "NodeToSegment",
                   .friction_coefficient = 0.0,
                   .friction_method = {},
@@ -367,31 +367,32 @@ int run(mgis::Context& ctx,
     // within the barrier tolerance, which is looser
     const auto alm =
         compareUnknowns(problems[1].getUnknowns(mfem_mgis::ets), u_ref);
-    // the interior point and the elimination runs are sequential only, see
-    // above
+    // the interior point run is sequential only, see above. The elimination
+    // run is the third one in parallel computations and the fourth one in
+    // sequential computations
+    const auto elim_run = parallel ? 2 : 3;
     auto ipm = DiffNorms{};
-    auto elim = DiffNorms{};
     if (!parallel) {
       ipm = compareUnknowns(problems[2].getUnknowns(mfem_mgis::ets), u_ref);
-      elim = compareUnknowns(problems[3].getUnknowns(mfem_mgis::ets), u_ref);
     }
+    const auto elim =
+        compareUnknowns(problems[elim_run].getUnknowns(mfem_mgis::ets), u_ref);
     // the friction changes the solution with respect to the frictionless
     // contact: the friction is engaged. The frictionless run is the last one
     const auto fric = compareUnknowns(
-        u_ref, problems[parallel ? 2 : 4].getUnknowns(mfem_mgis::ets));
+        u_ref, problems[parallel ? 3 : 4].getUnknowns(mfem_mgis::ets));
     // the contact reactions must agree between the discretizations
     const auto r_ref = contactReaction(ctx, problems[0], *contacts[0]);
     const auto r_alm = contactReaction(ctx, problems[1], *contacts[1]);
+    const auto r_elim =
+        contactReaction(ctx, problems[elim_run], *contacts[elim_run]);
     auto r_ipm = mfem::Vector(2);
-    auto r_elim = mfem::Vector(2);
     if (!parallel) {
       r_ipm = contactReaction(ctx, problems[2], *contacts[2]);
-      r_elim = contactReaction(ctx, problems[3], *contacts[3]);
     }
-    std::vector<const mfem::Vector*> reactions{&r_alm};
+    std::vector<const mfem::Vector*> reactions{&r_alm, &r_elim};
     if (!parallel) {
       reactions.push_back(&r_ipm);
-      reactions.push_back(&r_elim);
     }
     DiffNorms rr;
     for (int d = 0; d != r_ref.Size(); ++d) {
@@ -405,16 +406,16 @@ int run(mgis::Context& ctx,
         << "step " << i + 1 << ": mortar (AL) vs reference: " << alm.diff
         << " (norm: " << alm.ref << ")";
     if (!parallel) {
-      mfem_mgis::getOutputStream() << ", mortar (IPM): " << ipm.diff
-                                   << ", mortar (Elimination): " << elim.diff;
+      mfem_mgis::getOutputStream() << ", mortar (IPM): " << ipm.diff;
     }
     mfem_mgis::getOutputStream()
-        << ", friction vs frictionless: " << fric.diff << " (norm: " << fric.ref
+        << ", mortar (Elimination): " << elim.diff << ", friction vs "
+        << "frictionless: " << fric.diff << " (norm: " << fric.ref
         << "), reaction error: " << rr.diff << " (norm: " << rr.ref << ")\n";
     if ((alm.diff > 1e-14 * alm.ref + 1e-18) ||
         (rr.diff > 1e-10 * rr.ref + 1e-16) ||
-        (!parallel && ((elim.diff > 1e-14 * elim.ref + 1e-18) ||
-                       (ipm.diff > 1e-10 * ipm.ref + 1e-14)))) {
+        (elim.diff > 1e-14 * elim.ref + 1e-18) ||
+        (!parallel && (ipm.diff > 1e-10 * ipm.ref + 1e-14))) {
       mfem_mgis::getErrorStream()
           << "the mortar discretization does not agree with the "
              "node-to-segment discretization\n";
