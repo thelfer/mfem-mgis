@@ -74,7 +74,7 @@ def set_material(m, material):
     LIBRARY and MESHES, "BEHAVIOUR_LIBRARY or MESHES_DIRECTORY is not set")
 class TwoLayerCubeTest(unittest.TestCase):
     def test_two_layer_cube(self):
-        problem = build_problem(os.path.join(MESHES, "cube_2mat_per.mesh"))
+        problem = build_problem(os.path.join(MESHES, "unit_tests", "cube_2mat_per.mesh"))
 
         # mechanical behaviour: the dictionary form of addBehaviourIntegrator
         # accepts a list of materials
@@ -155,7 +155,7 @@ class PeriodicNonLinearEvolutionProblemTest(unittest.TestCase):
     def test_invalid_number_of_macroscopic_gradients(self):
         # the behaviours expect 6 components: the error is reported by the
         # resolution
-        problem = build_problem(TESTS_DIRECTORY / "cube.mesh")
+        problem = build_problem(TESTS_DIRECTORY / "mesh" / "cube.mesh")
         problem.addBehaviourIntegrator("Mechanics", {
             "Material": 1,
             "Library": LIBRARY,
@@ -177,25 +177,25 @@ class PeriodicNonLinearEvolutionProblemTest(unittest.TestCase):
             mfem_mgis.NonLinearEvolutionProblem))
 
     def test_constructor_with_corners(self):
-        problem = build_problem(TESTS_DIRECTORY / "cube.mesh")
+        problem = build_problem(TESTS_DIRECTORY / "mesh" / "cube.mesh")
         # the problem behaves like a non linear evolution problem
         self.assertEqual(problem.getMaterialsIdentifiers(1), [1])
 
     def test_constructor_with_boundary_condition_type(self):
         # the zero value is imposed on the displacement field at xmin
         problem = mfem_mgis.PeriodicNonLinearEvolutionProblem(
-            {"MeshFileName": str(TESTS_DIRECTORY / "cube.mesh"),
+            {"MeshFileName": str(TESTS_DIRECTORY / "mesh" / "cube.mesh"),
              "UnknownsSize": 3},
             mfem_mgis.BoundaryConditionType.FIX_XMIN)
         self.assertEqual(problem.getMaterialsIdentifiers(1), [1])
         # the type defaults to FIX_XMIN
         problem = mfem_mgis.PeriodicNonLinearEvolutionProblem(
-            {"MeshFileName": str(TESTS_DIRECTORY / "cube.mesh"),
+            {"MeshFileName": str(TESTS_DIRECTORY / "mesh" / "cube.mesh"),
              "UnknownsSize": 3})
         self.assertEqual(problem.getMaterialsIdentifiers(1), [1])
 
     def test_invalid_corners(self):
-        mesh = str(TESTS_DIRECTORY / "cube.mesh")
+        mesh = str(TESTS_DIRECTORY / "mesh" / "cube.mesh")
         # the corners shall have the same number of components
         with self.assertRaises(RuntimeError) as cm:
             mfem_mgis.PeriodicNonLinearEvolutionProblem(
@@ -213,14 +213,14 @@ class PeriodicNonLinearEvolutionProblemTest(unittest.TestCase):
         # the hypothesis is fixed to Tridimensional
         with self.assertRaises(RuntimeError) as cm:
             mfem_mgis.PeriodicNonLinearEvolutionProblem(
-                {"MeshFileName": str(TESTS_DIRECTORY / "cube.mesh"),
+                {"MeshFileName": str(TESTS_DIRECTORY / "mesh" / "cube.mesh"),
                  "UnknownsSize": 3, "Hypothesis": "PlaneStrain"},
                 [0.0, 0.0, 0.0], [1.0, 1.0, 1.0])
         self.assertIn("Hypothesis", str(cm.exception))
 
     def test_dirichlet_boundary_conditions_are_not_allowed(self):
         # Dirichlet boundary conditions are not allowed in periodic problems
-        problem = build_problem(TESTS_DIRECTORY / "cube.mesh")
+        problem = build_problem(TESTS_DIRECTORY / "mesh" / "cube.mesh")
         with self.assertRaises(RuntimeError) as cm:
             problem.addBoundaryCondition(
                 "UniformDirichlet", {"Boundary": 1, "Component": 0})
@@ -228,13 +228,13 @@ class PeriodicNonLinearEvolutionProblemTest(unittest.TestCase):
 
     def test_macroscopic_gradients_without_evolution(self):
         # an exception is raised if the evolution has not been set
-        problem = build_problem(TESTS_DIRECTORY / "cube.mesh")
+        problem = build_problem(TESTS_DIRECTORY / "mesh" / "cube.mesh")
         with self.assertRaises(RuntimeError) as cm:
             problem.getMacroscopicGradients(0.0, 1.0)
         self.assertIn("macroscopic gradients", str(cm.exception))
 
     def test_macroscopic_gradients_evolutions_errors(self):
-        problem = build_problem(TESTS_DIRECTORY / "cube.mesh")
+        problem = build_problem(TESTS_DIRECTORY / "mesh" / "cube.mesh")
         # the list shall not be empty
         with self.assertRaises(RuntimeError) as cm:
             problem.setMacroscopicGradientsEvolution([])
@@ -255,7 +255,7 @@ class PeriodicNonLinearEvolutionProblemTest(unittest.TestCase):
         # the FormulaLoadingEvolution accepts a single string: the
         # specification {"Formula": "t"} is a shorthand for
         # {"Formula": {"Formula": "t"}}
-        problem = build_problem(TESTS_DIRECTORY / "cube.mesh")
+        problem = build_problem(TESTS_DIRECTORY / "mesh" / "cube.mesh")
         problem.setMacroscopicGradientsEvolution([{"Formula": "t"}])
         gradients = problem.getMacroscopicGradients(0.0, 1.0)
         self.assertTrue(np.allclose(gradients, [1.0]))
@@ -270,7 +270,7 @@ class PeriodicNonLinearEvolutionProblemTest(unittest.TestCase):
 
     def test_constant_evolutions(self):
         # a raw number is converted to a ConstantLoadingEvolution
-        problem = build_problem(TESTS_DIRECTORY / "cube.mesh")
+        problem = build_problem(TESTS_DIRECTORY / "mesh" / "cube.mesh")
         problem.setMacroscopicGradientsEvolution([0.0, 1.0, 2.0, 3.0, 4.0, 5.0])
         self.assertTrue(np.allclose(
             problem.getMacroscopicGradients(0.0, 1.0),
@@ -284,7 +284,7 @@ class PeriodicNonLinearEvolutionProblemTest(unittest.TestCase):
             problem.setMacroscopicGradientsEvolution(["t"])
 
     def test_update_and_revert_are_exposed(self):
-        problem = build_problem(TESTS_DIRECTORY / "cube.mesh")
+        problem = build_problem(TESTS_DIRECTORY / "mesh" / "cube.mesh")
         # the methods are exposed on the periodic problem and on the base
         # class: they restore or commit the state at the beginning of the
         # time step
