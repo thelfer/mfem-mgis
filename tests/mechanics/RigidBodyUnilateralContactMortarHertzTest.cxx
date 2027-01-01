@@ -14,16 +14,18 @@
  * positive nodal weight of the dual basis.
  *
  * The problem is the half-domain of the Hertz test: the bottom boundary
- * (attribute 2) is clamped, which removes the rigid body modes. The symmetry
- * cut of the Hertz test is left free: the essential degrees of freedom of
- * the symmetry condition would lie in the contact patch, and the mortar rows
- * act on the degrees of freedom of all the nodes of the contact elements
- * containing them, which the enforcement rejects, see the class documentation
- * and issue #553. The indentation is prescribed through the motion of the
- * indenter, as in the Hertz test. The analytical Hertz solutions are checked
- * by RigidBodyUnilateralContactHertzTest for the node-to-segment
- * discretization; this test checks the mechanics of the mortar discretization
- * itself.
+ * (attribute 2) is clamped, which removes the rigid body modes, and the
+ * symmetry cut (attribute 1, x = cx) enforces u_x = 0. The cut lies in the
+ * contact patch, the indenter being tangent to the top boundary on the cut:
+ * the mortar row of the node at the cut acts on the essential degree of
+ * freedom of that node, because the contact normal varies across the contact
+ * element containing it. The row is folded into its right-hand side, see the
+ * class documentation and issue #553: this test checks the folding of the
+ * rows acting partially on essential degrees of freedom. The indentation is
+ * prescribed through the motion of the indenter, as in the Hertz test. The
+ * analytical Hertz solutions are checked by RigidBodyUnilateralContactHertzTest
+ * for the node-to-segment discretization; this test checks the mechanics of
+ * the mortar discretization itself.
  * \author Thomas Helfer
  * \date   01/01/2027
  * \copyright Copyright (C) 2020-present CEA.
@@ -122,18 +124,21 @@ int main(int argc, char** argv) {
     mgis::behaviour::setExternalStateVariable(ctx, *s, "Temperature", 293.15) |
         or_die;
   }
-  // the bottom boundary is clamped, which removes the rigid body modes: the
-  // symmetry cut of the Hertz test is left free, the test checking the
-  // mechanics of the mortar discretization rather than the analytical Hertz
-  // solution: the essential degrees of freedom of the Hertz test lie in the
-  // contact patch, and the rows of the mortar discretization act on the
-  // degrees of freedom of all the nodes of the contact elements containing
-  // them, which the enforcement rejects, see the class documentation
+  // the bottom boundary is clamped, which removes the rigid body modes, and
+  // the symmetry cut (attribute 1, x = cx) enforces u_x = 0: the cut lies in
+  // the contact patch, the indenter being tangent to the top boundary on the
+  // cut: the mortar row of the node at the cut has a non vanishing component
+  // on the essential degree of freedom of that node, because the contact
+  // normal varies across the contact element containing it. The row is then
+  // folded into its right-hand side, see the class documentation and issue
+  // #553: without the folding, the enforcement rejects the row
   for (const auto i : {0, 1}) {
     problem.addUniformDirichletBoundaryCondition(
         ctx, mfem_mgis::Parameters{{"Boundary", 2}, {"Component", i}}) |
         or_die;
   }
+  problem.addUniformDirichletBoundaryCondition(
+      ctx, mfem_mgis::Parameters{{"Boundary", 1}, {"Component", 0}}) | or_die;
   // the contact constraint: the top boundary is in unilateral contact with
   // the circular indenter, whose centre descends with the speed delta / T,
   // with the mortar discretization

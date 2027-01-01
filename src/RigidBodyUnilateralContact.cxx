@@ -2147,6 +2147,9 @@ namespace mfem_mgis {
 
   std::optional<bool> RigidBodyUnilateralContact::updateActiveSet(
       Context& ctx, const mfem::Vector& u) noexcept {
+    // the last estimate of the unknowns drives the folding of the exposed
+    // rows into their right-hand side, see rebuildExposedData
+    this->last_contact_u = u;
     // the scope 2 resolution: the contact membership emerges from the path
     // following of the reduced SOCCP (the normal complementarity is a
     // variable of the system): the membership bookkeeping is inert -- at a
@@ -2457,6 +2460,9 @@ namespace mfem_mgis {
 
   bool RigidBodyUnilateralContact::refreshConstraintRows(
       Context& ctx, const mfem::Vector& u) noexcept {
+    // the last estimate of the unknowns drives the folding of the exposed
+    // rows into their right-hand side, see rebuildExposedData
+    this->last_contact_u = u;
     try {
       // under the small strain hypothesis the gap is measured at the reference
       // position of the nodes: the rows of the constraint are constant with
@@ -2680,8 +2686,10 @@ namespace mfem_mgis {
     // ConstrainedNewtonSolver::computeResidual. The tangential rows of a node
     // are withheld one by one: a node of a symmetry plane still has to stick
     // in the other tangential direction. A row partially acting on the
-    // essential degrees of freedom is not withheld: it hits the enforcement
-    // guard, a documented limitation of this first treatment
+    // essential degrees of freedom is folded: its essential columns are
+    // removed from the exposed row and their action at the last estimate of
+    // the unknowns is subtracted from its right-hand side, see the emission
+    // of the rows below
     const auto& ess = this->contact_essential_dofs;
     // the essential degrees of freedom are sorted once, so that the test is a
     // binary search: the linear search was quadratic in the size of the
@@ -2845,22 +2853,46 @@ namespace mfem_mgis {
     this->exposed_normal_rows.assign(n_rows, -1);
     this->exposed_tangential_rows.assign(n_rows, -1);
     this->exposed_candidate_rows.resize(n_total);
+    // the action of each exposed row on the essential degrees of freedom at
+    // the last estimate of the unknowns: the columns acting on them are
+    // removed from the exposed rows and their action is subtracted from the
+    // right-hand side, see fillExposedRHS. The folding requires the last
+    // estimate of the unknowns: it is disabled until one is seen, and the
+    // rows then keep their essential columns, which the enforcement rejects
+    const auto has_u =
+        (this->last_contact_u.Size() == static_cast<int>(width));
+    this->exposed_row_folds.assign(n_total, real{});
     auto new_row = 0;
     for (const auto& group : row_groups) {
       for (const auto r : group) {
-        // the normal row: the candidate row itself
+        // the normal row: the candidate row itself, folded into the
+        // right-hand side: the constraint reads
+        // row_free . u_free = rhs - row_ess . u_ess, the displacement of the
+        // essential degrees of freedom being imposed by the Dirichlet
+        // boundary conditions and the contact force on an essential degree of
+        // freedom being the boundary reaction, see
+        // notifyEssentialContactDofs
         if (!normal_withheld[r]) {
+          auto fold = real{};
           for (int j = 0; j != this->candidate_matrix->RowSize(r); ++j) {
-            this->constraint_matrix->Add(
-                new_row, this->candidate_matrix->GetRowColumns(r)[j],
-                this->candidate_matrix->GetRowEntries(r)[j]);
+            const auto col = this->candidate_matrix->GetRowColumns(r)[j];
+            const auto entry = this->candidate_matrix->GetRowEntries(r)[j];
+            if (has_u && is_essential(col)) {
+              fold += entry * this->last_contact_u[col];
+              continue;
+            }
+            this->constraint_matrix->Add(new_row, col, entry);
           }
           this->exposed_normal_rows[r] = new_row;
           this->exposed_candidate_rows[new_row] = r;
+          this->exposed_row_folds[new_row] = fold;
           ++new_row;
         }
         // the tangential rows: t_k . u = t_k . u_ref, the right-hand side
-        // being filled by fillExposedRHS
+        // being filled by fillExposedRHS: the columns acting on the essential
+        // degrees of freedom are folded as for the normal rows. The directions
+        // acting wholly on them are withheld, see the computation of
+        // withheld_tangents
         if (has_state && (this->sticking_rows[r] != 0) &&
             (number_of_tangential_rows(r) != 0)) {
           mfem::Vector t1(this->mesh_dimension), t2(this->mesh_dimension);
@@ -2873,14 +2905,21 @@ namespace mfem_mgis {
               continue;
             }
             const auto& t = (k == 0) ? t1 : t2;
+            auto fold = real{};
             for (int d = 0; d != this->mesh_dimension; ++d) {
               // the components of the tangent which are only round-off errors
               // are dropped, as for the normals, see buildCandidateRows
               if (std::abs(t[d]) > discarded_component_tolerance) {
-                this->constraint_matrix->Add(row, this->row_dofs[r][d],
-                                             this->row_scales[r] * t[d]);
+                const auto col = this->row_dofs[r][d];
+                const auto entry = this->row_scales[r] * t[d];
+                if (has_u && is_essential(col)) {
+                  fold += entry * this->last_contact_u[col];
+                  continue;
+                }
+                this->constraint_matrix->Add(row, col, entry);
               }
             }
+            this->exposed_row_folds[row] = fold;
             this->exposed_candidate_rows[row] = r;
           }
           new_row += number_of_tangential_rows(r);
@@ -2888,7 +2927,8 @@ namespace mfem_mgis {
       }
       // each group of rows defines a block of the exposed constraint matrix
       this->row_starts.Append(new_row);
-    }    this->constraint_matrix->Finalize();
+    }
+    this->constraint_matrix->Finalize();
     this->are_exposed_data_outdated = false;
     // the directions of the slips are not settled any more when a status or the
     // contact membership changes, see updateFrictionState
@@ -2903,7 +2943,10 @@ namespace mfem_mgis {
     // active set of the beginning of the time step is restored, as the
     // structure may not be in equilibrium without the contact. The row gaps
     // are recomputed by updateConstraintValue during the next resolution, see
-    // the H3 audit finding
+    // the H3 audit finding. The last estimate of the unknowns, which drives
+    // the folding of the exposed rows, is dropped as well: the retry starts
+    // from a fresh estimate, see initializeActiveSet and updateActiveSet
+    this->last_contact_u.SetSize(0);
     this->active_rows = this->saved_active_rows;
     for (auto& g : this->row_gaps) {
       g = 0.0;
@@ -2982,7 +3025,10 @@ namespace mfem_mgis {
     // the right-hand side of each exposed row: the scaled gap for the normal
     // rows, the scaled tangential reference displacement t_k . u_ref for the
     // tangential rows (the vanishing slip since the beginning of the time
-    // step), see rebuildExposedData
+    // step), see rebuildExposedData. The action of the row on the essential
+    // degrees of freedom at the last estimate of the unknowns is subtracted:
+    // the exposed rows act on the free degrees of freedom only, the
+    // constraint reading row_free . u_free = rhs - row_ess . u_ess
     const auto n_tan = this->mesh_dimension - 1;
     for (int r = 0; r != this->candidate_matrix->Height(); ++r) {
       if (!this->active_rows[r]) {
@@ -2990,7 +3036,8 @@ namespace mfem_mgis {
       }
       const auto exposed = this->exposed_normal_rows[r];
       if ((exposed >= 0) && (exposed < this->constraint_rhs.Size())) {
-        this->constraint_rhs[exposed] = this->row_gaps[r];
+        this->constraint_rhs[exposed] =
+            this->row_gaps[r] - this->exposed_row_folds[exposed];
       }
       if (this->exposed_tangential_rows[r] >= 0) {
         mfem::Vector t1(this->mesh_dimension), t2(this->mesh_dimension);
@@ -3006,7 +3053,8 @@ namespace mfem_mgis {
             rhs += t[d] * (this->row_reference_displacements[r][d] +
                            this->row_body_displacements[r][d]);
           }
-          this->constraint_rhs[row] = this->row_scales[r] * rhs;
+          this->constraint_rhs[row] =
+              this->row_scales[r] * rhs - this->exposed_row_folds[row];
         }
       }
     }
@@ -3172,6 +3220,9 @@ namespace mfem_mgis {
 
   bool RigidBodyUnilateralContact::initializeActiveSet(
       Context& ctx, const mfem::Vector& u0) noexcept {
+    // the last estimate of the unknowns drives the folding of the exposed
+    // rows into their right-hand side, see rebuildExposedData
+    this->last_contact_u = u0;
     try {
       // nothing is done for the usual time steps, which start from the active
       // set of the previous one

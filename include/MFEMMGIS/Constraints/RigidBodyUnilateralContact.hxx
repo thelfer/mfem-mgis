@@ -140,14 +140,17 @@ namespace mfem_mgis {
    * \warning the mortar rows act on the degrees of freedom of all the nodes
    * of the contact elements containing the node of the row: a contact
    * boundary which meets a boundary handled by Dirichlet boundary conditions
-   * makes the rows act partially on essential degrees of freedom, which the
-   * enforcement rejects, as for the node-to-segment rows (see the note on
-   * the rows withheld by `notifyEssentialContactDofs`): the contacted
-   * boundary shall not meet a Dirichlet boundary, or the problem shall be
-   * split so that the contact patch is away from the essential degrees of
-   * freedom. The coupled rows also require the blocks of the exposed rows to
-   * be the connected components of the active rows sharing a contact
-   * element, which the mortar discretization builds, see `rebuildExposedData`
+   * makes the rows act partially on essential degrees of freedom. The rows
+   * are then folded: the columns acting on the essential degrees of freedom,
+   * whose displacements are imposed, are removed from the exposed rows and
+   * their action at the current estimate of the unknowns is subtracted from
+   * the right-hand side of the exposed rows, the contact force on an
+   * essential degree of freedom being the boundary reaction, see
+   * `notifyEssentialContactDofs`. A row acting wholly on them is withheld,
+   * as for the node-to-segment rows. The coupled rows also require the
+   * blocks of the exposed rows to be the connected components of the active
+   * rows sharing a contact element, which the mortar discretization builds,
+   * see `rebuildExposedData`
    *
    * Coulomb friction is selected by the optional `FrictionModel` parameter.
    * The friction law is the augmented Lagrangian law of the stabilized
@@ -828,9 +831,14 @@ namespace mfem_mgis {
      * \note a candidate row whose acting columns are all essential is
      * withheld from the exposed rows: it is wholly determined by the
      * Dirichlet boundary conditions and the enforcement rejects multiplier
-     * rows acting on them. A node whose slip is prescribed has then no
-     * tangential row: its friction force is the boundary reaction, stripped
-     * from the essential degrees of freedom of the residual, see
+     * rows acting on them. A row acting partially on them is folded: its
+     * essential columns are removed from the exposed row and their action at
+     * the last estimate of the unknowns is subtracted from its right-hand
+     * side, the contact force on an essential degree of freedom being the
+     * boundary reaction, see rebuildExposedData. A node whose slip is
+     * prescribed has then no tangential row in the withheld direction: its
+     * friction force is the boundary reaction, stripped from the essential
+     * degrees of freedom of the residual, see
      * ConstrainedNewtonSolver::computeResidual. The tangential rows of a
      * node are exposed all-or-nothing: the consumers read them as a
      * contiguous family of `mesh_dimension - 1` rows
@@ -1842,6 +1850,20 @@ namespace mfem_mgis {
     //! the exposed rows acting only on these degrees of freedom are withheld,
     //! see the method
     std::vector<size_type> contact_essential_dofs;
+    //! \brief the last estimate of the unknowns seen by the constraint, set
+    //! by initializeActiveSet, updateActiveSet and refreshConstraintRows: it
+    //! drives the folding of the exposed rows into the right-hand side, the
+    //! columns acting on the essential degrees of freedom being removed from
+    //! the exposed rows and their action at this estimate being subtracted
+    //! from the right-hand side, see rebuildExposedData. It is empty until
+    //! the first estimate is seen and cleared by revert
+    mfem::Vector last_contact_u;
+    //! \brief action of each exposed row on the essential degrees of freedom
+    //! at the last estimate of the unknowns, in the order of the exposed
+    //! rows: it is subtracted from the right-hand side of the exposed rows,
+    //! see fillExposedRHS. It vanishes for the rows which do not act on the
+    //! essential degrees of freedom
+    std::vector<real> exposed_row_folds;
   };  // end of struct RigidBodyUnilateralContact
 
 }  // end of namespace mfem_mgis
