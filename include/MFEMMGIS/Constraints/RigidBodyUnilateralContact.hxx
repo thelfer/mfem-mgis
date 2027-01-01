@@ -144,9 +144,14 @@ namespace mfem_mgis {
    * rows, in both enforcement strategies, and its reformulation for the
    * coupled rows is a follow-up of issue #553. The reduced SOCCP of the
    * `InteriorPointContact` method, which models a gap collocated at each
-   * node, is rejected with the mortar discretization, and the mortar
-   * discretization is restricted to sequential computations: the parallel
-   * computations are a follow-up of issue #553.
+   * node, is rejected with the mortar discretization. The mortar
+   * discretization is available in parallel computations as well, restricted
+   * there to the Lagrange multiplier strategy and to frictionless contact
+   * under the finite strain hypothesis: the rows whose columns span several
+   * processes are emitted as global rows, see
+   * AbstractConstraint::getGlobalRows and issue #572, and the reformulation
+   * of the friction state for the coupled mortar rows is a follow-up of
+   * issue #553.
    *
    * \warning the mortar rows act on the degrees of freedom of all the nodes
    * of the contact elements containing the node of the row: a contact
@@ -450,9 +455,10 @@ namespace mfem_mgis {
      * rows being built with it, or if the friction resolution method is
      * `InteriorPointContact`, the reduced SOCCP of which models a gap
      * collocated at each node, see issue #553
-     * \note the mortar discretization is restricted to sequential
-     * computations: defining the rigid body fails in parallel computations,
-     * see issue #553
+     * \note in parallel computations, the mortar discretization is restricted
+     * to the Lagrange multiplier strategy and to frictionless contact under
+     * the finite strain hypothesis: building the candidate rows fails
+     * otherwise, see issue #553
      * \see getDiscretization
      */
     void setDiscretization(const std::string& d);
