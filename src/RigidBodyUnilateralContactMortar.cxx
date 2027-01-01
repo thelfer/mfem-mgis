@@ -36,6 +36,7 @@
 #include <limits>
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -51,6 +52,7 @@
 #include "MGIS/ErrorBacktrace.hxx"
 #include "MFEMMGIS/Config.hxx"
 #include "MFEMMGIS/FiniteElementDiscretization.hxx"
+#include "MFEMMGIS/MPI.hxx"
 #include "MFEMMGIS/Constraints/RigidBodyUnilateralContact.hxx"
 
 namespace mfem_mgis {
@@ -145,132 +147,134 @@ namespace mfem_mgis {
   void RigidBodyUnilateralContact::buildMortarContactElements(
       const FiniteElementDiscretization& fed,
       const std::vector<size_type>& boundary_attributes) {
-    // this method is called in sequential computations only: the mortar
-    // discretization does not support parallel computations yet, see issue
-    // #553, and the contact elements are built from the sequential mesh and
-    // the sequential finite element space
+    // the contact elements are built from the boundary elements of the mesh:
+    // in parallel computations they are the boundary elements owned by the
+    // process, and the degrees of freedom of the element nodes are numbered in
+    // the global true degree of freedom numbering, the prefix sum of the local
+    // true sizes in process order: a node owned by another process is not a
+    // candidate row here, but the contribution of the element to its row is
+    // sent to the owning process, see exchangeMortarRemoteContributions. The
+    // node-to-segment discretization does not use the contact elements
+#ifdef MFEM_USE_MPI
+    if (fed.describesAParallelComputation()) {
+      this->buildMortarContactElementsParallel(fed, boundary_attributes);
+      return;
+    }
+#endif /* MFEM_USE_MPI */
+    this->buildMortarContactElementsSequential(fed, boundary_attributes);
+  }  // end of RigidBodyUnilateralContact::buildMortarContactElements
+
+  RigidBodyUnilateralContact::MortarContactElement
+  RigidBodyUnilateralContact::buildMortarContactElementData(
+      const mfem::Mesh& mesh,
+      const int i,
+      mfem::ElementTransformation& tr,
+      const mfem::FiniteElement& be,
+      const std::vector<std::vector<int>>& dofs,
+      const std::vector<int>& rows) {
+    // builds one contact element of the mortar discretization: the quadrature,
+    // the element-local primal mass matrix and the dual basis transformation
+    // A_e = D_e M_e^{-1}, see the documentation of the nested structure. The
+    // degrees of freedom and the candidate rows of the element nodes are
+    // resolved by the caller, in the numbering of the caller: local and global
+    // numberings are merged in sequential computations
+    checkMortarGeometry(mesh.GetBdrElementGeometry(i));
+    const auto dim = mesh.SpaceDimension();
+    const auto n_e = static_cast<int>(dofs.size());
+    if (n_e != be.GetNodes().Size()) {
+      raise(
+          "RigidBodyUnilateralContact: the mortar discretization found "
+          "a boundary element whose degrees of freedom do not match its "
+          "finite element nodes");
+    }
+    const auto order = be.GetOrder();
+    // the quadrature integrates the polynomials of the element-local mass
+    // matrices exactly and the non polynomial gap integrands to the order
+    // of the dual basis, see the dual mortar report of the bibliography
+    const auto& rule =
+        mfem::IntRules.Get(mesh.GetBdrElementGeometry(i), 2 * order + 2);
+    auto element = MortarContactElement{};
+    element.bdr_index = i;
+    element.sigma = real{};
+    element.dofs = dofs;
+    element.rows = rows;
+    element.quadrature_points.reserve(rule.Size());
+    element.quadrature_weights.reserve(rule.Size());
+    element.shape.reserve(rule.Size() * n_e);
+    element.shape_integrals.assign(n_e, real{});
+    // the reference positions of the quadrature points, their reference
+    // surface measures and the values of the primal shape functions
+    auto x = mfem::Vector(dim);
+    auto shape = mfem::Vector(n_e);
+    auto zero = mfem::Vector(dim);
+    zero = 0.;
+    for (int q = 0; q != rule.Size(); ++q) {
+      const auto& ip = rule[q];
+      tr.SetIntPoint(&ip);
+      tr.Transform(ip, x);
+      element.quadrature_points.push_back(x);
+      // the quadrature weight is the rule weight times the absolute value
+      // of the Jacobian determinant: the reference surface measure
+      element.quadrature_weights.push_back(ip.weight * tr.Weight());
+      be.CalcShape(ip, shape);
+      for (int j = 0; j != n_e; ++j) {
+        element.shape.push_back(shape[j]);
+        element.shape_integrals[j] += ip.weight * tr.Weight() * shape[j];
+      }
+    }
+    // the element-local primal mass matrix and the dual basis
+    // transformation A_e = D_e M_e^{-1}: the biorthogonality condition
+    // int Phi_i N_j = delta_ij int N_j gives A_e M_e = D_e, D_e being the
+    // diagonal matrix of the integrals of the primal shape functions
+    auto mass = mfem::DenseMatrix(n_e, n_e);
+    for (int k = 0; k != n_e; ++k) {
+      for (int j = 0; j != n_e; ++j) {
+        auto v = real{};
+        for (int q = 0; q != rule.Size(); ++q) {
+          v += element.quadrature_weights[q] * element.shape[q * n_e + k] *
+               element.shape[q * n_e + j];
+        }
+        mass(k, j) = v;
+      }
+    }
+    auto mass_inv = mfem::DenseMatrix(n_e, n_e);
+    mfem::CalcInverse(mass, mass_inv);
+    element.transformation.assign(n_e * n_e, real{});
+    for (int k = 0; k != n_e; ++k) {
+      for (int j = 0; j != n_e; ++j) {
+        // A_ik = D_kk M^{-1}_kj: the diagonal of D_e scales the rows
+        element.transformation[k * n_e + j] =
+            element.shape_integrals[k] * mass_inv(k, j);
+      }
+    }
+    // the values of the dual shape functions at the quadrature points:
+    // Phi_i(xi_q) = sum_k A_ik N_k(xi_q). They drive the assembly of the
+    // rows and of the weighted gaps: the row of the multiplier node `i`
+    // reads int Phi_i n_r dA and its columns are int Phi_i N_k n_r dA
+    element.dual_shape.assign(rule.Size() * n_e, real{});
+    for (int i = 0; i != n_e; ++i) {
+      for (int q = 0; q != rule.Size(); ++q) {
+        auto v = real{};
+        for (int k = 0; k != n_e; ++k) {
+          v += element.transformation[i * n_e + k] *
+               element.shape[q * n_e + k];
+        }
+        element.dual_shape[i * rule.Size() + q] = v;
+      }
+    }
+    element.quadrature_normals.assign(rule.Size(), zero);
+    return element;
+  }  // end of RigidBodyUnilateralContact::buildMortarContactElementData
+
+  void RigidBodyUnilateralContact::buildMortarContactElementsSequential(
+      const FiniteElementDiscretization& fed,
+      const std::vector<size_type>& boundary_attributes) {
+    // this method is called in sequential computations only: the parallel
+    // counterpart is buildMortarContactElementsParallel, and the contact
+    // elements are built from the sequential mesh and the sequential finite
+    // element space
     auto& mesh = fed.getMesh<false>();
     auto& fes = fed.getFiniteElementSpace<false>();
-    const auto dim = mesh.SpaceDimension();
-    // builds one contact element of the mortar discretization: the
-    // quadrature, the element-local primal mass matrix and the dual basis
-    // transformation A_e = D_e M_e^{-1}, see the documentation of the nested
-    // structure
-    const auto build_element = [&fes, dim, &mesh](
-                                   const int i,
-                                   const std::map<int, int>& first_dof_to_row)
-        -> MortarContactElement {
-      checkMortarGeometry(mesh.GetBdrElementGeometry(i));
-      auto* const tr = fes.GetBdrElementTransformation(i);
-      const auto* const be = fes.GetBE(i);
-      if (be->GetRangeType() != mfem::FiniteElement::SCALAR) {
-        raise(
-            "RigidBodyUnilateralContact: the mortar discretization requires "
-            "a scalar trace finite element on the contacted boundary");
-      }
-      auto dofs = mfem::Array<int>{};
-      fes.GetBdrElementDofs(i, dofs);
-      const auto n_e = dofs.Size();
-      if (n_e != be->GetNodes().Size()) {
-        raise(
-            "RigidBodyUnilateralContact: the mortar discretization found "
-            "a boundary element whose degrees of freedom do not match its "
-            "finite element nodes");
-      }
-      const auto order = be->GetOrder();
-      // the quadrature integrates the polynomials of the element-local mass
-      // matrices exactly and the non polynomial gap integrands to the order
-      // of the dual basis, see the dual mortar report of the bibliography
-      const auto& rule =
-          mfem::IntRules.Get(mesh.GetBdrElementGeometry(i), 2 * order + 2);
-      auto element = MortarContactElement{};
-      element.bdr_index = i;
-      element.sigma = real{};
-      element.dofs.reserve(n_e);
-      element.rows.reserve(n_e);
-      element.quadrature_points.reserve(rule.Size());
-      element.quadrature_weights.reserve(rule.Size());
-      element.shape.reserve(rule.Size() * n_e);
-      element.shape_integrals.assign(n_e, real{});
-      // the true degrees of freedom and the candidate rows of the element
-      // nodes
-      for (int j = 0; j != n_e; ++j) {
-        auto node_dofs = std::vector<int>(dim);
-        for (int d = 0; d != dim; ++d) {
-          node_dofs[d] = fes.DofToVDof(dofs[j], d);
-        }
-        const auto it = first_dof_to_row.find(node_dofs[0]);
-        if (it == first_dof_to_row.end()) {
-          raise(
-              "RigidBodyUnilateralContact: the mortar discretization found "
-              "a node of a contact element which is not a candidate row");
-        }
-        element.dofs.push_back(std::move(node_dofs));
-        element.rows.push_back(it->second);
-      }
-      // the reference positions of the quadrature points, their reference
-      // surface measures and the values of the primal shape functions
-      auto x = mfem::Vector(dim);
-      auto shape = mfem::Vector(n_e);
-      auto zero = mfem::Vector(dim);
-      zero = 0.;
-      for (int q = 0; q != rule.Size(); ++q) {
-        const auto& ip = rule[q];
-        tr->SetIntPoint(&ip);
-        tr->Transform(ip, x);
-        element.quadrature_points.push_back(x);
-        // the quadrature weight is the rule weight times the absolute value
-        // of the Jacobian determinant: the reference surface measure
-        element.quadrature_weights.push_back(ip.weight * tr->Weight());
-        be->CalcShape(ip, shape);
-        for (int j = 0; j != n_e; ++j) {
-          element.shape.push_back(shape[j]);
-          element.shape_integrals[j] += ip.weight * tr->Weight() * shape[j];
-        }
-      }
-      // the element-local primal mass matrix and the dual basis
-      // transformation A_e = D_e M_e^{-1}: the biorthogonality condition
-      // int Phi_i N_j = delta_ij int N_j gives A_e M_e = D_e, D_e being the
-      // diagonal matrix of the integrals of the primal shape functions
-      auto mass = mfem::DenseMatrix(n_e, n_e);
-      for (int k = 0; k != n_e; ++k) {
-        for (int j = 0; j != n_e; ++j) {
-          auto v = real{};
-          for (int q = 0; q != rule.Size(); ++q) {
-            v += element.quadrature_weights[q] * element.shape[q * n_e + k] *
-                 element.shape[q * n_e + j];
-          }
-          mass(k, j) = v;
-        }
-      }
-      auto mass_inv = mfem::DenseMatrix(n_e, n_e);
-      mfem::CalcInverse(mass, mass_inv);
-      element.transformation.assign(n_e * n_e, real{});
-      for (int k = 0; k != n_e; ++k) {
-        for (int j = 0; j != n_e; ++j) {
-          // A_ik = D_kk M^{-1}_kj: the diagonal of D_e scales the rows
-          element.transformation[k * n_e + j] =
-              element.shape_integrals[k] * mass_inv(k, j);
-        }
-      }
-      // the values of the dual shape functions at the quadrature points:
-      // Phi_i(xi_q) = sum_k A_ik N_k(xi_q). They drive the assembly of the
-      // rows and of the weighted gaps: the row of the multiplier node `i`
-      // reads int Phi_i n_r dA and its columns are int Phi_i N_k n_r dA
-      element.dual_shape.assign(rule.Size() * n_e, real{});
-      for (int i = 0; i != n_e; ++i) {
-        for (int q = 0; q != rule.Size(); ++q) {
-          auto v = real{};
-          for (int k = 0; k != n_e; ++k) {
-            v += element.transformation[i * n_e + k] *
-                 element.shape[q * n_e + k];
-          }
-          element.dual_shape[i * rule.Size() + q] = v;
-        }
-      }
-      element.quadrature_normals.assign(rule.Size(), zero);
-      return element;
-    };  // end of build_element
     // map from the first true degree of freedom of a candidate node to its
     // row: the candidate rows are the contacted nodes, ordered as the blocks
     // of the normal constraints, see the constructor
@@ -287,8 +291,36 @@ namespace mfem_mgis {
                     att) == boundary_attributes.end()) {
         continue;
       }
+      auto* const tr = fes.GetBdrElementTransformation(i);
+      const auto* const be = fes.GetBE(i);
+      if (be->GetRangeType() != mfem::FiniteElement::SCALAR) {
+        raise(
+            "RigidBodyUnilateralContact: the mortar discretization requires "
+            "a scalar trace finite element on the contacted boundary");
+      }
+      auto dofs = mfem::Array<int>{};
+      fes.GetBdrElementDofs(i, dofs);
+      const auto dim = mesh.SpaceDimension();
+      const auto n_e = dofs.Size();
+      auto node_dofs = std::vector<std::vector<int>>(n_e);
+      auto rows = std::vector<int>(n_e);
+      // in sequential computations the global and the local numberings are
+      // merged: every node of a contact element is a candidate row
+      for (int j = 0; j != n_e; ++j) {
+        for (int d = 0; d != dim; ++d) {
+          node_dofs[j].push_back(fes.DofToVDof(dofs[j], d));
+        }
+        const auto it = first_dof_to_row.find(node_dofs[j][0]);
+        if (it == first_dof_to_row.end()) {
+          raise(
+              "RigidBodyUnilateralContact: the mortar discretization found "
+              "a node of a contact element which is not a candidate row");
+        }
+        rows[j] = it->second;
+      }
       this->mortar_contact_elements.push_back(
-          build_element(i, first_dof_to_row));
+          this->buildMortarContactElementData(mesh, i, *tr, *be, node_dofs,
+                                              rows));
       const auto e = static_cast<int>(this->mortar_contact_elements.size()) - 1;
       for (std::size_t j = 0; j != this->mortar_contact_elements[e].rows.size();
            ++j) {
@@ -301,7 +333,128 @@ namespace mfem_mgis {
           "RigidBodyUnilateralContact: the mortar discretization found no "
           "boundary element on the contacted boundaries");
     }
-  }  // end of RigidBodyUnilateralContact::buildMortarContactElements
+  }  // end of RigidBodyUnilateralContact::buildMortarContactElementsSequential
+
+#ifdef MFEM_USE_MPI
+  void RigidBodyUnilateralContact::buildMortarContactElementsParallel(
+      const FiniteElementDiscretization& fed,
+      const std::vector<size_type>& boundary_attributes) {
+    // the contact elements are the boundary elements owned by the process:
+    // their degrees of freedom are numbered in the global true degree of
+    // freedom numbering, the prefix sum of the local true sizes in process
+    // order. A node owned by another process is not a candidate row here: its
+    // row is owned by the process owning it, which receives the reference data
+    // of the element, see exchangeMortarContactElements. The contact elements
+    // owned by this process are the first n_local_contact_elements ones: the
+    // received elements are appended to mortar_contact_elements by
+    // exchangeMortarContactElements
+    auto& mesh = fed.getMesh<true>();
+    auto& fes = fed.getFiniteElementSpace<true>();
+    const auto comm = fes.GetComm();
+    auto rank = 0;
+    auto size = 1;
+    MPI_Comm_rank(comm, &rank);
+    MPI_Comm_size(comm, &size);
+    // the global true degree of freedom numbering: the prefix sum of the
+    // local true sizes in process order, the one assumed by the enforcement,
+    // see issue #572
+    const auto ltdof = static_cast<int>(fes.GetTrueVSize());
+    auto local_sizes = std::vector<int>(static_cast<std::size_t>(size), 0);
+    MPI_Allgather(&ltdof, 1, MPI_INT, local_sizes.data(), 1, MPI_INT, comm);
+    this->true_dof_offsets_local.assign(static_cast<std::size_t>(size), 0LL);
+    for (auto p = 1; p != size; ++p) {
+      this->true_dof_offsets_local[static_cast<std::size_t>(p)] =
+          this->true_dof_offsets_local[static_cast<std::size_t>(p - 1)] +
+          local_sizes[static_cast<std::size_t>(p - 1)];
+    }
+    this->true_dof_end_local =
+        this->true_dof_offsets_local[static_cast<std::size_t>(size - 1)] +
+        local_sizes[static_cast<std::size_t>(size - 1)];
+    const auto offset =
+        this->true_dof_offsets_local[static_cast<std::size_t>(rank)];
+    this->true_dof_offset_local = offset;
+    // map from the first local true degree of freedom of a candidate node to
+    // its row: the candidate rows are the contacted nodes owned by the
+    // process, ordered as the blocks of the normal constraints, see the
+    // constructor
+    auto first_dof_to_row = std::map<int, int>{};
+    for (std::size_t r = 0; r != this->row_dofs.size(); ++r) {
+      first_dof_to_row[this->row_dofs[r][0]] = static_cast<int>(r);
+    }
+    // map from the global true degree of freedom of the first component of a
+    // candidate node to its row: it locates the row receiving a received
+    // contact element, see exchangeMortarContactElements
+    this->mortar_row_of_global_dof.clear();
+    for (std::size_t r = 0; r != this->row_dofs.size(); ++r) {
+      this->mortar_row_of_global_dof[static_cast<int>(offset) +
+                                     this->row_dofs[r][0]] =
+          static_cast<int>(r);
+    }
+    this->mortar_contact_elements.clear();
+    this->row_mortar_elements.clear();
+    this->row_mortar_elements.resize(this->row_dofs.size());
+    for (int i = 0; i != mesh.GetNBE(); ++i) {
+      const auto att = static_cast<size_type>(mesh.GetBdrAttribute(i));
+      if (std::find(boundary_attributes.begin(), boundary_attributes.end(),
+                    att) == boundary_attributes.end()) {
+        continue;
+      }
+      auto* const tr = fes.GetBdrElementTransformation(i);
+      const auto* const be = fes.GetBE(i);
+      if (be->GetRangeType() != mfem::FiniteElement::SCALAR) {
+        raise(
+            "RigidBodyUnilateralContact: the mortar discretization requires "
+            "a scalar trace finite element on the contacted boundary");
+      }
+      auto dofs = mfem::Array<int>{};
+      fes.GetBdrElementDofs(i, dofs);
+      const auto dim = mesh.SpaceDimension();
+      const auto n_e = dofs.Size();
+      auto node_dofs = std::vector<std::vector<int>>(n_e);
+      auto rows = std::vector<int>(n_e, -1);
+      for (int j = 0; j != n_e; ++j) {
+        for (int d = 0; d != dim; ++d) {
+          // the global true degree of freedom: GetGlobalTDofNumber returns
+          // the prefix sum of the local true sizes plus the local true degree
+          // of freedom, as assumed by the enforcement, see issue #572
+          node_dofs[j].push_back(static_cast<int>(
+              fes.GetGlobalTDofNumber(fes.DofToVDof(dofs[j], d))));
+        }
+        // the first true degree of freedom of the node: negative if the
+        // process does not own the node, as in buildNormalConstraints. An
+        // owned node is a candidate row; a node owned by another process has
+        // no row here: its row is owned by the process owning it, which
+        // receives this element, see exchangeMortarContactElements
+        const auto local_first =
+            fes.GetLocalTDofNumber(fes.DofToVDof(dofs[j], 0));
+        if (local_first >= 0) {
+          const auto it = first_dof_to_row.find(local_first);
+          if (it == first_dof_to_row.end()) {
+            raise(
+                "RigidBodyUnilateralContact: the mortar discretization found "
+                "a node of a contact element which is not a candidate row");
+          }
+          rows[j] = it->second;
+        }
+      }
+      this->mortar_contact_elements.push_back(
+          this->buildMortarContactElementData(mesh, i, *tr, *be, node_dofs,
+                                              rows));
+      const auto e = static_cast<int>(this->mortar_contact_elements.size()) - 1;
+      for (std::size_t j = 0; j != this->mortar_contact_elements[e].rows.size();
+           ++j) {
+        const auto r = this->mortar_contact_elements[e].rows[j];
+        if (r >= 0) {
+          this->row_mortar_elements[r].emplace_back(e, static_cast<int>(j));
+        }
+      }
+    }
+    // NOTE: in parallel computations, a process may own no contact boundary
+    // element: the check of the sequential builder does not apply, the process
+    // still owns the candidate rows it receives contributions for
+    this->n_local_contact_elements = this->mortar_contact_elements.size();
+  }  // end of RigidBodyUnilateralContact::buildMortarContactElementsParallel
+#endif /* MFEM_USE_MPI */
 
   bool RigidBodyUnilateralContact::orientMortarElements(Context& ctx,
                                                         const bool orient,
@@ -358,10 +511,17 @@ namespace mfem_mgis {
         // the normal of the elastic boundary at the element is the average of
         // the boundary normals of its nodes: the normal of the rigid body
         // outer surface is oriented with it, which makes the initial gap
-        // positive
+        // positive. In parallel computations, the nodes owned by the other
+        // processes have no local boundary normal: they are skipped, and the
+        // orientation is decided with the local nodes, the normal of a
+        // consistently oriented boundary pointing the same way at all its
+        // nodes
         auto n_b = mfem::Vector(this->mesh_dimension);
         n_b = 0.0;
         for (const auto r : element.rows) {
+          if (r < 0) {
+            continue;
+          }
           for (int d = 0; d != this->mesh_dimension; ++d) {
             n_b[d] += this->row_boundary_normals[r][d];
           }
@@ -371,11 +531,21 @@ namespace mfem_mgis {
           dot += n[d] * n_b[d];
         }
         if (tfel::math::ieee754::fpclassify(dot) == FP_ZERO) {
-          std::ignore = ctx.registerErrorMessage(
-              "RigidBodyUnilateralContact::orientMortarElements: the normal "
-              "of the rigid body outer surface is orthogonal to the normal of "
-              "the elastic boundary at one of the contact elements");
-          return false;
+          // the boundary normals of the local nodes vanish: the element has
+          // no node owned by this process, or its normal is orthogonal to the
+          // rigid body normal. The orientation factor is then the one of a
+          // known outward normal, the distance being positive outside the
+          // body
+          if (tfel::math::ieee754::fpclassify(static_cast<real>(n_b * n_b)) !=
+              FP_ZERO) {
+            std::ignore = ctx.registerErrorMessage(
+                "RigidBodyUnilateralContact::orientMortarElements: the normal "
+                "of the rigid body outer surface is orthogonal to the normal of "
+                "the elastic boundary at one of the contact elements");
+            return false;
+          }
+          element.sigma = -1.0;
+          continue;
         }
         element.sigma = dot > 0.0 ? 1.0 : -1.0;
       }
@@ -406,8 +576,19 @@ namespace mfem_mgis {
     // `Phi_i = sum_k A_ik N_k`, see the class documentation and issue #553.
     // The updated quadrature normals are kept aside and committed on success
     // only, so that a failure leaves the elements unchanged, as in the A33
-    // audit finding
+    // audit finding. In parallel computations, the contact elements are owned
+    // by the process and the degrees of freedom of their nodes are numbered
+    // in the global true degree of freedom numbering: the contributions of
+    // the elements to the rows of the nodes owned by the other processes are
+    // sent to the owning processes, see exchangeMortarRemoteContributions,
+    // and the full rows are accumulated in row_full_entries, the candidate
+    // matrix holding the local columns only
     const auto n_rows = static_cast<int>(this->row_scales.size());
+#ifdef MFEM_USE_MPI
+    const auto parallel = (this->comm != MPI_COMM_NULL);
+#else
+    const auto parallel = false;
+#endif /* MFEM_USE_MPI */
     try {
       // the accumulated row directions and row gaps of the candidate rows
       auto row_normals_acc =
@@ -423,6 +604,18 @@ namespace mfem_mgis {
                                  : std::unique_ptr<mfem::SparseMatrix>{};
       normal_change = real{};
       gap_change = real{};
+      if (parallel) {
+        // the full rows are refilled at each pass: the row of a node is
+        // computed by the process owning the node, from all the contact
+        // elements containing it, which are in mortar_contact_elements (the
+        // owned ones followed by the received ones, see
+        // exchangeMortarContactElements)
+        this->row_full_entries.assign(static_cast<std::size_t>(n_rows), {});
+      }
+      // a failure during the evaluation of the elements is recorded and
+      // detected on all the processes before the exchange, else the processes
+      // which fail would skip the collective exchange of the others
+      auto local_ok = true;
       for (auto& element : this->mortar_contact_elements) {
         const auto n_e = static_cast<int>(element.rows.size());
         const auto n_q = static_cast<int>(element.quadrature_points.size());
@@ -437,12 +630,18 @@ namespace mfem_mgis {
         auto x = mfem::Vector(this->mesh_dimension);
         for (int q = 0; q != n_q; ++q) {
           // the position of the quadrature point: reference position, or
-          // deformed position at the current estimate of the unknowns
+          // deformed position at the current estimate of the unknowns. In
+          // parallel computations the degrees of freedom owned by the other
+          // processes are read from the gathered estimate, see
+          // syncMortarRemoteData
           for (int d = 0; d != this->mesh_dimension; ++d) {
             x[d] = element.quadrature_points[q][d];
             if (u != nullptr) {
               for (int j = 0; j != n_e; ++j) {
-                x[d] += element.shape[q * n_e + j] * (*u)[element.dofs[j][d]];
+                const auto value =
+                    parallel ? this->mortarDofValue(element.dofs[j][d], *u)
+                             : (*u)[element.dofs[j][d]];
+                x[d] += element.shape[q * n_e + j] * value;
               }
             }
           }
@@ -460,7 +659,8 @@ namespace mfem_mgis {
                 "signed distance to the rigid body outer surface is not "
                 "finite at one of the quadrature points of the contact "
                 "elements");
-            return false;
+            local_ok = false;
+            break;
           }
           // the physical gap at the quadrature point: positive as long as
           // the contact does not penetrate
@@ -499,6 +699,9 @@ namespace mfem_mgis {
             normals_q[q] = n;
           }
         }
+        if (!local_ok) {
+          break;
+        }
         // the contributions of the element to the rows of its nodes: the row
         // of the local multiplier node `i` is int Phi_i n_r dA, its columns
         // are int Phi_i N_k n_r dA and its right-hand side int Phi_i g_n dA,
@@ -531,12 +734,45 @@ namespace mfem_mgis {
               }
             }
           }
+          if (r < 0) {
+            // the node is owned by another process in parallel computations:
+            // its row is owned by that process, which received this contact
+            // element and computes the contribution, see
+            // exchangeMortarContactElements. There is nothing to accumulate
+            // here
+            continue;
+          }
           row_gaps_acc[r] += g_i;
           if (!rebuild_rows) {
             continue;
           }
           for (int d = 0; d != this->mesh_dimension; ++d) {
             row_normals_acc[r][d] += v[d];
+          }
+          if (parallel) {
+            // the full row is accumulated in the global true degree of
+            // freedom numbering: the entries which are only round-off errors
+            // are not dropped here, the Lagrange multiplier strategy does not
+            // require the blocks of the exposed rows to have disjoint degrees
+            // of freedom, and the enforcement splits the rows into their
+            // processor-local and global parts, see rebuildExposedData
+            for (int k = 0; k != n_e; ++k) {
+              for (int d = 0; d != this->mesh_dimension; ++d) {
+                const auto v = e_i[k * this->mesh_dimension + d];
+                if (v != real{}) {
+                  this->row_full_entries[static_cast<std::size_t>(r)]
+                      .emplace_back(element.dofs[k][d], v);
+                  if (this->isLocalMortarDof(element.dofs[k][d])) {
+                    matrix->Add(
+                        r,
+                        static_cast<int>(element.dofs[k][d] -
+                                         this->true_dof_offset_local),
+                        v);
+                  }
+                }
+              }
+            }
+            continue;
           }
           // the entries of the row at the degrees of freedom of the element
           // nodes: the entries which are only round-off errors are dropped,
@@ -561,6 +797,16 @@ namespace mfem_mgis {
           }
         }
       }
+#ifdef MFEM_USE_MPI
+      if (parallel) {
+        // the failures are detected on all the processes: a process which
+        // fails must not leave the others behind with committed data
+        local_ok = isTrueOnAllProcesses(this->comm, local_ok);
+        if (!local_ok) {
+          return false;
+        }
+      }
+#endif /* MFEM_USE_MPI */
       if (rebuild_rows) {
         // the directions of the rows: the normalized weighted normals, with
         // the components which are only round-off errors dropped, as for the
@@ -613,6 +859,382 @@ namespace mfem_mgis {
     }
   }  // end of RigidBodyUnilateralContact::computeMortarQuadrature
 
+  // pure helpers, free of MPI primitives: they are used by the parallel-only
+  // code paths and by code compiled whatever the type of the computation, so
+  // that a sequential build links
+  bool RigidBodyUnilateralContact::isLocalMortarDof(const int g) const noexcept {
+    return (g >= this->true_dof_offset_local) &&
+           (g < this->true_dof_offset_local +
+                   static_cast<long long>(this->true_vsize));
+  }  // end of RigidBodyUnilateralContact::isLocalMortarDof
+
+  real RigidBodyUnilateralContact::mortarDofValue(const int g,
+                                                  const mfem::Vector& u)
+      const noexcept {
+    // the local degrees of freedom are read from the local estimate, the
+    // remote ones from the gathered estimate, see syncMortarRemoteData
+    if (this->isLocalMortarDof(g)) {
+      return u[g - static_cast<int>(this->true_dof_offset_local)];
+    }
+    return this->mortar_u_full[g];
+  }  // end of RigidBodyUnilateralContact::mortarDofValue
+
+#ifdef MFEM_USE_MPI
+  int RigidBodyUnilateralContact::mortarDofOwner(const int g) const noexcept {
+    const auto n = static_cast<long long>(this->true_dof_offsets_local.size());
+    for (auto p = 1; p != n; ++p) {
+      if (static_cast<long long>(g) < this->true_dof_offsets_local[static_cast<std::size_t>(p)]) {
+        return static_cast<int>(p) - 1;
+      }
+    }
+    return static_cast<int>(n) - 1;
+  }  // end of RigidBodyUnilateralContact::mortarDofOwner
+
+  void RigidBodyUnilateralContact::computeMortarRowActions(
+      const mfem::Vector& u, mfem::Vector& out) const {
+    // the counterpart of the product of the candidate matrix by u, which
+    // holds the local columns only in parallel computations: the action of
+    // the full rows is read from row_full_entries, the columns acting on the
+    // degrees of freedom owned by the other processes being evaluated with
+    // the gathered estimate, see syncMortarRemoteData
+    out.SetSize(static_cast<int>(this->row_full_entries.size()));
+    out = 0.0;
+    for (std::size_t r = 0; r != this->row_full_entries.size(); ++r) {
+      auto v = real{};
+      for (const auto& [g, entry] : this->row_full_entries[r]) {
+        v += entry * this->mortarDofValue(g, u);
+      }
+      out[r] = v;
+    }
+  }  // end of RigidBodyUnilateralContact::computeMortarRowActions
+
+  bool RigidBodyUnilateralContact::syncMortarRemoteData(
+      Context& ctx, const mfem::Vector& u) noexcept {
+    // the gather of the estimate of the unknowns in the global true degree of
+    // freedom numbering: the global numbering is the prefix sum of the local
+    // true sizes in process order, the one assumed by the enforcement, see
+    // issue #572. The offsets are gathered once, the estimate at each call:
+    // the quadrature points of the contact elements and the folding of the
+    // rows acting on remote essential degrees of freedom require the values
+    // of the degrees of freedom owned by the other processes
+    try {
+      if (this->true_dof_offsets_local.empty()) {
+        // the offsets are gathered when the contact elements are built, see
+        // buildMortarContactElementsParallel: they are gathered again as a
+        // fallback, the local true sizes being constant during a resolution
+        const auto ltdof = static_cast<int>(this->true_vsize);
+        auto rank = 0;
+        auto size = 1;
+        MPI_Comm_rank(this->comm, &rank);
+        MPI_Comm_size(this->comm, &size);
+        auto local_sizes = std::vector<int>(static_cast<std::size_t>(size), 0);
+        MPI_Allgather(&ltdof, 1, MPI_INT, local_sizes.data(), 1, MPI_INT,
+                      this->comm);
+        this->true_dof_offsets_local.assign(
+            static_cast<std::size_t>(size), 0LL);
+        for (auto p = 1; p != size; ++p) {
+          this->true_dof_offsets_local[static_cast<std::size_t>(p)] =
+              this->true_dof_offsets_local[static_cast<std::size_t>(p - 1)] +
+              local_sizes[static_cast<std::size_t>(p - 1)];
+        }
+        this->true_dof_end_local =
+            this->true_dof_offsets_local[static_cast<std::size_t>(size - 1)] +
+            local_sizes[static_cast<std::size_t>(size - 1)];
+        this->true_dof_offset_local =
+            this->true_dof_offsets_local[static_cast<std::size_t>(rank)];
+      }
+      const auto ltdof = u.Size();
+      auto counts = std::vector<int>(
+          this->true_dof_offsets_local.size(), 0);
+      MPI_Allgather(&ltdof, 1, MPI_INT, counts.data(), 1, MPI_INT, this->comm);
+      auto displs = std::vector<int>(counts.size(), 0);
+      auto total = 0;
+      for (std::size_t p = 0; p != counts.size(); ++p) {
+        displs[p] = total;
+        total += counts[p];
+      }
+      this->mortar_u_full.SetSize(total);
+      MPI_Allgatherv(u.GetData(), ltdof,
+                     mfem::MPITypeMap<real>::mpi_type,
+                     this->mortar_u_full.GetData(), counts.data(),
+                     displs.data(), mfem::MPITypeMap<real>::mpi_type,
+                     this->comm);
+      return true;
+    } catch (...) {
+      std::ignore = registerExceptionInErrorBacktrace(ctx);
+      return false;
+    }
+  }  // end of RigidBodyUnilateralContact::syncMortarRemoteData
+
+  bool RigidBodyUnilateralContact::exchangeMortarContactElements(
+      Context& ctx) noexcept {
+    // the row of a node integrates the contact elements containing it, and
+    // those elements are owned by the processes carrying them: a process
+    // sends the reference data of the contact elements it owns to the
+    // processes owning their nodes, which append them to their contact
+    // elements, so that every process computes the complete rows of its own
+    // nodes. The reference data of an element are fixed by the reference
+    // geometry, hence this is a one-shot exchange, performed after the
+    // orientation of the local contact elements: the received elements carry
+    // the orientation factor computed by the owning process
+    try {
+      const auto dim = static_cast<int>(this->mesh_dimension);
+      auto rank = 0;
+      auto size = 1;
+      MPI_Comm_rank(this->comm, &rank);
+      MPI_Comm_size(this->comm, &size);
+      // the exchange is idempotent: the previously received contact elements
+      // are dropped and the row-element map is rebuilt from the local contact
+      // elements, so that a second exchange, e.g. after a redefinition of the
+      // rigid body, does not duplicate them
+      this->mortar_contact_elements.resize(this->n_local_contact_elements);
+      this->row_mortar_elements.clear();
+      this->row_mortar_elements.resize(this->row_dofs.size());
+      for (std::size_t e = 0; e != this->n_local_contact_elements; ++e) {
+        const auto& element = this->mortar_contact_elements[e];
+        for (std::size_t j = 0; j != element.rows.size(); ++j) {
+          if (element.rows[j] >= 0) {
+            this->row_mortar_elements[static_cast<std::size_t>(element.rows[j])]
+                .emplace_back(static_cast<int>(e), static_cast<int>(j));
+          }
+        }
+      }
+      // serialize one contact element into a flat buffer: the degrees of
+      // freedom and the integers are cast to real, which is exact for the
+      // degrees of freedom numberings used here. The rows are not sent: the
+      // receiving process remaps them to its own rows, see below
+      const auto serialize = [dim](
+                                 const MortarContactElement& element,
+                                 std::vector<real>& buf) {
+        const auto n_e = static_cast<int>(element.rows.size());
+        const auto n_q = static_cast<int>(element.quadrature_points.size());
+        buf.push_back(element.sigma);
+        buf.push_back(static_cast<real>(n_e));
+        buf.push_back(static_cast<real>(dim));
+        buf.push_back(static_cast<real>(n_q));
+        for (const auto& x : element.quadrature_points) {
+          for (int d = 0; d != dim; ++d) {
+            buf.push_back(x[d]);
+          }
+        }
+        for (const auto w : element.quadrature_weights) {
+          buf.push_back(w);
+        }
+        for (const auto s : element.shape) {
+          buf.push_back(s);
+        }
+        for (const auto t : element.transformation) {
+          buf.push_back(t);
+        }
+        for (const auto s : element.dual_shape) {
+          buf.push_back(s);
+        }
+        for (const auto s : element.shape_integrals) {
+          buf.push_back(s);
+        }
+        for (int k = 0; k != n_e; ++k) {
+          for (int d = 0; d != dim; ++d) {
+            buf.push_back(static_cast<real>(element.dofs[k][d]));
+          }
+        }
+      };
+      // the processes owning the nodes of each local contact element: an
+      // element is sent to each of them, the owning process already having it
+      auto send_buffers =
+          std::vector<std::vector<real>>(static_cast<std::size_t>(size));
+      for (std::size_t e = 0; e != this->n_local_contact_elements; ++e) {
+        const auto& element = this->mortar_contact_elements[e];
+        auto targets = std::set<int>{};
+        for (const auto& dofs : element.dofs) {
+          targets.insert(this->mortarDofOwner(dofs[0]));
+        }
+        targets.erase(rank);
+        for (const auto q : targets) {
+          serialize(element, send_buffers[static_cast<std::size_t>(q)]);
+        }
+      }
+      // the sizes of the messages each process sends to each process: they
+      // are gathered so that the receive buffers are sized without a
+      // collective handshake
+      auto send_counts = std::vector<int>(static_cast<std::size_t>(size), 0);
+      for (auto q = 0; q != size; ++q) {
+        send_counts[static_cast<std::size_t>(q)] =
+            static_cast<int>(send_buffers[static_cast<std::size_t>(q)].size());
+      }
+      auto all_counts = std::vector<int>(
+          static_cast<std::size_t>(size) * static_cast<std::size_t>(size), 0);
+      MPI_Allgather(send_counts.data(), size, MPI_INT, all_counts.data(), size,
+                    MPI_INT, this->comm);
+      // the number of reals received from each process
+      auto recv_counts = std::vector<int>(static_cast<std::size_t>(size), 0);
+      for (auto p = 0; p != size; ++p) {
+        recv_counts[static_cast<std::size_t>(p)] =
+            all_counts[static_cast<std::size_t>(p) *
+                           static_cast<std::size_t>(size) +
+                       static_cast<std::size_t>(rank)];
+      }
+      // the non-blocking exchanges avoid the deadlocks between the processes
+      // sending and receiving at the same time. A single tag: MPI matches a
+      // message on its tag, its source and its destination
+      constexpr const auto tag = 5531;
+      auto recv_buffers =
+          std::vector<std::vector<real>>(static_cast<std::size_t>(size));
+      for (auto p = 0; p != size; ++p) {
+        recv_buffers[static_cast<std::size_t>(p)].resize(
+            static_cast<std::size_t>(recv_counts[static_cast<std::size_t>(p)]));
+      }
+      std::vector<MPI_Request> requests;
+      requests.reserve(static_cast<std::size_t>(2) *
+                       static_cast<std::size_t>(size));
+      for (auto q = 0; q != size; ++q) {
+        const auto& buf = send_buffers[static_cast<std::size_t>(q)];
+        if (buf.empty()) {
+          continue;
+        }
+        requests.emplace_back(MPI_REQUEST_NULL);
+        MPI_Isend(buf.data(), static_cast<int>(buf.size()),
+                  mfem::MPITypeMap<real>::mpi_type, q, tag, this->comm,
+                  &requests.back());
+      }
+      for (auto p = 0; p != size; ++p) {
+        auto& buf = recv_buffers[static_cast<std::size_t>(p)];
+        if (buf.empty()) {
+          continue;
+        }
+        requests.emplace_back(MPI_REQUEST_NULL);
+        MPI_Irecv(buf.data(), static_cast<int>(buf.size()),
+                  mfem::MPITypeMap<real>::mpi_type, p, tag, this->comm,
+                  &requests.back());
+      }
+      if (MPI_Waitall(static_cast<int>(requests.size()), requests.data(),
+                      MPI_STATUSES_IGNORE) != MPI_SUCCESS) {
+        std::ignore = ctx.registerErrorMessage(
+            "RigidBodyUnilateralContact::exchangeMortarContactElements: the "
+            "exchange of the contact elements failed");
+        return false;
+      }
+      // the received elements are appended to the contact elements: their
+      // rows are remapped to the rows of this process, -1 for a node owned by
+      // another process, and they are registered in row_mortar_elements
+      auto off = std::vector<int>(static_cast<std::size_t>(size), 0);
+      for (auto p = 0; p != size; ++p) {
+        const auto& buf = recv_buffers[static_cast<std::size_t>(p)];
+        while (off[static_cast<std::size_t>(p)] !=
+               static_cast<int>(buf.size())) {
+          auto& o = off[static_cast<std::size_t>(p)];
+          const auto read_int = [&]() -> int {
+            return static_cast<int>(buf[static_cast<std::size_t>(o++)]);
+          };
+          const auto read_real = [&]() -> real {
+            return buf[static_cast<std::size_t>(o++)];
+          };
+          auto element = MortarContactElement{};
+          element.bdr_index = -1;
+          element.sigma = read_real();
+          const auto n_e = read_int();
+          const auto dim_p = read_int();
+          const auto n_q = read_int();
+          if ((dim_p != dim) || (n_e <= 0) || (n_q <= 0)) {
+            std::ignore = ctx.registerErrorMessage(
+                "RigidBodyUnilateralContact::"
+                "exchangeMortarContactElements: a received contact element "
+                "has an inconsistent spatial dimension or size");
+            return false;
+          }
+          element.dofs.assign(static_cast<std::size_t>(n_e),
+                              std::vector<int>(static_cast<std::size_t>(dim)));
+          element.rows.assign(static_cast<std::size_t>(n_e), -1);
+          element.quadrature_points.resize(static_cast<std::size_t>(n_q));
+          element.quadrature_weights.resize(static_cast<std::size_t>(n_q));
+          element.shape.resize(static_cast<std::size_t>(n_q) *
+                               static_cast<std::size_t>(n_e));
+          element.transformation.resize(
+              static_cast<std::size_t>(n_e) * static_cast<std::size_t>(n_e));
+          element.dual_shape.resize(static_cast<std::size_t>(n_q) *
+                                    static_cast<std::size_t>(n_e));
+          element.shape_integrals.resize(static_cast<std::size_t>(n_e));
+          for (auto& x : element.quadrature_points) {
+            x.SetSize(dim);
+            for (int d = 0; d != dim; ++d) {
+              x[d] = read_real();
+            }
+          }
+          for (auto& w : element.quadrature_weights) {
+            w = read_real();
+          }
+          for (auto& s : element.shape) {
+            s = read_real();
+          }
+          for (auto& t : element.transformation) {
+            t = read_real();
+          }
+          for (auto& s : element.dual_shape) {
+            s = read_real();
+          }
+          for (auto& s : element.shape_integrals) {
+            s = read_real();
+          }
+          for (int k = 0; k != n_e; ++k) {
+            for (int d = 0; d != dim; ++d) {
+              element.dofs[static_cast<std::size_t>(k)]
+                          [static_cast<std::size_t>(d)] = read_int();
+            }
+          }
+          // the quadrature normals are refreshed by the constraint at the
+          // deformed position of the quadrature points: they start as null
+          // vectors of the spatial dimension, as for the owned contact
+          // elements, see buildMortarContactElementData
+          element.quadrature_normals.resize(static_cast<std::size_t>(n_q));
+          for (auto& n : element.quadrature_normals) {
+            n.SetSize(dim);
+            n = 0.0;
+          }
+          // the rows are remapped to the rows of this process: a node owned
+          // by this process has a candidate row, the others are left to the
+          // processes owning them
+          for (int k = 0; k != n_e; ++k) {
+            const auto it = this->mortar_row_of_global_dof.find(
+                element.dofs[static_cast<std::size_t>(k)][0]);
+            if (it != this->mortar_row_of_global_dof.end()) {
+              element.rows[static_cast<std::size_t>(k)] = it->second;
+            }
+          }
+          const auto e = static_cast<int>(this->mortar_contact_elements.size());
+          this->mortar_contact_elements.push_back(std::move(element));
+          for (int k = 0; k != n_e; ++k) {
+            const auto r = this->mortar_contact_elements[static_cast<std::size_t>(e)]
+                                 .rows[static_cast<std::size_t>(k)];
+            if (r >= 0) {
+              this->row_mortar_elements[static_cast<std::size_t>(r)]
+                  .emplace_back(e, k);
+            }
+          }
+        }
+      }
+      return true;
+    } catch (...) {
+      std::ignore = registerExceptionInErrorBacktrace(ctx);
+      return false;
+    }
+  }  // end of RigidBodyUnilateralContact::exchangeMortarContactElements
+#endif /* MFEM_USE_MPI */
+
+  OptionalReference<const mfem::SparseMatrix>
+  RigidBodyUnilateralContact::getGlobalRows() const noexcept {
+    // the rows whose columns span several processes, parallel computations of
+    // the mortar discretization only: they are emitted on the process owning
+    // their node and their columns are numbered in the global true degree of
+    // freedom numbering. In sequential computations global_rows is null: the
+    // rows of the mortar discretization are processor-local, see
+    // AbstractConstraint::getGlobalRows and issue #572
+    return this->global_rows.get();
+  }  // end of RigidBodyUnilateralContact::getGlobalRows
+
+  const mfem::Vector& RigidBodyUnilateralContact::getGlobalRowsRHS()
+      const noexcept {
+    return this->global_rhs;
+  }  // end of RigidBodyUnilateralContact::getGlobalRowsRHS
+
   bool RigidBodyUnilateralContact::refreshMortarRowGeometry(
       Context& ctx,
       const mfem::Vector& u,
@@ -622,6 +1244,17 @@ namespace mfem_mgis {
     // the distances and the normals at the deformed position of the
     // quadrature points are computed first, so that the candidate rows and
     // the row gaps are left unchanged on failure, see the A33 audit finding
+#ifdef MFEM_USE_MPI
+    if (this->comm != MPI_COMM_NULL) {
+      // the quadrature points of the contact elements depend on the degrees
+      // of freedom owned by the other processes: the estimate of the unknowns
+      // is gathered in the global true degree of freedom numbering, see
+      // syncMortarRemoteData
+      if (!this->syncMortarRemoteData(ctx, u)) {
+        return false;
+      }
+    }
+#endif /* MFEM_USE_MPI */
     auto new_matrix = std::unique_ptr<mfem::SparseMatrix>{};
     auto new_normals = std::vector<mfem::Vector>{};
     auto new_gaps = this->row_gaps;
@@ -637,9 +1270,19 @@ namespace mfem_mgis {
     // row . u - (row . u_r + G(u_r)), G being the weighted gap of the row,
     // so that the residual driven to zero by the Newton iteration is the
     // weighted gap residual of the continuous constraint at the current
-    // estimate of the unknowns
+    // estimate of the unknowns. In parallel computations the candidate matrix
+    // holds the local columns only: the action of the full rows is read from
+    // row_full_entries and the gathered estimate, see computeMortarRowActions
     this->gap_work.SetSize(this->candidate_matrix->Height());
+#ifdef MFEM_USE_MPI
+    if (this->comm != MPI_COMM_NULL) {
+      this->computeMortarRowActions(u, this->gap_work);
+    } else {
+      this->candidate_matrix->Mult(u, this->gap_work);
+    }
+#else
     this->candidate_matrix->Mult(u, this->gap_work);
+#endif /* MFEM_USE_MPI */
     for (int r = 0; r != this->candidate_matrix->Height(); ++r) {
       this->row_gaps[r] = this->gap_work[r] + new_gaps[r];
     }
@@ -655,21 +1298,79 @@ namespace mfem_mgis {
   bool RigidBodyUnilateralContact::buildCandidateRowsMortar(Context& ctx,
                                                             const bool orient) {
     // the mortar contact elements are built by the constructors, from the
-    // reference geometry: they must exist here
-    if (this->mortar_contact_elements.empty()) {
+    // reference geometry: they must exist here. In parallel computations, a
+    // process may own no contact boundary element: the check applies to the
+    // sequential computations only, where the contact boundary is required
+    if (this->mortar_contact_elements.empty() &&
+        !this->row_dofs.empty()) {
       std::ignore = ctx.registerErrorMessage(
           "RigidBodyUnilateralContact::buildCandidateRowsMortar: the mortar "
-          "contact elements are not available, which happens in parallel "
-          "computations only, the mortar discretization not supporting them "
-          "yet, see issue #553");
+          "contact elements are not available, although the process owns "
+          "contacted nodes, see issue #553");
       return false;
     }
+#ifdef MFEM_USE_MPI
+    if (this->comm != MPI_COMM_NULL) {
+      // the mortar discretization is restricted to the Lagrange multiplier
+      // strategy in parallel computations: the rows whose columns span
+      // several processes are emitted as global rows, which the enforcement
+      // supports only with this strategy, see
+      // AbstractConstraint::getGlobalRows and issue #572. The friction state
+      // of the node-to-segment discretization does not converge when it is
+      // applied to the coupled mortar rows whose normal varies across the
+      // contact elements, see issue #553: the friction law is rejected here,
+      // and the augmented Lagrangian and interior point friction methods are
+      // validated on contact patches whose normal is locally constant
+      if (this->getStrategy() != Strategy::LagrangeMultipliers) {
+        std::ignore = ctx.registerErrorMessage(
+            "RigidBodyUnilateralContact::buildCandidateRowsMortar: the mortar "
+            "discretization does not support the elimination strategy in "
+            "parallel computations: the rows whose columns span several "
+            "processes are global rows, which are supported only by the "
+            "Lagrange multiplier strategy, see issue #553 and #572");
+        return false;
+      }
+      if (this->hasFriction()) {
+        std::ignore = ctx.registerErrorMessage(
+            "RigidBodyUnilateralContact::buildCandidateRowsMortar: the mortar "
+            "discretization does not support the Coulomb friction law in "
+            "parallel computations: the friction state of the node-to-segment "
+            "discretization reads the normal force of the processor-local "
+            "rows, whereas the mortar rows are coupled across the processes. "
+            "The reformulation of the friction state for the coupled mortar "
+            "rows is a follow-up of issue #553");
+        return false;
+      }
+      if (this->small_strain) {
+        std::ignore = ctx.registerErrorMessage(
+            "RigidBodyUnilateralContact::buildCandidateRowsMortar: the mortar "
+            "discretization does not support the small strain hypothesis in "
+            "parallel computations: the gap is measured at the reference "
+            "position of the quadrature points of the contact elements, whose "
+            "degrees of freedom may be owned by the other processes");
+        return false;
+      }
+    }
+#endif /* MFEM_USE_MPI */
     // the orientation factors of the elements are fixed by the normal of
     // the rigid body outer surface at the initial time, as for the
     // node-to-segment rows
     if (!this->orientMortarElements(ctx, orient, 0.0)) {
       return false;
     }
+#ifdef MFEM_USE_MPI
+    if (this->comm != MPI_COMM_NULL) {
+      // the row of a node integrates the contact elements containing it, and
+      // those elements are owned by the processes carrying them: the reference
+      // data of the owned contact elements are sent to the processes owning
+      // their nodes, which append them to their contact elements, so that the
+      // complete rows of the owned nodes are computed here, see
+      // exchangeMortarContactElements
+      if (!this->exchangeMortarContactElements(ctx)) {
+        return false;
+      }
+    }
+#endif /* MFEM_USE_MPI */
     // the nodal weights of the dual basis and the integral positivity checks
     // are geometry-only: they are checked here, which is the only place
     // where the mortar formulation is used, so that a node-to-segment
@@ -762,17 +1463,47 @@ namespace mfem_mgis {
     if ((n_rows == 0) || (row_multipliers.Size() != n_rows)) {
       return;
     }
+#ifdef MFEM_USE_MPI
+    const auto parallel = (this->comm != MPI_COMM_NULL);
+#else
+    const auto parallel = false;
+#endif /* MFEM_USE_MPI */
+    // the Hessian is processor-local: in parallel computations the entries
+    // acting on the degrees of freedom owned by the other processes are left
+    // out, the linearization of the coupled rows being then quasi-Newton for
+    // these degrees of freedom
+    const auto add_hess = [&hessian, this,
+                           parallel](const int gk, const int gl,
+                                     const real v) noexcept {
+      if (v == real{}) {
+        return;
+      }
+      if (parallel) {
+        if ((!this->isLocalMortarDof(gk)) || (!this->isLocalMortarDof(gl))) {
+          return;
+        }
+        hessian.Add(gk - static_cast<int>(this->true_dof_offset_local),
+                    gl - static_cast<int>(this->true_dof_offset_local), v);
+        return;
+      }
+      hessian.Add(gk, gl, v);
+    };
     for (const auto& element : this->mortar_contact_elements) {
       const auto n_e = static_cast<int>(element.rows.size());
       const auto n_q = static_cast<int>(element.quadrature_points.size());
       auto x = mfem::Vector(this->mesh_dimension);
       for (int i = 0; i != n_e; ++i) {
         const auto r = element.rows[i];
-        if (!this->active_rows[r]) {
+        if ((r < 0) || (!this->active_rows[r])) {
+          // the node is owned by another process in parallel computations:
+          // its curvature is assembled by the process owning it
           continue;
         }
         const auto exposed = this->exposed_normal_rows[r];
         if ((exposed < 0) || (exposed >= row_multipliers.Size())) {
+          // the row is a global row in parallel computations: its multiplier
+          // is not exposed to the constraint matrix, and the curvature term
+          // of the row is left to a quasi-Newton fallback
           continue;
         }
         const auto lambda = row_multipliers[exposed];
@@ -780,11 +1511,16 @@ namespace mfem_mgis {
           continue;
         }
         for (int q = 0; q != n_q; ++q) {
-          // the deformed position of the quadrature point
+          // the deformed position of the quadrature point: the degrees of
+          // freedom owned by the other processes are read from the gathered
+          // estimate, see syncMortarRemoteData
           for (int d = 0; d != this->mesh_dimension; ++d) {
             x[d] = element.quadrature_points[q][d];
             for (int j = 0; j != n_e; ++j) {
-              x[d] += element.shape[q * n_e + j] * u[element.dofs[j][d]];
+              const auto value =
+                  parallel ? this->mortarDofValue(element.dofs[j][d], u)
+                           : u[element.dofs[j][d]];
+              x[d] += element.shape[q * n_e + j] * value;
             }
           }
           if (this->mesh_dimension == 2) {
@@ -814,7 +1550,7 @@ namespace mfem_mgis {
                   for (int b = 0; b != 2; ++b) {
                     const auto v = w * (*hess)(a, b);
                     if (v != real{}) {
-                      hessian.Add(element.dofs[k][a], element.dofs[l][b], v);
+                      add_hess(element.dofs[k][a], element.dofs[l][b], v);
                     }
                   }
                 }
@@ -848,7 +1584,7 @@ namespace mfem_mgis {
                   for (int b = 0; b != 3; ++b) {
                     const auto v = w * (*hess)(a, b);
                     if (v != real{}) {
-                      hessian.Add(element.dofs[k][a], element.dofs[l][b], v);
+                      add_hess(element.dofs[k][a], element.dofs[l][b], v);
                     }
                   }
                 }

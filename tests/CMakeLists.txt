@@ -1848,6 +1848,22 @@ if(MFEM_MGIS_HAVE_TFEL)
                    "LagrangeMultipliers")
   set_property(TEST RigidBodyUnilateralContactMortarTestLM
                PROPERTY DEPENDS BehaviourTest)
+  # RigidBodyUnilateralContactMortarTestP: parallel variant of the flat punch
+  # test (issue #553): the contact boundary is split over the two processes,
+  # so that the mortar rows of the nodes close to the partition carry columns
+  # owned by the other process and are emitted as global rows, see
+  # AbstractConstraint::getGlobalRows. The Lagrange multiplier strategy is
+  # required, and the coupled KKT system is solved by the MUMPS direct solver,
+  # the hypre Krylov solvers being unusable with multiplier constraints, see
+  # issue #592
+  add_test(NAME RigidBodyUnilateralContactMortarTestP
+           COMMAND mpirun -n 2 ./RigidBodyUnilateralContactMortarTest
+                   ${RigidBodyUnilateralContactMortarTestParameters}
+                   "--parallel" "1" "--linearsolver" "3" "--nonlinear-solver"
+                   "ConstrainedNewton" "--constraint-strategy"
+                   "LagrangeMultipliers")
+  set_property(TEST RigidBodyUnilateralContactMortarTestP
+               PROPERTY DEPENDS BehaviourTest)
   # RigidBodyUnilateralContactMortarSecondOrderTest: second-order variant of
   # RigidBodyUnilateralContactMortarTest: the dual basis is quadratic on the
   # contact elements, as described in Popp et al., SIAM J. Sci. Comput., 2012.
@@ -1887,6 +1903,21 @@ if(MFEM_MGIS_HAVE_TFEL)
                    "ConstrainedNewton" "--constraint-strategy"
                    "LagrangeMultipliers")
   set_property(TEST RigidBodyUnilateralContactMortarHertzTestLM
+               PROPERTY DEPENDS BehaviourTest)
+  # RigidBodyUnilateralContactMortarHertzTestP: parallel variant of the curved
+  # patch test (issue #553): the contact patch and the symmetry cut are split
+  # over the two processes, so that the mortar rows are genuinely coupled
+  # across the processes and the row acting partially on the symmetry cut is
+  # folded into its right-hand side, the essential degrees of freedom being
+  # gathered from the process owning them. The Lagrange multiplier strategy is
+  # required and the coupled KKT system is solved by MUMPS, see issue #592
+  add_test(NAME RigidBodyUnilateralContactMortarHertzTestP
+           COMMAND mpirun -n 2 ./RigidBodyUnilateralContactMortarHertzTest
+                   ${RigidBodyUnilateralContactMortarHertzTestParameters}
+                   "--parallel" "1" "--linearsolver" "3" "--nonlinear-solver"
+                   "ConstrainedNewton" "--constraint-strategy"
+                   "LagrangeMultipliers")
+  set_property(TEST RigidBodyUnilateralContactMortarHertzTestP
                PROPERTY DEPENDS BehaviourTest)
   # RigidBodyUnilateralContactMortarFrictionTest executable: checks the
   # friction of the mortar discretization of the unilateral contact constraint

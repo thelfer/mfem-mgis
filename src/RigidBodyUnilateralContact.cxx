@@ -843,13 +843,10 @@ namespace mfem_mgis {
         computeClearanceCutoff(fed, this->boundary_attributes);
     // the mortar contact elements are built here, from the reference
     // geometry: they are used by the mortar discretization selected with
-    // `setDiscretization`, see issue #553. They are built in sequential
-    // computations only: the mortar discretization does not support parallel
-    // computations yet, and the node-to-segment discretization does not use
-    // them
-    if (!fed.describesAParallelComputation()) {
-      this->buildMortarContactElements(fed, this->boundary_attributes);
-    }
+    // `setDiscretization`, see issue #553. They are built in sequential and
+    // in parallel computations, the builder dispatching on the type of the
+    // computation, and the node-to-segment discretization does not use them
+    this->buildMortarContactElements(fed, this->boundary_attributes);
   }  // end of
      // RigidBodyUnilateralContact::RigidBodyUnilateralContact
 
@@ -894,16 +891,14 @@ namespace mfem_mgis {
                 "'Mortar', see setDiscretization and issue #553");
     validator.validate(ctx, params) | or_raise;
     // the contact discretization is selected by the optional Discretization
-    // parameter: the mortar discretization is rejected in parallel
-    // computations, see setDiscretization and issue #553
+    // parameter. The mortar discretization is restricted in parallel
+    // computations to the Lagrange multiplier strategy, without friction and
+    // under the finite strain hypothesis: the restrictions are checked when
+    // the candidate rows are built, see buildCandidateRowsMortar and issue
+    // #553
     if (contains(params, "Discretization")) {
       const auto& discretization =
           get<std::string>(may_throw, params, "Discretization");
-      if ((discretization == "Mortar") &&
-          (fed.describesAParallelComputation())) {
-        raise("RigidBodyUnilateralContact: the mortar discretization does "
-              "not support parallel computations yet, see issue #553");
-      }
       this->setDiscretization(discretization);
     }
     this->setStrategySpecifications(
@@ -2447,8 +2442,18 @@ namespace mfem_mgis {
                   << this->previous_normal_change << std::endl;
       }
       // the statuses of the friction may have changed as well, see
-      // updateFrictionState
-      if (changed || this->are_exposed_data_outdated) {
+      // updateFrictionState. The rebuild of the exposed data is a collective
+      // operation in parallel computations of the mortar discretization: it
+      // must therefore be decided on all the processes, else the processes
+      // which rebuild would skip the collective of the others. The returned
+      // value stays the local one: the solver reduces it across the processes
+      auto rebuild = changed || this->are_exposed_data_outdated;
+#ifdef MFEM_USE_MPI
+      if (this->comm != MPI_COMM_NULL) {
+        rebuild = isTrueOnAnyProcess(this->comm, rebuild);
+      }
+#endif /* MFEM_USE_MPI */
+      if (rebuild) {
         this->rebuildExposedData();
       }
       return changed;
@@ -2531,12 +2536,27 @@ namespace mfem_mgis {
         if (!this->active_rows[r]) {
           continue;
         }
+        // the normal force conjugate to the exposed normal row: the row is a
+        // processor-local row or, in parallel computations of the mortar
+        // discretization, a global row whose multiplier follows the multipliers
+        // of the processor-local rows, see ConstrainedNewtonSolver
+        real multiplier;
         const auto exposed = this->exposed_normal_rows[r];
-        if ((exposed < 0) || (exposed >= row_multipliers.Size())) {
-          continue;
+        if ((exposed >= 0) && (exposed < row_multipliers.Size())) {
+          multiplier = row_multipliers[exposed];
+        } else {
+          const auto gr =
+              (static_cast<std::size_t>(r) < this->exposed_global_rows.size())
+                  ? this->exposed_global_rows[static_cast<std::size_t>(r)]
+                  : -1;
+          const auto n_local = this->constraint_matrix->Height();
+          if ((gr < 0) || (n_local + gr >= row_multipliers.Size())) {
+            continue;
+          }
+          multiplier = row_multipliers[n_local + gr];
         }
-        if (row_multipliers[exposed] * this->row_scales[r] < -tolerance) {
-          tractions[r] = -row_multipliers[exposed] * this->row_scales[r];
+        if (multiplier * this->row_scales[r] < -tolerance) {
+          tractions[r] = -multiplier * this->row_scales[r];
         }
       }
       if (this->single_row_updates) {
@@ -2557,7 +2577,18 @@ namespace mfem_mgis {
         }
       }
       this->has_released_rows = changed;
-      if (changed) {
+      // the rebuild of the exposed data is a collective operation in parallel
+      // computations of the mortar discretization: the release must therefore
+      // be decided on all the processes, else the processes which release a
+      // row would skip the collective of the others. The returned value stays
+      // the local one: the solver reduces it across the processes
+      auto rebuild = changed;
+#ifdef MFEM_USE_MPI
+      if (this->comm != MPI_COMM_NULL) {
+        rebuild = isTrueOnAnyProcess(this->comm, rebuild);
+      }
+#endif /* MFEM_USE_MPI */
+      if (rebuild) {
         this->rebuildExposedData();
       }
       return changed;
@@ -2700,6 +2731,65 @@ namespace mfem_mgis {
     const auto is_essential = [&ess_sorted](const int col) noexcept {
       return std::binary_search(ess_sorted.begin(), ess_sorted.end(), col);
     };
+#ifdef MFEM_USE_MPI
+    const auto parallel_mortar =
+        (this->comm != MPI_COMM_NULL) && this->isMortar();
+#else
+    const auto parallel_mortar = false;
+#endif /* MFEM_USE_MPI */
+    // in parallel computations, the rows whose columns span several processes
+    // are emitted as global rows, whose columns must not be handled by
+    // Dirichlet boundary conditions, local or remote: the essential degrees of
+    // freedom owned by the other processes are gathered, numbered in the
+    // global true degree of freedom numbering, so that the columns acting on
+    // them are folded into the right-hand side, as the local ones. This is a
+    // collective operation: rebuildExposedData is called on all the processes
+    std::vector<int> ess_global_sorted;
+    const auto is_essential_global = [&ess_global_sorted](const int g) noexcept {
+      return std::binary_search(ess_global_sorted.begin(),
+                                ess_global_sorted.end(), g);
+    };
+    const auto essential_value = [this](const int g) noexcept -> real {
+      // the value of an essential degree of freedom at the last estimate of
+      // the unknowns: the local ones are read from last_contact_u, the remote
+      // ones from the gathered estimate, see syncMortarRemoteData
+      if (this->isLocalMortarDof(g)) {
+        return this->last_contact_u[g - static_cast<int>(this->true_dof_offset_local)];
+      }
+      return this->mortar_u_full[g];
+    };
+    // NOTE: the gather is performed on all the processes of a parallel mortar
+    // computation, whether the local set of essential degrees of freedom is
+    // empty or not: the contact boundary may meet the Dirichlet boundary on
+    // one process only, and a process skipping the collective would
+    // desynchronise the others
+    if (parallel_mortar) {
+      auto local_ess = std::vector<int>{};
+      local_ess.reserve(ess.size());
+      for (const auto d : ess) {
+        local_ess.push_back(
+            static_cast<int>(this->true_dof_offset_local + d));
+      }
+      auto rank = 0;
+      auto size = 1;
+      MPI_Comm_rank(this->comm, &rank);
+      MPI_Comm_size(this->comm, &size);
+      auto counts = std::vector<int>(static_cast<std::size_t>(size), 0);
+      const auto n_local_ess = static_cast<int>(local_ess.size());
+      MPI_Allgather(&n_local_ess, 1, MPI_INT, counts.data(), 1, MPI_INT,
+                    this->comm);
+      auto displs = std::vector<int>(static_cast<std::size_t>(size), 0);
+      auto total = 0;
+      for (auto p = 0; p != size; ++p) {
+        displs[static_cast<std::size_t>(p)] = total;
+        total += counts[static_cast<std::size_t>(p)];
+      }
+      ess_global_sorted.resize(static_cast<std::size_t>(total));
+      MPI_Allgatherv(local_ess.data(), static_cast<int>(local_ess.size()),
+                     MPI_INT, ess_global_sorted.data(), counts.data(),
+                     displs.data(), MPI_INT, this->comm);
+      std::sort(ess_global_sorted.begin(), ess_global_sorted.end());
+    }
     // the tangential rows of the mortar discretization are integrated over
     // the contact elements containing the node, see computeMortarTangentRows:
     // they replace the node-based tangential rows of the node-to-segment
@@ -2707,18 +2797,32 @@ namespace mfem_mgis {
     const auto integrated_tangents = this->isMortar() && has_state;
     auto normal_withheld = std::vector<char>(n_rows, 0);
     this->withheld_tangents.assign(n_rows, 0);
-    if (!ess.empty()) {
+    if ((!ess.empty()) || parallel_mortar) {
       for (int r = 0; r != n_rows; ++r) {
         {
           auto any_free = false;
-          for (int j = 0; j != this->candidate_matrix->RowSize(r); ++j) {
-            if (!is_essential(this->candidate_matrix->GetRowColumns(r)[j])) {
-              any_free = true;
-              break;
+          if (parallel_mortar) {
+            // the full row is read from row_full_entries: its columns act on
+            // the degrees of freedom owned by this process and by the others
+            for (const auto& [g, v] : this->row_full_entries[static_cast<std::size_t>(r)]) {
+              if ((!is_essential_global(g)) && (v != real{})) {
+                any_free = true;
+                break;
+              }
             }
+            normal_withheld[r] =
+                (!this->row_full_entries[static_cast<std::size_t>(r)].empty()) &&
+                (!any_free);
+          } else {
+            for (int j = 0; j != this->candidate_matrix->RowSize(r); ++j) {
+              if (!is_essential(this->candidate_matrix->GetRowColumns(r)[j])) {
+                any_free = true;
+                break;
+              }
+            }
+            normal_withheld[r] =
+                (this->candidate_matrix->RowSize(r) != 0) && (!any_free);
           }
-          normal_withheld[r] =
-              (this->candidate_matrix->RowSize(r) != 0) && (!any_free);
         }
         if ((!integrated_tangents) && has_state &&
             this->sticking_rows[r] != 0) {
@@ -2860,11 +2964,32 @@ namespace mfem_mgis {
         row_groups.push_back({r});
       }
     }
+    // a row is emitted as a global row if it has a free column owned by
+    // another process: its remote essential columns are folded into the
+    // right-hand side and do not force the row to be global. In sequential
+    // computations and under the node-to-segment discretization, no row is
+    // global
+    const auto row_has_remote_free_column =
+        [this, &is_essential_global](const int r) noexcept {
+          for (const auto& [g, v] :
+               this->row_full_entries[static_cast<std::size_t>(r)]) {
+            if ((v != real{}) && (!is_essential_global(g)) &&
+                (!this->isLocalMortarDof(g))) {
+              return true;
+            }
+          }
+          return false;
+        };
     auto n_total = 0;
+    auto n_global = 0;
     for (const auto& group : row_groups) {
       for (const auto r : group) {
         if (!normal_withheld[r]) {
-          ++n_total;
+          if (parallel_mortar && row_has_remote_free_column(r)) {
+            ++n_global;
+          } else {
+            ++n_total;
+          }
         }
         if (has_state && this->sticking_rows[r] != 0) {
           n_total += number_of_tangential_rows(r);
@@ -2874,6 +2999,20 @@ namespace mfem_mgis {
     this->constraint_matrix =
         std::make_unique<mfem::SparseMatrix>(n_total, width);
     this->constraint_rhs.SetSize(n_total);
+    if (parallel_mortar) {
+      // the global rows are emitted only if there is at least one: a null
+      // optional reference tells the enforcement that this process emits no
+      // global row, see AbstractConstraint::getGlobalRows
+      this->global_rows =
+          (n_global != 0)
+              ? std::make_unique<mfem::SparseMatrix>(
+                    n_global, static_cast<int>(this->true_dof_end_local))
+              : nullptr;
+      this->global_rhs.SetSize(n_global);
+      this->exposed_global_rows.assign(n_rows, -1);
+      this->global_row_folds.assign(n_global, real{});
+      this->global_row_candidates.assign(n_global, -1);
+    }
     this->row_starts.DeleteAll();
     this->row_starts.Append(0);
     this->exposed_normal_rows.assign(n_rows, -1);
@@ -2890,6 +3029,7 @@ namespace mfem_mgis {
         (this->last_contact_u.Size() == static_cast<int>(width));
     this->exposed_row_folds.assign(n_total, real{});
     auto new_row = 0;
+    auto new_global_row = 0;
     for (const auto& group : row_groups) {
       for (const auto r : group) {
         // the normal row: the candidate row itself, folded into the
@@ -2901,19 +3041,62 @@ namespace mfem_mgis {
         // notifyEssentialContactDofs
         if (!normal_withheld[r]) {
           auto fold = real{};
-          for (int j = 0; j != this->candidate_matrix->RowSize(r); ++j) {
-            const auto col = this->candidate_matrix->GetRowColumns(r)[j];
-            const auto entry = this->candidate_matrix->GetRowEntries(r)[j];
-            if (has_u && is_essential(col)) {
-              fold += entry * this->last_contact_u[col];
-              continue;
+          if (parallel_mortar) {
+            // the full row is read from row_full_entries: the columns acting
+            // on the essential degrees of freedom, local or remote, are
+            // folded into the right-hand side, the others are emitted. The
+            // row is a global row if it has a free column owned by another
+            // process: its columns are then numbered in the global true
+            // degree of freedom numbering, see AbstractConstraint::getGlobalRows
+            const auto is_global = row_has_remote_free_column(r);
+            if (is_global) {
+              for (const auto& [g, v] :
+                   this->row_full_entries[static_cast<std::size_t>(r)]) {
+                if (has_u && is_essential_global(g)) {
+                  fold += v * essential_value(g);
+                  continue;
+                }
+                if (v != real{}) {
+                  this->global_rows->Add(new_global_row, g, v);
+                }
+              }
+              this->exposed_global_rows[r] = new_global_row;
+              this->global_row_folds[new_global_row] = fold;
+              this->global_row_candidates[new_global_row] = r;
+              ++new_global_row;
+            } else {
+              for (const auto& [g, v] :
+                   this->row_full_entries[static_cast<std::size_t>(r)]) {
+                if (has_u && is_essential_global(g)) {
+                  fold += v * essential_value(g);
+                  continue;
+                }
+                if ((v != real{}) && this->isLocalMortarDof(g)) {
+                  this->constraint_matrix->Add(
+                      new_row,
+                      static_cast<int>(g - this->true_dof_offset_local), v);
+                }
+              }
+              this->exposed_normal_rows[r] = new_row;
+              this->exposed_candidate_rows[new_row] = r;
+              this->exposed_row_folds[new_row] = fold;
+              ++new_row;
             }
-            this->constraint_matrix->Add(new_row, col, entry);
+          } else {
+            for (int j = 0; j != this->candidate_matrix->RowSize(r); ++j) {
+              const auto col = this->candidate_matrix->GetRowColumns(r)[j];
+              const auto entry = this->candidate_matrix->GetRowEntries(r)[j];
+              if (has_u && is_essential(col)) {
+                fold += entry * this->last_contact_u[col];
+                continue;
+              }
+              this->constraint_matrix->Add(new_row, col, entry);
+            }
+            this->exposed_normal_rows[r] = new_row;
+            this->exposed_candidate_rows[new_row] = r;
+            this->exposed_row_folds[new_row] = fold;
+            ++new_row;
           }
-          this->exposed_normal_rows[r] = new_row;
-          this->exposed_candidate_rows[new_row] = r;
-          this->exposed_row_folds[new_row] = fold;
-          ++new_row;
         }
         // the tangential rows: t_k . u = t_k . u_ref, the right-hand side
         // being filled by fillExposedRHS: the columns acting on the essential
@@ -2974,6 +3157,19 @@ namespace mfem_mgis {
       this->row_starts.Append(new_row);
     }
     this->constraint_matrix->Finalize();
+    if (parallel_mortar && (this->global_rows != nullptr)) {
+      this->global_rows->Finalize();
+      // the right-hand side of the global rows: the weighted gap of the row
+      // minus its action on the essential degrees of freedom at the last
+      // estimate of the unknowns, as for the processor-local rows, see
+      // fillExposedRHS
+      for (auto gr = 0; gr != this->global_rows->Height(); ++gr) {
+        const auto r = this->global_row_candidates[static_cast<std::size_t>(gr)];
+        this->global_rhs[gr] =
+            this->row_gaps[static_cast<std::size_t>(r)] -
+            this->global_row_folds[static_cast<std::size_t>(gr)];
+      }
+    }
     this->are_exposed_data_outdated = false;
     // the directions of the slips are not settled any more when a status or the
     // contact membership changes, see updateFrictionState
@@ -3307,7 +3503,22 @@ namespace mfem_mgis {
       // the rows and their gaps have just been evaluated for `u0`, see
       // NonLinearEvolutionProblemImplementationBase::setup
       this->gap_work.SetSize(this->candidate_matrix->Height());
+#ifdef MFEM_USE_MPI
+      if ((this->comm != MPI_COMM_NULL) && this->isMortar()) {
+        // the candidate matrix holds the local columns only: the action of
+        // the full rows is read from row_full_entries and the gathered
+        // estimate, see computeMortarRowActions. The estimate is gathered
+        // first, see syncMortarRemoteData
+        if (!this->syncMortarRemoteData(ctx, u0)) {
+          return false;
+        }
+        this->computeMortarRowActions(u0, this->gap_work);
+      } else {
+        this->candidate_matrix->Mult(u0, this->gap_work);
+      }
+#else
       this->candidate_matrix->Mult(u0, this->gap_work);
+#endif /* MFEM_USE_MPI */
       auto changed = false;
       for (int r = 0; r != this->candidate_matrix->Height(); ++r) {
         const auto gap =
@@ -3338,6 +3549,16 @@ namespace mfem_mgis {
           changed = true;
         }
       }
+      // the rebuild of the exposed data is a collective operation in parallel
+      // computations of the mortar discretization, the remote essential
+      // degrees of freedom being gathered, see rebuildExposedData: the
+      // activation must therefore be decided on all the processes, else the
+      // processes which activate a row would skip the collective of the others
+#ifdef MFEM_USE_MPI
+      if (this->comm != MPI_COMM_NULL) {
+        changed = isTrueOnAnyProcess(this->comm, changed);
+      }
+#endif /* MFEM_USE_MPI */
       if (changed) {
         this->rebuildExposedData();
       }
@@ -3938,16 +4159,26 @@ namespace mfem_mgis {
 
   void RigidBodyUnilateralContact::notifyEssentialContactDofs(
       const std::vector<size_type>& dofs) noexcept {
-    // the set is unchanged: the exposed data are already consistent with it
-    if (dofs == this->contact_essential_dofs) {
-      return;
-    }
-    this->contact_essential_dofs = dofs;
     // the exposed rows may change: the rows acting only on the essential
     // degrees of freedom are withheld, see rebuildExposedData. This is called
     // by the enforcement at the beginning of its build, before the validation
     // of the rows
-    this->rebuildExposedData();
+    const auto changed = (dofs != this->contact_essential_dofs);
+    this->contact_essential_dofs = dofs;
+    // in parallel computations of the mortar discretization, the rebuild of
+    // the exposed data is a collective operation, the remote essential degrees
+    // of freedom being gathered, see rebuildExposedData: the change must
+    // therefore be decided on all the processes, else the processes seeing a
+    // change would skip the collective of the others
+    auto rebuild = changed;
+#ifdef MFEM_USE_MPI
+    if (this->comm != MPI_COMM_NULL) {
+      rebuild = isTrueOnAnyProcess(this->comm, rebuild);
+    }
+#endif /* MFEM_USE_MPI */
+    if (rebuild) {
+      this->rebuildExposedData();
+    }
   }  // end of RigidBodyUnilateralContact::notifyEssentialContactDofs
 
   bool RigidBodyUnilateralContact::addFrictionContribution(

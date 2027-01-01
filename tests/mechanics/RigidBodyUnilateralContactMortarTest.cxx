@@ -224,16 +224,23 @@ int main(int argc, char** argv) {
         return EXIT_FAILURE;
       }
       const auto n_active = contact_ptr->getConstraintMatrix().Height();
+      // in parallel computations, the rows whose columns span several
+      // processes are emitted as global rows: they are exposed too, see
+      // AbstractConstraint::getGlobalRows and issue #553
+      const auto* const global_rows = contact_ptr->getGlobalRows().get();
+      const auto n_global_active =
+          (global_rows != nullptr) ? global_rows->Height() : 0;
+      const auto n_exposed = n_active + n_global_active;
       const auto expected_n_active = is_active ? n_candidates : 0;
       mfem_mgis::getOutputStream()
           << "step " << i + 1 << ": h = " << h << ", L2 error on the "
           << "displacement: " << err << " (analytical norm: " << ref_norm
-          << "), active rows: " << n_active
-          << " (expected: " << expected_n_active << ")\n";
+          << "), active rows: " << n_exposed << " (expected: "
+          << expected_n_active << ")\n";
       if (err > 1e-8 * ref_norm + 1e-14) {
         success = false;
       }
-      if (n_active != expected_n_active) {
+      if (n_exposed != expected_n_active) {
         mfem_mgis::getErrorStream()
             << "the number of active rows does not match the expected value\n";
         success = false;

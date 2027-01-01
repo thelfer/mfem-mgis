@@ -54,6 +54,7 @@
 #include <utility>
 #include <vector>
 #include "MGIS/Raise.hxx"
+#include "MFEMMGIS/MPI.hxx"
 #include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/Material.hxx"
 #include "MFEMMGIS/UniformDirichletBoundaryCondition.hxx"
@@ -239,6 +240,18 @@ namespace {
     const auto v = delta / T;
     const auto n_candidates =
         contact.getCandidateConstraintMatrix()->Height();
+    // in parallel computations, the contact boundary may be entirely owned by
+    // one process: the patch check below applies to the processes owning
+    // contact candidates, and a global check ensures that contact candidates
+    // exist at least on one process, see below
+#ifdef MFEM_USE_MPI
+    auto fed = problem.getFiniteElementDiscretization();
+    const auto is_parallel = fed.describesAParallelComputation();
+    MPI_Comm comm = MPI_COMM_NULL;
+    if (is_parallel) {
+      comm = fed.getFiniteElementSpace<true>().GetComm();
+    }
+#endif /* MFEM_USE_MPI */
     auto success = true;
     // time loop
     auto t = 0.0;
@@ -268,19 +281,47 @@ namespace {
                               << " (candidates: " << n_candidates << ")\n";
       if (is_active) {
         // the contact patch emerges around the indenter axis: it is not empty
-        // and it does not cover the whole contacted boundary
-        if ((n_exposed == 0) || (n_exposed == n_candidates)) {
-          mfem_mgis::getErrorStream()
-              << "the contact patch does not emerge around the indenter axis "
-                 "("
-              << label << ")\n";
-          success = false;
+        // and it does not cover the whole contacted boundary. In parallel
+        // computations, a process may own no contacted node, e.g. when the
+        // partition leaves the whole contact patch to the other process: the
+        // check applies to the processes owning contact candidates only, a
+        // process without contact having nothing to check, and the verdict is
+        // propagated by MPI, a process failing the check failing the test
+        if (n_candidates != 0) {
+          if ((n_exposed == 0) || (n_exposed == n_candidates)) {
+            mfem_mgis::getErrorStream()
+                << "the contact patch does not emerge around the indenter axis "
+                   "("
+                << label << ")\n";
+            success = false;
+          }
         }
+#ifdef MFEM_USE_MPI
+        if (is_parallel) {
+          // global check: the contact is active, hence contact candidates must
+          // be owned by at least one process. A process owning none skips the
+          // patch check above, so without this check a partition leaving the
+          // whole contact to one process would not be tested at all
+          auto all_candidates = n_candidates;
+          MPI_Allreduce(&n_candidates, &all_candidates, 1, MPI_INT, MPI_SUM,
+                        comm);
+          if (all_candidates == 0) {
+            mfem_mgis::getErrorStream()
+                << "the contact is active, but no process owns a contact "
+                   "candidate ("
+                << label << ")\n";
+            success = false;
+          }
+        }
+#endif /* MFEM_USE_MPI */
         // the normal contact multipliers are non negative: the normal force
         // carried by a contact node is lambda_i w_i, w_i being positive. The
         // multipliers are read through the exposed-row mapping: the exposed
         // rows mix the normal rows and the tangential rows of the friction
-        // path
+        // path. Recovering the multipliers is a collective operation in
+        // parallel computations, the rows with remote columns being carried
+        // by the parallel multiplier matrix: it is called on all the
+        // processes, a process without contact having no exposed row to check
         mfem::Vector lambda;
         if (!problem.getConstraintMultipliers(ctx, lambda)) {
           mfem_mgis::getErrorStream()
@@ -317,10 +358,20 @@ int main(int argc, char** argv) {
   mfem_mgis::initialize(argc, argv);
   mfem_mgis::unit_tests::parseCommandLineOptions(parameters, argc, argv);
   if (parameters.parallel != 0) {
-    mfem_mgis::getErrorStream()
-        << "the mortar Hertz test is sequential: the mortar discretization "
-           "does not support parallel computations yet, see issue #553\n";
-    return EXIT_FAILURE;
+    // the mortar discretization is restricted to the Lagrange multiplier
+    // strategy in parallel computations: the rows whose columns span several
+    // processes are global rows, which are supported only with this strategy,
+    // see AbstractConstraint::getGlobalRows and issue #553. The Coulomb
+    // friction law is not run on this curved patch, see the file
+    // documentation
+    const auto& strategy = parameters.constraint_strategy;
+    if (std::string_view{strategy} != "LagrangeMultipliers") {
+      mfem_mgis::getErrorStream()
+          << "the mortar Hertz test in parallel computations requires the "
+             "Lagrange multiplier strategy: the rows whose columns span "
+             "several processes are global rows, see issue #553\n";
+      return EXIT_FAILURE;
+    }
   }
   // the frictionless phase: the contact patch emerges around the indenter
   // axis, the rows are genuinely coupled on this curved patch, and the row
