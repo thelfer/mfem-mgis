@@ -11,13 +11,14 @@
  * conditions must be preserved by the projection, else they are erased and
  * the homogeneous problem is solved. This test reproduces a setup where a
  * non zero Dirichlet boundary condition coexists with a multi-point
- * constraint: the plate of `dirichlet-plate.msh` is submitted to the uniform
+ * constraint: the plate, a 16x16 grid on the unit square built with the
+ * Cartesian mesh generator, is submitted to the uniform
  * vertical displacement `delta` on its top edge (attribute 3), imposed by a
  * Dirichlet boundary condition, while the normal displacement is prescribed
  * to zero on its bottom edge (attribute 1) by the `ImposedNormalDisplacement`
  * multi-point constraint, enforced by Lagrange multipliers or by elimination,
  * and the horizontal displacement is prescribed to zero on its left edge
- * (attribute 2), which prevents the rigid horizontal translation. The
+ * (attribute 4), which prevents the rigid horizontal translation. The
  * resolutions are made with and without prediction.
  *
  * The solution is the uniaxial stress state `sigma_yy = E delta /
@@ -50,7 +51,7 @@
 #include "MFEMMGIS/UniformDirichletBoundaryCondition.hxx"
 #include "MFEMMGIS/Constraints/ImposedNormalDisplacementConstraint.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
-#include "UnitTestingUtilities.hxx"
+#include "MFEMMGIS/UnitTesting/UnitTestingUtilities.hxx"
 
 int main(int argc, char** argv) {
   auto ctx = mgis::Context{};
@@ -59,7 +60,7 @@ int main(int argc, char** argv) {
   auto parameters = mfem_mgis::unit_tests::TestParameters{};
   // options treatment
   mfem_mgis::initialize(argc, argv);
-  mfem_mgis::unit_tests::parseCommandLineOptions(parameters, argc, argv);
+  mfem_mgis::unit_tests::parseCommandLineOptions(parameters, argc, argv, false);
   auto success = true;
   for (const auto& [strategy, prediction] :
        {std::pair{"LagrangeMultipliers", false},
@@ -85,7 +86,7 @@ int main(int argc, char** argv) {
         mfem_mgis::construct<mfem_mgis::NonLinearEvolutionProblem>(
             ctx,
             mfem_mgis::Parameters{
-                {"MeshFileName", parameters.mesh_file},
+                {"MeshGenerator", mfem_mgis::unit_tests::cartesian_mesh_generator(2, {1.0, 1.0}, {0.5, 0.5}, {16, 16})},
                 {"FiniteElementFamily", "H1"},
                 {"FiniteElementOrder", parameters.order},
                 {"UnknownsSize", dim},
@@ -119,10 +120,10 @@ int main(int argc, char** argv) {
         or_die;
     // boundary conditions
     // - the horizontal displacement is prescribed to zero on the left edge
-    //   (attribute 2, component x)
+    //   (attribute 4, component x)
     problem.addBoundaryCondition(
         ctx, make_unique<mfem_mgis::UniformDirichletBoundaryCondition>(
-                 ctx, problem.getFiniteElementDiscretization(), 2, 0) |
+                 ctx, problem.getFiniteElementDiscretization(), 4, 0) |
                  or_die) |
         or_die;
     // - the vertical displacement is prescribed to delta on the top edge

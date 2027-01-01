@@ -71,7 +71,7 @@
 #include "MFEMMGIS/Constraints/RigidBody/RigidBodyHandle.hxx"
 #include "MFEMMGIS/Constraints/RigidBodyUnilateralContact.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
-#include "UnitTestingUtilities.hxx"
+#include "MFEMMGIS/UnitTesting/UnitTestingUtilities.hxx"
 
 using tfel::math::makeTVector2D;
 using tfel::math::makeTVector3D;
@@ -306,7 +306,7 @@ namespace {
         mfem_mgis::construct<mfem_mgis::NonLinearEvolutionProblem>(
             ctx,
             mfem_mgis::Parameters{
-                {"MeshFileName", parameters.mesh_file},
+                {"MeshGenerator", mfem_mgis::unit_tests::cartesian_mesh_generator(2, {1.0, 1.0}, {0.5, 0.5}, {16, 16})},
                 {"FiniteElementFamily", "H1"},
                 {"FiniteElementOrder", parameters.order},
                 {"UnknownsSize", dim},
@@ -340,7 +340,7 @@ int main(int argc, char** argv) {
   auto parameters = mfem_mgis::unit_tests::TestParameters{};
   // options treatment
   mfem_mgis::initialize(argc, argv);
-  mfem_mgis::unit_tests::parseCommandLineOptions(parameters, argc, argv);
+  mfem_mgis::unit_tests::parseCommandLineOptions(parameters, argc, argv, false);
   auto success = true;
   checkKinematics(success);
   // 1. the flat rigid punch, modelled by a LineRigidBody2D translating
@@ -353,18 +353,18 @@ int main(int argc, char** argv) {
     constexpr const auto nbsteps = mfem_mgis::size_type{10};
     auto problem = buildProblem(ctx, parameters);
     // the normal displacement is constrained on the left boundary (attribute
-    // 1) and on the bottom boundary (attribute 2), while the tangential
+    // 1) and on the bottom boundary (attribute 1), while the tangential
     // displacement is free. These constraints remove the rigid body modes,
     // which makes the problem well posed, and are compatible with the
     // analytical solution used below
     problem.addBoundaryCondition(
         ctx, "ImposedNormalDisplacement",
-        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 2}}}) |
+        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{4, 1}}}) |
         or_die;
     auto contact =
         mfem_mgis::make_unique<mfem_mgis::RigidBodyUnilateralContact>(
             ctx, problem.getFiniteElementDiscretization(),
-            std::vector<mfem_mgis::size_type>{4}) |
+            std::vector<mfem_mgis::size_type>{3}) |
         or_die;
     // the outer surface of the punch reads y = 1 + g0 - v t: in the body
     // frame, the line passes through the origin and its outward normal,
@@ -506,20 +506,20 @@ int main(int argc, char** argv) {
     const auto radius = mfem_mgis::real(2.0);
     const auto speed = mfem_mgis::real(0.06);
     auto problem_fs = buildProblem(ctx, parameters);
-    // the bottom boundary (attribute 2) is clamped, which removes the rigid
+    // the bottom boundary (attribute 1) is clamped, which removes the rigid
     // body modes and makes the problem well posed. It shares no node with the
-    // contacted top boundary (attribute 4), as required by the elimination
+    // contacted top boundary (attribute 3), as required by the elimination
     // strategy, even though the normal of the curved body is not aligned with
     // the components of the mesh at the corner nodes
     for (const auto i : {0, 1}) {
       problem_fs.addUniformDirichletBoundaryCondition(
-          ctx, mfem_mgis::Parameters{{"Boundary", 2}, {"Component", i}}) |
+          ctx, mfem_mgis::Parameters{{"Boundary", 1}, {"Component", i}}) |
           or_die;
     }
     auto contact_fs =
         mfem_mgis::make_unique<mfem_mgis::RigidBodyUnilateralContact>(
             ctx, problem_fs.getFiniteElementDiscretization(),
-            std::vector<mfem_mgis::size_type>{4}) |
+            std::vector<mfem_mgis::size_type>{3}) |
         or_die;
     contact_fs->defineRigidBody(
         ctx, std::make_unique<mfem_mgis::CircleRigidBody2D>(
@@ -533,13 +533,13 @@ int main(int argc, char** argv) {
     auto problem_ss = buildProblem(ctx, parameters);
     for (const auto i : {0, 1}) {
       problem_ss.addUniformDirichletBoundaryCondition(
-          ctx, mfem_mgis::Parameters{{"Boundary", 2}, {"Component", i}}) |
+          ctx, mfem_mgis::Parameters{{"Boundary", 1}, {"Component", i}}) |
           or_die;
     }
     auto contact_ss =
         mfem_mgis::make_unique<mfem_mgis::RigidBodyUnilateralContact>(
             ctx, problem_ss.getFiniteElementDiscretization(),
-            std::vector<mfem_mgis::size_type>{4}) |
+            std::vector<mfem_mgis::size_type>{3}) |
         or_die;
     contact_ss->defineRigidBody(
         ctx, std::make_unique<mfem_mgis::CircleRigidBody2D>(
@@ -707,10 +707,10 @@ int main(int argc, char** argv) {
     constexpr const auto nbsteps = mfem_mgis::size_type{10};
     auto problem = buildProblem(ctx, parameters);
     // the normal displacement is constrained on the left boundary (attribute
-    // 1) and on the bottom boundary (attribute 2), as in the first test
+    // 1) and on the bottom boundary (attribute 1), as in the first test
     problem.addBoundaryCondition(
         ctx, "ImposedNormalDisplacement",
-        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 2}}}) |
+        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{4, 1}}}) |
         or_die;
     // the line of the punch, built without motion: in the body frame, the
     // line passes through the origin and its outward normal, pointing away
@@ -721,7 +721,7 @@ int main(int argc, char** argv) {
     auto contact =
         mfem_mgis::make_unique<mfem_mgis::RigidBodyUnilateralContact>(
             ctx, problem.getFiniteElementDiscretization(),
-            std::vector<mfem_mgis::size_type>{4}) |
+            std::vector<mfem_mgis::size_type>{3}) |
         or_die;
     contact->defineRigidBody(ctx, punch) | or_die;
     auto* contact_ptr = contact.get();

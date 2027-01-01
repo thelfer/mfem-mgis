@@ -28,7 +28,7 @@
 #include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/Material.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
-#include "UnitTestingUtilities.hxx"
+#include "MFEMMGIS/UnitTesting/UnitTestingUtilities.hxx"
 
 int main(int argc, char** argv) {
   auto ctx = mgis::Context{};
@@ -37,7 +37,7 @@ int main(int argc, char** argv) {
   auto parameters = mfem_mgis::unit_tests::TestParameters{};
   // options treatment
   mfem_mgis::initialize(argc, argv);
-  mfem_mgis::unit_tests::parseCommandLineOptions(parameters, argc, argv);
+  mfem_mgis::unit_tests::parseCommandLineOptions(parameters, argc, argv, false);
   auto success = true;
   // the case is treated with unit elastic moduli and with elastic moduli
   // given in Pa, for which the absolute tolerance, which is a force, is much
@@ -53,7 +53,7 @@ int main(int argc, char** argv) {
         mfem_mgis::construct<mfem_mgis::NonLinearEvolutionProblem>(
             ctx,
             mfem_mgis::Parameters{
-                {"MeshFileName", parameters.mesh_file},
+                {"MeshGenerator", mfem_mgis::unit_tests::cartesian_mesh_generator(2, {1.0, 1.0}, {0.5, 0.5}, {16, 16})},
                 {"FiniteElementFamily", "H1"},
                 {"FiniteElementOrder", parameters.order},
                 {"UnknownsSize", dim},

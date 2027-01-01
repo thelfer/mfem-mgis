@@ -22,7 +22,7 @@ Run the simulation
 
 .. code-block:: bash
 
-   ./NewtonSolverFacadeTest --mesh mesh/rectangle.msh \
+   ./NewtonSolverFacadeTest \
        --library libBehaviourTest.so \
        --behaviour IsotropicLinearElasticity --parallel 0 \
        --linearsolver 2

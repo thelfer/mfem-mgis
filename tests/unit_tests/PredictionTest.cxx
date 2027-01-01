@@ -26,6 +26,7 @@
 #include "MFEMMGIS/BoundaryConditions/AbstractDirichletBoundaryCondition.hxx"
 #include "MFEMMGIS/BoundaryConditions/UniformDirichletBoundaryCondition.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
+#include "MFEMMGIS/UnitTesting/UnitTestingUtilities.hxx"
 
 struct LocalNonLinearEvolutionProblem : mfem_mgis::NonLinearEvolutionProblem {
   using mfem_mgis::NonLinearEvolutionProblem::NonLinearEvolutionProblem;
@@ -151,13 +152,11 @@ int main(int argc, char *argv[]) {
   //
   mfem_mgis::initialize(argc, argv);
   // parse command-line options.
-  const char *mesh_file = nullptr;
   const char *library = nullptr;
   int order = 1;
   int parallel = 0;
 
   mfem::OptionsParser args(argc, argv);
-  args.AddOption(&mesh_file, "-m", "--mesh", "Mesh file to use.");
   args.AddOption(&library, "-l", "--library",
                  "library containing the behaviour.");
   args.AddOption(&order, "-o", "--order",
@@ -166,11 +165,6 @@ int main(int argc, char *argv[]) {
                  "choose between serial (-p 0) and parallel (-p 1)");
   args.Parse();
   if (!args.Good()) {
-    args.PrintUsage(mfem_mgis::getOutputStream());
-    return EXIT_FAILURE;
-  }
-  if (mesh_file == nullptr) {
-    mfem_mgis::getOutputStream() << "no mesh file specified\n";
     args.PrintUsage(mfem_mgis::getOutputStream());
     return EXIT_FAILURE;
   }
@@ -187,7 +181,7 @@ int main(int argc, char *argv[]) {
       mfem_mgis::construct<LocalNonLinearEvolutionProblem>(
           ctx,
           mfem_mgis::Parameters{
-              {"MeshFileName", mesh_file},
+              {"MeshGenerator", mfem_mgis::unit_tests::cartesian_mesh_generator(3, {1.0, 1.0, 1.0}, {0.5, 0.5, 0.5}, {1, 1, 1})},
               {"FiniteElementFamily", "H1"},
               {"FiniteElementOrder", order},
               {"UnknownsSize", 3},
@@ -212,12 +206,12 @@ int main(int argc, char *argv[]) {
   }
   problem.addBoundaryCondition(
       ctx, make_unique<mfem_mgis::UniformDirichletBoundaryCondition>(
-               ctx, problem.getFiniteElementDiscretization(), 1, 1) |
+               ctx, problem.getFiniteElementDiscretization(), 2, 1) |
                or_die) |
       or_die;
   problem.addBoundaryCondition(
       ctx, make_unique<mfem_mgis::UniformDirichletBoundaryCondition>(
-               ctx, problem.getFiniteElementDiscretization(), 2, 2) |
+               ctx, problem.getFiniteElementDiscretization(), 1, 2) |
                or_die) |
       or_die;
   problem.addBoundaryCondition(

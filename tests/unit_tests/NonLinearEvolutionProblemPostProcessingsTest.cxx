@@ -24,9 +24,9 @@
 #include "MFEMMGIS/NonLinearEvolutionProblemImplementation.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
 #include "MFEMMGIS/PostProcessing/NonLinearEvolutionProblemPostProcessingBase.hxx"
+#include "MFEMMGIS/UnitTesting/UnitTestingUtilities.hxx"
 
 struct {
-  const char* mesh_file = nullptr;
   int parallel = 0;
   int order = 1;
 } parameters;
@@ -103,7 +103,7 @@ struct NonLinearEvolutionProblemPostProcessingsTest final
     using namespace mfem_mgis;
     auto ctx = Context{};
     auto oproblem = construct<NonLinearEvolutionProblem>(
-        ctx, dict{{"MeshFileName", parameters.mesh_file},
+        ctx, dict{{"MeshGenerator", mfem_mgis::unit_tests::cartesian_mesh_generator(3, {1.0, 1.0, 1.0}, {0.5, 0.5, 0.5}, {1, 1, 1})},
                   {"FiniteElementFamily", "H1"},
                   {"FiniteElementOrder", parameters.order},
                   {"UnknownsSize", 3},
@@ -139,13 +139,12 @@ int main(int argc, char** argv) {
   mfem_mgis::initialize(argc, argv);
   // options treatment
   mfem::OptionsParser args(argc, argv);
-  args.AddOption(&parameters.mesh_file, "-m", "--mesh", "Mesh file to use.");
   args.AddOption(&parameters.order, "-o", "--order",
                  "Finite element order (polynomial degree).");
   args.AddOption(&parameters.parallel, "-p", "--parallel",
                  "choose between serial (-p 0) and parallel (-p 1)");
   args.Parse();
-  if ((!args.Good()) || (parameters.mesh_file == nullptr)) {
+  if (!args.Good()) {
     args.PrintUsage(mfem_mgis::getOutputStream());
     mfem_mgis::abort(EXIT_FAILURE);
   }

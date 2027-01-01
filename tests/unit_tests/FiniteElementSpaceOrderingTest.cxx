@@ -29,9 +29,9 @@
 #include "MFEMMGIS/Material.hxx"
 #include "MFEMMGIS/BoundaryConditions/UniformImposedPressureBoundaryCondition.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
+#include "MFEMMGIS/UnitTesting/UnitTestingUtilities.hxx"
 
 struct TestParameters {
-  const char* mesh_file = nullptr;
   const char* library = nullptr;
   int parallel = 0;
 };
@@ -50,12 +50,11 @@ constexpr auto pressure = mfem_mgis::real{150e6};
 static TestParameters parseCommandLineOptions(int argc, char** argv) {
   auto p = TestParameters{};
   mfem::OptionsParser args(argc, argv);
-  args.AddOption(&p.mesh_file, "-m", "--mesh", "Mesh file to use.");
   args.AddOption(&p.library, "-l", "--library", "Material library.");
   args.AddOption(&p.parallel, "-p", "--parallel",
                  "choose between serial (-p 0) and parallel (-p 1)");
   args.Parse();
-  if ((!args.Good()) || (p.mesh_file == nullptr) || (p.library == nullptr)) {
+  if ((!args.Good()) || (p.library == nullptr)) {
     args.PrintUsage(mfem_mgis::getOutputStream());
     mfem_mgis::abort(EXIT_FAILURE);
   }
@@ -172,7 +171,7 @@ int main(int argc, char** argv) {
       mfem_mgis::construct<mfem_mgis::MeshDiscretization>(
           ctx,
           mfem_mgis::Parameters{
-              {"MeshFileName", p.mesh_file},
+              {"MeshGenerator", mfem_mgis::unit_tests::cartesian_mesh_generator(3, {1.0, 1.0, 1.0}, {0.5, 0.5, 0.5}, {1, 1, 1})},
               {"NumberOfUniformRefinements", 2},
               {"Materials", mfem_mgis::Parameters{{"Cube", 1}}},
               {"Boundaries", mfem_mgis::Parameters{{"Xmax", 3}, {"Xmin", 5}}},

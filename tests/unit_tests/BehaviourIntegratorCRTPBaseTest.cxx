@@ -34,9 +34,9 @@
 #include "MFEMMGIS/StandardBehaviourIntegratorCRTPBase.hxx"
 #include "MFEMMGIS/FBarBehaviourIntegratorCRTPBase.hxx"
 #include "MFEMMGIS/AxisymmetricalUtilities.hxx"
+#include "MFEMMGIS/UnitTesting/UnitTestingUtilities.hxx"
 
 struct {
-  const char* mesh_file = nullptr;
   const char* library = nullptr;
 } parameters;
 
@@ -676,7 +676,7 @@ struct BehaviourIntegratorCRTPBaseTest final : public tfel::tests::TestCase {
     auto ctx = Context{};
     const auto ofed = construct<FiniteElementDiscretization>(
         ctx, mfem_mgis::Parameters{
-                 {"MeshFileName", std::string{parameters.mesh_file}},
+                 {"MeshGenerator", mfem_mgis::unit_tests::cartesian_mesh_generator(2, {1.0, 1.0}, {1.5, 0.5}, {4, 4})},
                  {"FiniteElementFamily", "H1"},
                  {"FiniteElementOrder", 1},
                  {"UnknownsSize", 2},
@@ -694,7 +694,7 @@ struct BehaviourIntegratorCRTPBaseTest final : public tfel::tests::TestCase {
     auto ctx = Context{};
     const auto ofed = construct<FiniteElementDiscretization>(
         ctx, mfem_mgis::Parameters{
-                 {"MeshFileName", std::string{parameters.mesh_file}},
+                 {"MeshGenerator", mfem_mgis::unit_tests::cartesian_mesh_generator(2, {1.0, 1.0}, {1.5, 0.5}, {4, 4})},
                  {"FiniteElementFamily", "H1"},
                  {"FiniteElementOrder", 1},
                  {"UnknownsSize", 2},
@@ -730,11 +730,9 @@ int main(int argc, char** argv) {
   mfem_mgis::initialize(argc, argv);
   // options treatment
   mfem::OptionsParser args(argc, argv);
-  args.AddOption(&parameters.mesh_file, "-m", "--mesh", "Mesh file to use.");
   args.AddOption(&parameters.library, "-l", "--library", "Material library.");
   args.Parse();
-  if ((!args.Good()) || (parameters.mesh_file == nullptr) ||
-      (parameters.library == nullptr)) {
+  if ((!args.Good()) || (parameters.library == nullptr)) {
     args.PrintUsage(mfem_mgis::getOutputStream());
     mfem_mgis::abort(EXIT_FAILURE);
   }

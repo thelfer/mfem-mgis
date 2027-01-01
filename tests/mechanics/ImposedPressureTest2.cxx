@@ -22,7 +22,7 @@
 #include "MFEMMGIS/BoundaryConditions/UniformDirichletBoundaryCondition.hxx"
 #include "MFEMMGIS/BoundaryConditions/UniformImposedPressureBoundaryCondition.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
-#include "UnitTestingUtilities.hxx"
+#include "MFEMMGIS/UnitTesting/UnitTestingUtilities.hxx"
 
 int main(int argc, char** argv) {
   auto ctx = mgis::Context{};
@@ -31,14 +31,14 @@ int main(int argc, char** argv) {
   auto parameters = mfem_mgis::unit_tests::TestParameters{};
   // options treatment
   mfem_mgis::initialize(argc, argv);
-  mfem_mgis::unit_tests::parseCommandLineOptions(parameters, argc, argv);
+  mfem_mgis::unit_tests::parseCommandLineOptions(parameters, argc, argv, false);
   auto success = true;
   // building the non linear problem
   auto problem =
       mfem_mgis::construct<mfem_mgis::NonLinearEvolutionProblem>(
           ctx,
           mfem_mgis::Parameters{
-              {"MeshFileName", parameters.mesh_file},
+              {"MeshGenerator", mfem_mgis::unit_tests::cartesian_mesh_generator(3, {1.0, 1.0, 1.0}, {0.5, 0.5, 0.5}, {1, 1, 1})},
               {"FiniteElementFamily", "H1"},
               {"FiniteElementOrder", parameters.order},
               {"UnknownsSize", dim},
@@ -68,12 +68,12 @@ int main(int argc, char** argv) {
   // Only the index is used in this C++ code for manipulating related dof.
   problem.addBoundaryCondition(
       ctx, make_unique<mfem_mgis::UniformDirichletBoundaryCondition>(
-               ctx, problem.getFiniteElementDiscretization(), 1, 1) |
+               ctx, problem.getFiniteElementDiscretization(), 2, 1) |
                or_die) |
       or_die;
   problem.addBoundaryCondition(
       ctx, make_unique<mfem_mgis::UniformDirichletBoundaryCondition>(
-               ctx, problem.getFiniteElementDiscretization(), 2, 2) |
+               ctx, problem.getFiniteElementDiscretization(), 1, 2) |
                or_die) |
       or_die;
   problem.addBoundaryCondition(

@@ -15,7 +15,7 @@
 #include "MFEMMGIS/PointWiseModel.hxx"
 #include "MFEMMGIS/PhysicalSystem.hxx"
 #include "MFEMMGIS/TimeStep.hxx"
-#include "UnitTestingUtilities.hxx"
+#include "MFEMMGIS/UnitTesting/UnitTestingUtilities.hxx"
 
 struct TestParameters {
   const char* mesh_file = nullptr;

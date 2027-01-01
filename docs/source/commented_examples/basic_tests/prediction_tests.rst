@@ -15,9 +15,9 @@ Run the simulation
 
 .. code-block:: bash
 
-   ./PredictionTest --mesh mesh/cube.mesh --library libBehaviourTest.so \
+   ./PredictionTest --library libBehaviourTest.so \
        --parallel 0
-   ./PredictionTest2 --mesh mesh/cube.mesh --library libBehaviourTest.so \
+   ./PredictionTest2 --library libBehaviourTest.so \
        --parallel 0
 
 A parallel variant of each test is registered.

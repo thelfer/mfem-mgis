@@ -53,7 +53,7 @@
 #include "MFEMMGIS/LinearSolverFactory.hxx"
 #include "MFEMMGIS/RebuildingLinearSolver.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
-#include "UnitTestingUtilities.hxx"
+#include "MFEMMGIS/UnitTesting/UnitTestingUtilities.hxx"
 
 //! \brief test parameters, filled by main
 mfem_mgis::unit_tests::TestParameters test_parameters;
@@ -115,7 +115,7 @@ static LocalNonLinearEvolutionProblem buildProblem(
   return mfem_mgis::construct<LocalNonLinearEvolutionProblem>(
              ctx,
              mfem_mgis::Parameters{
-                 {"MeshFileName", test_parameters.mesh_file},
+                 {"MeshGenerator", mfem_mgis::unit_tests::cartesian_mesh_generator(2, {1.0, 1.0}, {0.5, 0.5}, {16, 16})},
                  {"FiniteElementFamily", "H1"},
                  {"FiniteElementOrder", test_parameters.order},
                  {"UnknownsSize", dim},
@@ -439,7 +439,7 @@ int main(int argc, char** argv) {
   mfem_mgis::initialize(argc, argv);
   //
   mfem_mgis::unit_tests::parseCommandLineOptions(test_parameters, argc,
-                                                 argv);
+                                                 argv, false);
   //
   auto& m = tfel::tests::TestManager::getTestManager();
 #ifdef MFEM_USE_MPI

@@ -104,7 +104,7 @@
 #include "MFEMMGIS/Material.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
 #include "MFEMMGIS/Parameters.hxx"
-#include "UnitTestingUtilities.hxx"
+#include "MFEMMGIS/UnitTesting/UnitTestingUtilities.hxx"
 
 namespace {
 
@@ -157,7 +157,7 @@ namespace {
     auto problem = mfem_mgis::construct<mfem_mgis::NonLinearEvolutionProblem>(
                        ctx,
                        mfem_mgis::Parameters{
-                           {"MeshFileName", parameters.mesh_file},
+                           {"MeshGenerator", mfem_mgis::unit_tests::cartesian_mesh_generator(3, {0.5, 0.5, 1.0}, {0.75, 0.75, 0.5}, {16, 16, 32})},
                            {"FiniteElementFamily", "H1"},
                            {"FiniteElementOrder", parameters.order},
                            {"UnknownsSize", dim},
@@ -361,18 +361,18 @@ namespace {
     };
     const bool sequential = parameters.parallel == 0;
 
-    // the problem: the bottom face (attribute 3) is clamped and the two
-    // symmetry cuts (attribute 1: x = cx, attribute 2: y = cy) enforce
+    // the problem: the bottom face (attribute 1) is clamped and the two
+    // symmetry cuts (attribute 5: x = cx, attribute 2: y = cy) enforce
     // u_x = 0 and u_y = 0, which reduces the problem to the quarter-domain
     // [cx, 1] x [cy, 1] x [0, top]
     auto problem = buildProblem(ctx, parameters);
     for (const auto i : {0, 1, 2}) {
       problem.addUniformDirichletBoundaryCondition(
-          ctx, mfem_mgis::Parameters{{"Boundary", 3}, {"Component", i}}) |
+          ctx, mfem_mgis::Parameters{{"Boundary", 1}, {"Component", i}}) |
           or_die;
     }
     problem.addUniformDirichletBoundaryCondition(
-        ctx, mfem_mgis::Parameters{{"Boundary", 1}, {"Component", 0}}) |
+        ctx, mfem_mgis::Parameters{{"Boundary", 5}, {"Component", 0}}) |
         or_die;
     problem.addUniformDirichletBoundaryCondition(
         ctx, mfem_mgis::Parameters{{"Boundary", 2}, {"Component", 1}}) |
@@ -576,7 +576,7 @@ int main(int argc, char** argv) {
   auto ctx = mgis::Context{};
   auto parameters = mfem_mgis::unit_tests::TestParameters{};
   mfem_mgis::initialize(argc, argv);
-  mfem_mgis::unit_tests::parseCommandLineOptions(parameters, argc, argv);
+  mfem_mgis::unit_tests::parseCommandLineOptions(parameters, argc, argv, false);
   auto success = true;
   // every indenter variant is exercised: the analytic body built by the
   // factory and the implicit surface

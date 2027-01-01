@@ -1,5 +1,5 @@
 /*!
- * \file   UnitTestingUtilities.hxx
+ * \file   tests/include/MFEMMGIS/UnitTesting/UnitTestingUtilities.hxx
  * \brief  This file declares some utilities shared by the unit tests
  * \author Thomas Helfer
  * \date   08/04/2021
@@ -23,6 +23,7 @@
 #include "MFEMMGIS/Profiler.hxx"
 #include "MFEMMGIS/Constraints/AbstractConstraint.hxx"
 #include "MFEMMGIS/Material.hxx"
+#include "MFEMMGIS/Parameter.hxx"
 #include "MFEMMGIS/LinearSolverFactory.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
 
@@ -86,15 +87,17 @@ namespace mfem_mgis::unit_tests {
 
   /*!
    * \brief parse the command line options. Exits after printing the usage if
-   * help is requested. Aborts if the mesh, the library or the behaviour is
-   * missing.
+   * help is requested. Aborts if the library or the behaviour is missing, or
+   * if the mesh file is missing and it is required by the test.
    * \param[in, out] params: test parameters
    * \param[in] argc: number of arguments
    * \param[in] argv: arguments
+   * \param[in] mesh_required: states if the mesh file is required. Tests
+   * building their mesh with the Cartesian mesh generator pass false.
    */
-  [[maybe_unused]] static void parseCommandLineOptions(TestParameters& params,
-                                                       int argc,
-                                                       char** argv) {
+  [[maybe_unused]] static void parseCommandLineOptions(
+      TestParameters& params, int argc, char** argv,
+      const bool mesh_required = true) {
     mfem::OptionsParser args(argc, argv);
     args.AddOption(&params.mesh_file, "-m", "--mesh", "Mesh file to use.");
     args.AddOption(&params.reference_file, "-r", "--reference-file",
@@ -135,13 +138,41 @@ namespace mfem_mgis::unit_tests {
       mfem_mgis::finalize();
       std::exit(EXIT_SUCCESS);
     }
-    if ((!args.Good()) || (params.mesh_file == nullptr) ||
+    if ((!args.Good()) ||
+        (mesh_required && (params.mesh_file == nullptr)) ||
         (params.library == nullptr) || (params.behaviour == nullptr)) {
       args.PrintUsage(mfem_mgis::getOutputStream());
       mfem_mgis::abort(EXIT_FAILURE);
     }
     // args.PrintOptions(mfem_mgis::getOutputStream());
   }  // end of parseCommandLineOptions
+
+  /*!
+   * \brief parameters of the Cartesian mesh generator
+   * \param[in] space_dimension: spatial dimension of the mesh
+   * \param[in] lengths: lengths of the mesh along each axis
+   * \param[in] center_position: position of the center of the mesh
+   * \param[in] number_of_elements: number of elements along each axis
+   * \return the parameters of the Cartesian mesh generator, i.e. the value
+   * of the MeshGenerator parameter of a MeshDiscretization
+   * \note the material and the boundaries of the generated mesh are named,
+   * and the boundary attributes are those of mfem::Mesh::MakeCartesian2D
+   * and mfem::Mesh::MakeCartesian3D: 1 bottom, 2 right, 3 top and 4 left in
+   * 2D, 1 bottom, 2 front, 3 right, 4 rear, 5 left and 6 top in 3D
+   */
+  [[maybe_unused]] static mfem_mgis::Parameters cartesian_mesh_generator(
+      const int space_dimension, const std::vector<real>& lengths,
+      const std::vector<real>& center_position,
+      const std::vector<int>& number_of_elements) {
+    return mfem_mgis::Parameters{
+        {"CartesianMesh",
+         mfem_mgis::Parameters{
+             {"SpaceDimension", space_dimension},
+             {"Lengths", mfem_mgis::Parameter::from(lengths)},
+             {"CenterPosition", mfem_mgis::Parameter::from(center_position)},
+             {"NumberOfElements",
+              mfem_mgis::Parameter::from(number_of_elements)}}}};
+  }  // end of cartesian_mesh_generator
 
   /*!
    * \brief return the enforcement strategy selected by the `constraint_strategy`

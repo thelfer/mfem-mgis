@@ -22,7 +22,7 @@
 #include "MFEMMGIS/Parameters.hxx"
 #include "MFEMMGIS/AbstractBehaviourIntegrator.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
-#include "UnitTestingUtilities.hxx"
+#include "MFEMMGIS/UnitTesting/UnitTestingUtilities.hxx"
 
 auto parameters = mfem_mgis::unit_tests::TestParameters{};
 
@@ -44,7 +44,7 @@ struct PartialQuadratureSpaceTest final : public tfel::tests::TestCase {
     auto ctx = Context{};
     // building the non linear problem
     auto oproblem = construct<NonLinearEvolutionProblem>(
-        ctx, dict{{"MeshFileName", parameters.mesh_file},
+        ctx, dict{{"MeshGenerator", mfem_mgis::unit_tests::cartesian_mesh_generator(3, {1.0, 1.0, 1.0}, {0.5, 0.5, 0.5}, {1, 1, 1})},
                   {"FiniteElementFamily", "H1"},
                   {"FiniteElementOrder", parameters.order},
                   {"UnknownsSize", dim},
@@ -108,7 +108,7 @@ struct PartialQuadratureSpaceTest final : public tfel::tests::TestCase {
     constexpr const auto dim = size_type{3};
     auto ctx = Context{};
     auto ofed = construct<FiniteElementDiscretization>(
-        ctx, dict{{"MeshFileName", parameters.mesh_file},
+        ctx, dict{{"MeshGenerator", mfem_mgis::unit_tests::cartesian_mesh_generator(3, {1.0, 1.0, 1.0}, {0.5, 0.5, 0.5}, {1, 1, 1})},
                   {"FiniteElementFamily", "H1"},
                   {"FiniteElementOrder", parameters.order},
                   {"UnknownsSize", dim},
@@ -116,7 +116,7 @@ struct PartialQuadratureSpaceTest final : public tfel::tests::TestCase {
                   {"Parallel", bool(parameters.parallel)}});
     TFEL_TESTS_ASSERT(isValid(ofed));
     auto oqspace = construct<PartialQuadratureSpace>(
-        ctx, *ofed, LocationIdentifier{BoundaryIdentifier{.id = 2}},
+        ctx, *ofed, LocationIdentifier{BoundaryIdentifier{.id = 1}},
         [](const mfem::FiniteElement& e,
            const mfem::ElementTransformation&) -> const mfem::IntegrationRule& {
           return mfem::IntRules.Get(e.GetGeomType(), 4);
@@ -126,8 +126,10 @@ struct PartialQuadratureSpaceTest final : public tfel::tests::TestCase {
     TFEL_TESTS_CHECK(!oqspace->isDefinedOnAMaterial());
     const auto oqinfo = getInformation(ctx, *oqspace);
     TFEL_TESTS_ASSERT(isValid(oqinfo));
-    TFEL_TESTS_CHECK_EQUAL(oqinfo->identifier, 2);
-    TFEL_TESTS_CHECK_EQUAL(oqinfo->name, "boundary (2)");
+    TFEL_TESTS_CHECK_EQUAL(oqinfo->identifier, 1);
+    // the boundary of the generated mesh is named: attribute 1 is the bottom
+    // boundary
+    TFEL_TESTS_CHECK_EQUAL(oqinfo->name, "boundary 'bottom' (1)");
     if (parameters.parallel) {
       TFEL_TESTS_CHECK(oqinfo->number_of_cells == 4);
       TFEL_TESTS_CHECK(oqinfo->number_of_quadrature_points == 4 * 9);
@@ -172,7 +174,7 @@ TFEL_TESTS_GENERATE_PROXY(PartialQuadratureSpaceTest,
 int main(int argc, char** argv) {
   // options treatment
   mfem_mgis::initialize(argc, argv);
-  mfem_mgis::unit_tests::parseCommandLineOptions(parameters, argc, argv);
+  mfem_mgis::unit_tests::parseCommandLineOptions(parameters, argc, argv, false);
   auto& m = tfel::tests::TestManager::getTestManager();
   m.addTestOutput(std::cout);  // mfem_mgis::getDefaultLogStream());
   if (parameters.parallel) {

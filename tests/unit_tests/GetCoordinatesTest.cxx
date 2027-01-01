@@ -17,7 +17,6 @@
 
 #include <cmath>
 #include <cstdlib>
-#include <filesystem>
 #include <iostream>
 #include <vector>
 #include "TFEL/Tests/TestCase.hxx"
@@ -30,9 +29,9 @@
 #include "MFEMMGIS/DOFFunction.hxx"
 #include "MFEMMGIS/PartialQuadratureSpace.hxx"
 #include "MFEMMGIS/PartialQuadratureFunction.hxx"
+#include "MFEMMGIS/UnitTesting/UnitTestingUtilities.hxx"
 
 struct {
-  const char* mesh_file = nullptr;
   int parallel = 0;
   int order = 1;
 } parameters;
@@ -71,7 +70,9 @@ struct GetCoordinatesTest final : public tfel::tests::TestCase {
       mfem_mgis::Context& ctx) {
     return mfem_mgis::FiniteElementDiscretization{
         ctx,
-        {{"MeshFileName", parameters.mesh_file},
+        {{"MeshGenerator",
+          mfem_mgis::unit_tests::cartesian_mesh_generator(
+              2, {1.0, 1.0}, {0.5, 0.5}, {30, 30})},
          {"FiniteElementFamily", "H1"},
          {"FiniteElementOrder", parameters.order},
          {"UnknownsSize", 1},
@@ -137,9 +138,10 @@ struct GetCoordinatesTest final : public tfel::tests::TestCase {
                                &getIntegrationRule);
     this->checkQuadratureCoordinates(
         ctx, mqspace, getCoordinates(ctx, mqspace), dim);
-    // boundary: cube2d.msh has three boundaries: 2, 3 and 4
+    // boundary: the left boundary of the generated mesh, whose attribute
+    // is 4
     const auto bqspace =
-        PartialQuadratureSpace(fed, BoundaryIdentifier{.id = 2},
+        PartialQuadratureSpace(fed, BoundaryIdentifier{.id = 4},
                                &getIntegrationRule);
     this->checkQuadratureCoordinates(
         ctx, bqspace, getCoordinates(ctx, bqspace), dim);
@@ -193,21 +195,19 @@ int main(int argc, char** argv) {
   mfem_mgis::initialize(argc, argv);
   // options treatment
   mfem::OptionsParser args(argc, argv);
-  args.AddOption(&parameters.mesh_file, "-m", "--mesh", "Mesh file to use.");
   args.AddOption(&parameters.order, "-o", "--order",
                  "Finite element order (polynomial degree).");
   args.AddOption(&parameters.parallel, "-p", "--parallel",
                  "choose between serial (-p 0) and parallel (-p 1)");
   args.Parse();
-  if ((!args.Good()) || (parameters.mesh_file == nullptr)) {
+  if (!args.Good()) {
     args.PrintUsage(mfem_mgis::getOutputStream());
     mfem_mgis::abort(EXIT_FAILURE);
   }
   //
   auto& m = tfel::tests::TestManager::getTestManager();
   m.addTestOutput(std::cout);
-  const auto mesh = std::filesystem::path(parameters.mesh_file).stem().string();
-  m.addXMLTestOutput("GetCoordinatesTest-" + mesh + "-" +
+  m.addXMLTestOutput("GetCoordinatesTest-" +
                      std::to_string(parameters.order) + ".xml");
   return m.execute().success() ? EXIT_SUCCESS : EXIT_FAILURE;
 }  // end of main

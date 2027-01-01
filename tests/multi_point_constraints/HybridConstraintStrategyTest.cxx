@@ -9,9 +9,9 @@
  * lambda = mu, with unit elastic moduli and with elastic moduli given in Pa:
  *
  * - an evolving normal displacement g(t) is imposed on the top boundary
- *   (attribute 4) through a constraint enforced by Lagrange multipliers,
- *   while the normal displacement is constrained on the left (attribute 1)
- *   and on the bottom (attribute 2) boundaries through constraints enforced
+ *   (attribute 3) through a constraint enforced by Lagrange multipliers,
+ *   while the normal displacement is constrained on the left (attribute 4)
+ *   and on the bottom (attribute 1) boundaries through constraints enforced
  *   by elimination. The solution is the analytical solution of the
  *   associated linear elasticity problem:
  *
@@ -61,7 +61,7 @@
 #include "MFEMMGIS/Constraints/ConstraintFactory.hxx"
 #include "MFEMMGIS/Constraints/FractureSurfaceConstraint.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
-#include "UnitTestingUtilities.hxx"
+#include "MFEMMGIS/UnitTesting/UnitTestingUtilities.hxx"
 
 namespace {
 
@@ -122,7 +122,7 @@ namespace {
         mfem_mgis::construct<mfem_mgis::NonLinearEvolutionProblem>(
             ctx,
             mfem_mgis::Parameters{
-                {"MeshFileName", parameters.mesh_file},
+                {"MeshGenerator", mfem_mgis::unit_tests::cartesian_mesh_generator(2, {1.0, 1.0}, {0.5, 0.5}, {16, 16})},
                 {"FiniteElementFamily", "H1"},
                 {"FiniteElementOrder", parameters.order},
                 {"UnknownsSize", 2},
@@ -136,7 +136,7 @@ namespace {
     addMaterial(ctx, problem, parameters, 1.0) | or_die;
     problem.addBoundaryCondition(
         ctx, "ImposedNormalDisplacement",
-        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 2}}}) |
+        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{4, 1}}}) |
         or_die;
     mfem_mgis::unit_tests::setLinearSolver(mfem_mgis::may_abort, ctx, problem,
                                            parameters);
@@ -171,7 +171,7 @@ namespace {
                    ctx, "ImposedNormalDisplacement",
                    problem.getFiniteElementDiscretization(),
                    mfem_mgis::Parameters{
-                       {"Boundaries", mfem_mgis::list{4}},
+                       {"Boundaries", mfem_mgis::list{3}},
                        {"Strategy", "LagrangeMultipliers"},
                        {"NormalDisplacement",
                         [](const mfem_mgis::real t) noexcept { return t; }}}) |
@@ -244,7 +244,7 @@ namespace {
     problem.addBoundaryCondition(
         ctx, "ImposedNormalDisplacement",
         mfem_mgis::Parameters{
-            {"Boundaries", mfem_mgis::list{4}},
+            {"Boundaries", mfem_mgis::list{3}},
             {"Strategy",
              mfem_mgis::Parameters{
                  {"LagrangeMultipliers",
@@ -281,7 +281,7 @@ int main(int argc, char** argv) {
   auto parameters = mfem_mgis::unit_tests::TestParameters{};
   // options treatment
   mfem_mgis::initialize(argc, argv);
-  mfem_mgis::unit_tests::parseCommandLineOptions(parameters, argc, argv);
+  mfem_mgis::unit_tests::parseCommandLineOptions(parameters, argc, argv, false);
   auto success = true;
   const bool sequential = parameters.parallel == 0;
   if (sequential) {
@@ -301,15 +301,15 @@ int main(int argc, char** argv) {
   for (const auto& [modulus, abs_tol] : cases) {
     // === first load case: equality constraints with mixed strategies ===
     // an evolving normal displacement is imposed on the top boundary
-    // (attribute 4) through a constraint enforced by Lagrange multipliers,
-    // while the normal displacement is constrained on the left (attribute 1)
-    // and on the bottom (attribute 2) boundaries through constraints enforced
+    // (attribute 3) through a constraint enforced by Lagrange multipliers,
+    // while the normal displacement is constrained on the left (attribute 4)
+    // and on the bottom (attribute 1) boundaries through constraints enforced
     // by elimination
     auto problem =
         mfem_mgis::construct<mfem_mgis::NonLinearEvolutionProblem>(
             ctx,
             mfem_mgis::Parameters{
-                {"MeshFileName", parameters.mesh_file},
+                {"MeshGenerator", mfem_mgis::unit_tests::cartesian_mesh_generator(2, {1.0, 1.0}, {0.5, 0.5}, {16, 16})},
                 {"FiniteElementFamily", "H1"},
                 {"FiniteElementOrder", parameters.order},
                 {"UnknownsSize", dim},
@@ -324,22 +324,22 @@ int main(int argc, char** argv) {
     addMaterial(ctx, problem, parameters, modulus) | or_die;
     // multi-point constraints:
     // - the normal displacement is constrained on the left boundary
-    //   (attribute 1) and on the bottom boundary (attribute 2), while the
+    //   (attribute 4) and on the bottom boundary (attribute 1), while the
     //   tangential displacement is free. These constraints remove the rigid
     //   body modes, which makes the problem well posed. They are enforced by
     //   elimination
     problem.addBoundaryCondition(
         ctx, "ImposedNormalDisplacement",
-        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 2}},
+        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{4, 1}},
                               {"Strategy", "Elimination"}}) |
         or_die;
     // - an evolving normal displacement is imposed on the top boundary
-    //   (attribute 4). The normal of the top boundary points upward, hence
+    //   (attribute 3). The normal of the top boundary points upward, hence
     //   the imposed normal displacement is positive upward. This constraint
     //   is enforced by Lagrange multipliers
     problem.addBoundaryCondition(
         ctx, "ImposedNormalDisplacement",
-        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{4}},
+        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{3}},
                               {"Strategy", "LagrangeMultipliers"},
                               {"NormalDisplacement",
                                [g_final](const mfem_mgis::real t) noexcept {
@@ -390,18 +390,18 @@ int main(int argc, char** argv) {
   for (const auto& [modulus, abs_tol] : cases) {
     // === second load case: unilateral constraint with mixed strategies ===
     const auto p_max = p_final * modulus;
-    // the fracture surface is imposed on the right boundary (attribute 3)
+    // the fracture surface is imposed on the right boundary (attribute 2)
     // through a constraint enforced by Lagrange multipliers, the normal
     // displacement is constrained on the left and bottom boundaries through
     // constraints enforced by elimination and a compressive pressure is
-    // imposed on the top boundary (attribute 4). The Poisson effect pushes
+    // imposed on the top boundary (attribute 3). The Poisson effect pushes
     // the right boundary outward, hence the fracture surface constraint
     // becomes active
     auto problem =
         mfem_mgis::construct<mfem_mgis::NonLinearEvolutionProblem>(
             ctx,
             mfem_mgis::Parameters{
-                {"MeshFileName", parameters.mesh_file},
+                {"MeshGenerator", mfem_mgis::unit_tests::cartesian_mesh_generator(2, {1.0, 1.0}, {0.5, 0.5}, {16, 16})},
                 {"FiniteElementFamily", "H1"},
                 {"FiniteElementOrder", parameters.order},
                 {"UnknownsSize", dim},
@@ -415,11 +415,11 @@ int main(int argc, char** argv) {
         or_die;
     addMaterial(ctx, problem, parameters, modulus) | or_die;
     // boundary condition: a uniform pressure is imposed on the top boundary
-    // (attribute 4). The pressure is compressive, i.e. it pushes the boundary
+    // (attribute 3). The pressure is compressive, i.e. it pushes the boundary
     // in the direction opposite to the outward normal
     problem.addBoundaryCondition(
         ctx, make_unique<mfem_mgis::UniformImposedPressureBoundaryCondition>(
-                 ctx, problem.getFiniteElementDiscretization(), 4,
+                 ctx, problem.getFiniteElementDiscretization(), 3,
                  [p_max](const mfem_mgis::real t) noexcept {
                    return p_max * t;
                  }, true) |
@@ -427,21 +427,21 @@ int main(int argc, char** argv) {
         or_die;
     // multi-point constraints:
     // - the normal displacement is constrained on the left boundary
-    //   (attribute 1) and on the bottom boundary (attribute 2), while the
+    //   (attribute 4) and on the bottom boundary (attribute 1), while the
     //   tangential displacement is free. These constraints remove the rigid
     //   body modes, which makes the problem well posed. They are enforced by
     //   elimination
     problem.addBoundaryCondition(
         ctx, "ImposedNormalDisplacement",
-        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 2}},
+        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{4, 1}},
                               {"Strategy", "Elimination"}}) |
         or_die;
-    // - the fracture surface is imposed on the right boundary (attribute 3).
+    // - the fracture surface is imposed on the right boundary (attribute 2).
     //   This constraint is enforced by Lagrange multipliers
     auto fracture_surface =
         mfem_mgis::ConstraintFactory::get().generate(
             ctx, "FractureSurface", problem.getFiniteElementDiscretization(),
-            mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{3}},
+            mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{2}},
                                   {"Strategy", "LagrangeMultipliers"}}) |
         or_die;
     auto* fs_ptr = dynamic_cast<mfem_mgis::FractureSurfaceConstraint*>(

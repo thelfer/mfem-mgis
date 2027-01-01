@@ -6,9 +6,9 @@
  *
  * The block occupies `[-5, 5] x [0, 10] x [0.1, 8.1]` and is discretized
  * with the uniform 17 $\times$ 17 $\times$ 17 grid of trilinear hexahedra
- * of `coulomb3d-block.msh`, as in the Cast3M test case (4913 CUB8
- * elements). The material is the linear elasticity of `Coulomb3D.dgibi`
- * (E = 1.0e1, nu = 0.32).
+ * generated with the Cartesian mesh generator, as in the Cast3M test case
+ * (4913 CUB8 elements). The material is the linear elasticity of
+ * `Coulomb3D.dgibi` (E = 1.0e1, nu = 0.32).
  *
  * The floor is the rigid body whose outer surface is the plane `z = 0`,
  * enforced by the `RigidBodyUnilateralContact` constraint with the Coulomb
@@ -71,7 +71,7 @@
 #include "MFEMMGIS/Constraints/RigidBodyUnilateralContact.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblemImplementation.hxx"
-#include "UnitTestingUtilities.hxx"
+#include "MFEMMGIS/UnitTesting/UnitTestingUtilities.hxx"
 
 namespace {
 
@@ -118,7 +118,7 @@ namespace {
         mfem_mgis::construct<mfem_mgis::NonLinearEvolutionProblem>(
             ctx,
             mfem_mgis::Parameters{
-                {"MeshFileName", parameters.mesh_file},
+                {"MeshGenerator", mfem_mgis::unit_tests::cartesian_mesh_generator(3, {10.0, 10.0, 8.0}, {0.0, 5.0, 4.1}, {17, 17, 17})},
                 {"FiniteElementFamily", "H1"},
                 {"FiniteElementOrder", 1},
                 {"UnknownsSize", dim},
@@ -151,20 +151,20 @@ namespace {
                                               293.15) |
         or_die;
     // boundary conditions: the three components of the displacement are
-    // prescribed on the top face (attribute 2), as the CL2, CL3 and CL4
+    // prescribed on the top face (attribute 6), as the CL2, CL3 and CL4
     // blocks of the Cast3M test case completed by the DCL2 and DCL4
     // displacements
     problem.addBoundaryCondition(
         ctx, std::make_unique<mfem_mgis::UniformDirichletBoundaryCondition>(
-                 problem.getFiniteElementDiscretization(), 2, 0, ramp_x)) |
+                 problem.getFiniteElementDiscretization(), 6, 0, ramp_x)) |
         or_die;
     problem.addBoundaryCondition(
         ctx, std::make_unique<mfem_mgis::UniformDirichletBoundaryCondition>(
-                 problem.getFiniteElementDiscretization(), 2, 1)) |
+                 problem.getFiniteElementDiscretization(), 6, 1)) |
         or_die;
     problem.addBoundaryCondition(
         ctx, std::make_unique<mfem_mgis::UniformDirichletBoundaryCondition>(
-                 problem.getFiniteElementDiscretization(), 2, 2, ramp_z)) |
+                 problem.getFiniteElementDiscretization(), 6, 2, ramp_z)) |
         or_die;
     // the bottom face (attribute 1) lies on the rigid floor whose outer
     // surface is the plane z = 0: f(x, y, z, t) = z, the outer normal of the
@@ -560,7 +560,7 @@ int main(int argc, char** argv) {
   auto parameters = mfem_mgis::unit_tests::TestParameters{};
   // options treatment
   mfem_mgis::initialize(argc, argv);
-  mfem_mgis::unit_tests::parseCommandLineOptions(parameters, argc, argv);
+  mfem_mgis::unit_tests::parseCommandLineOptions(parameters, argc, argv, false);
   if (parameters.parallel != 0) {
 #ifdef MFEM_USE_MPI
     return run<true>(ctx, parameters);

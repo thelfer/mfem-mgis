@@ -43,15 +43,16 @@ Problem solved
    [ Shear Modulus          , 1.0      ];
 
    Boundary conditions:
-   - unilateral contact on the top boundary (attribute 4), through the
+   - unilateral contact on the top boundary (attribute 3), through the
      RigidBodyUnilateralContact multi-point constraint: the rigid body
      outer surface reads f(x, y, t) = 1 + g0 - v t - y = 0, with
      g0 = 0.01 and v = 0.03; the surface and its derivatives are defined
      with the defineRigidBodyOuterSurface method
-   - normal displacement constrained on the left (attribute 1) and on the
-     bottom (attribute 2) boundaries, tangential displacement free
+   - normal displacement constrained on the left (attribute 4) and on the
+     bottom (attribute 1) boundaries, tangential displacement free
 
-   The mesh fracture2d.msh is a 16x16 grid on the unit square.
+The mesh is a 16x16 grid on the unit square, generated with the
+   Cartesian mesh generator.
 
    Solver : ConstrainedNewton, UMFPackSolver
 
@@ -67,7 +68,7 @@ Run the simulation
 .. code-block:: bash
 
    ./RigidBodyUnilateralContactTest \
-       --mesh mesh/fracture2d.msh --library libBehaviourTest.so \
+       --library libBehaviourTest.so \
        --behaviour IsotropicLinearElasticity \
        --parallel 0 --linearsolver 2
 

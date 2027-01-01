@@ -37,7 +37,7 @@
 #include "MFEMMGIS/Material.hxx"
 #include "MFEMMGIS/Constraints/ConstraintBase.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
-#include "UnitTestingUtilities.hxx"
+#include "MFEMMGIS/UnitTesting/UnitTestingUtilities.hxx"
 
 namespace {
 

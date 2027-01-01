@@ -24,7 +24,7 @@
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
 #include "MFEMMGIS/NonLinearSolvers/NonLinearSolverConvergenceCriterionBase.hxx"
 #include "MFEMMGIS/BoundaryConditions/UniformDirichletBoundaryCondition.hxx"
-#include "UnitTestingUtilities.hxx"
+#include "MFEMMGIS/UnitTesting/UnitTestingUtilities.hxx"
 
 //! \brief parameters of the test
 static mfem_mgis::unit_tests::TestParameters params;

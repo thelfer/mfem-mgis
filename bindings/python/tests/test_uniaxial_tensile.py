@@ -36,7 +36,7 @@ LIBRARY = os.environ.get("BEHAVIOUR_LIBRARY")
 class UniaxialTensileTest(unittest.TestCase):
     def test_uniaxial_tensile(self):
         # the mesh is generated, not read: a unit cube [0,1]^3 made of a
-        # single hexahedron, like tests/cube.mesh. The generator names the
+        # single hexahedron, like tests/mesh/cube.mesh. The generator names the
         # material and the boundaries so that they can be referred to by
         # their default names: the boundaries of MFEM's MakeCartesian3D are
         # 1 bottom, 2 front, 3 right, 4 rear, 5 left and 6 top.

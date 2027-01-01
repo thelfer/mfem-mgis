@@ -28,7 +28,7 @@ Run the simulation
 .. code-block:: bash
 
    ./Cast3MCoulomb3DMeshFloorTest \
-       --mesh mechanics/coulomb3d-block.msh --library libBehaviourTest.so \
+       --library libBehaviourTest.so \
        --behaviour IsotropicLinearElasticity --parallel 0 \
        --linearsolver 2 --constraint-strategy LagrangeMultipliers
 

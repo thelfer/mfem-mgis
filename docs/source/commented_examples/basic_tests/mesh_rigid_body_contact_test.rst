@@ -27,7 +27,7 @@ Run the simulation
 
 .. code-block:: bash
 
-   ./MeshRigidBodyContactTest --mesh mesh/fracture2d.msh \
+   ./MeshRigidBodyContactTest \
        --library libBehaviourTest.so \
        --behaviour IsotropicLinearElasticity --parallel 0 \
        --linearsolver 2

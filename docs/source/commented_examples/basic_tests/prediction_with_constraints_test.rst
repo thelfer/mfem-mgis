@@ -34,7 +34,7 @@ Run the simulation
 .. code-block:: bash
 
    ./PredictionWithConstraintsTest \
-       --mesh mesh/rectangle.msh --library libBehaviourTest.so \
+       --library libBehaviourTest.so \
        --behaviour IsotropicLinearElasticity --parallel 0 \
        --linearsolver 2
 

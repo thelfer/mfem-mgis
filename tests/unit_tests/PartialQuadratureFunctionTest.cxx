@@ -27,7 +27,7 @@
 #include "MFEMMGIS/BoundaryConditions/UniformDirichletBoundaryCondition.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
 #include "MFEMMGIS/VTKExport.hxx"
-#include "UnitTestingUtilities.hxx"
+#include "MFEMMGIS/UnitTesting/UnitTestingUtilities.hxx"
 
 auto parameters = mfem_mgis::unit_tests::TestParameters{};
 auto ctx = mgis::Context{};
@@ -52,7 +52,7 @@ struct PartialQuadratureFunctionTest final : public tfel::tests::TestCase {
     auto or_raise = ctx.getThrowingFailureHandler();
     this->problem = make_unique<NonLinearEvolutionProblem>(
         ctx, ctx,
-        Parameters{{"MeshFileName", parameters.mesh_file},
+        Parameters {{"MeshGenerator", mfem_mgis::unit_tests::cartesian_mesh_generator(3, {1.0, 1.0, 1.0}, {0.5, 0.5, 0.5}, {1, 1, 1})},
                    {"FiniteElementFamily", "H1"},
                    {"FiniteElementOrder", parameters.order},
                    {"UnknownsSize", 3},
@@ -245,7 +245,7 @@ TFEL_TESTS_GENERATE_PROXY(PartialQuadratureFunctionTest,
 int main(int argc, char** argv) {
   // options treatment
   mfem_mgis::initialize(argc, argv);
-  mfem_mgis::unit_tests::parseCommandLineOptions(parameters, argc, argv);
+  mfem_mgis::unit_tests::parseCommandLineOptions(parameters, argc, argv, false);
   //
   auto& m = tfel::tests::TestManager::getTestManager();
   m.addTestOutput(std::cout);  // mfem_mgis::getDefaultLogStream());

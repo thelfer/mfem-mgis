@@ -146,6 +146,12 @@ if(CMAKE_CONFIGURATION_TYPES)
    add_custom_target(check-all COMMAND 
      ${CMAKE_CTEST_COMMAND} -T test --output-on-failure -LE broken -C $<CONFIGURATION>
      DEPENDS build-tests)
+   # check-coverage runs the tests labeled `coverage`: the subset executed by
+   # the Coverage job of the CI, kept small to stay within the GitHub Actions
+   # 6-hour job limit
+   add_custom_target(check-coverage COMMAND 
+     ${CMAKE_CTEST_COMMAND} -T test --output-on-failure -L coverage -C $<CONFIGURATION>
+     DEPENDS build-tests)
 else(CMAKE_CONFIGURATION_TYPES)
    add_custom_target(check-light COMMAND 
      ${CMAKE_CTEST_COMMAND} -T test --output-on-failure -LE "standard|heavy"
@@ -158,6 +164,12 @@ else(CMAKE_CONFIGURATION_TYPES)
      DEPENDS build-tests)
    add_custom_target(check-all COMMAND 
      ${CMAKE_CTEST_COMMAND} -T test --output-on-failure -LE broken
+     DEPENDS build-tests)
+   # check-coverage runs the tests labeled `coverage`: the subset executed by
+   # the Coverage job of the CI, kept small to stay within the GitHub Actions
+   # 6-hour job limit
+   add_custom_target(check-coverage COMMAND 
+     ${CMAKE_CTEST_COMMAND} -T test --output-on-failure -L coverage
      DEPENDS build-tests)
 endif(CMAKE_CONFIGURATION_TYPES)
 

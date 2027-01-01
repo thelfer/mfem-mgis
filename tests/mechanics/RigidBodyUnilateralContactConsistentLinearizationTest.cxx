@@ -54,7 +54,7 @@
 #include "MFEMMGIS/Material.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
 #include "MFEMMGIS/Parameters.hxx"
-#include "UnitTestingUtilities.hxx"
+#include "MFEMMGIS/UnitTesting/UnitTestingUtilities.hxx"
 
 using tfel::math::makeTVector2D;
 
@@ -75,9 +75,9 @@ namespace {
   /*!
    * \brief build a non linear evolution problem solved with the
    * ConstrainedNewtonSolver: a linear elastic material with lambda = mu = 1
-   * in plane strain. The bottom boundary (attribute 2) is clamped, which
+   * in plane strain. The bottom boundary (attribute 1) is clamped, which
    * removes the rigid body modes and makes the problem well posed. It shares
-   * no node with the contacted top boundary (attribute 4)
+   * no node with the contacted top boundary (attribute 3)
    */
   mfem_mgis::NonLinearEvolutionProblem buildProblem(
       mgis::Context& ctx,
@@ -88,7 +88,7 @@ namespace {
         mfem_mgis::construct<mfem_mgis::NonLinearEvolutionProblem>(
             ctx,
             mfem_mgis::Parameters{
-                {"MeshFileName", parameters.mesh_file},
+                {"MeshGenerator", mfem_mgis::unit_tests::cartesian_mesh_generator(2, {1.0, 1.0}, {0.5, 0.5}, {16, 16})},
                 {"FiniteElementFamily", "H1"},
                 {"FiniteElementOrder", parameters.order},
                 {"UnknownsSize", dim},
@@ -113,7 +113,7 @@ namespace {
     }
     for (const auto i : {0, 1}) {
       problem.addUniformDirichletBoundaryCondition(
-          ctx, mfem_mgis::Parameters{{"Boundary", 2}, {"Component", i}}) |
+          ctx, mfem_mgis::Parameters{{"Boundary", 1}, {"Component", i}}) |
           or_die;
     }
     return problem;
@@ -144,7 +144,7 @@ namespace {
     auto contact =
         mfem_mgis::make_unique<mfem_mgis::RigidBodyUnilateralContact>(
             ctx, problem.getFiniteElementDiscretization(),
-            std::vector<mfem_mgis::size_type>{4}) |
+            std::vector<mfem_mgis::size_type>{3}) |
         or_die;
     contact->defineRigidBody(
         ctx, std::make_unique<mfem_mgis::CircleRigidBody2D>(
@@ -287,7 +287,7 @@ int main(int argc, char** argv) {
   auto ctx = mgis::Context{};
   auto parameters = mfem_mgis::unit_tests::TestParameters{};
   mfem_mgis::initialize(argc, argv);
-  mfem_mgis::unit_tests::parseCommandLineOptions(parameters, argc, argv);
+  mfem_mgis::unit_tests::parseCommandLineOptions(parameters, argc, argv, false);
   auto success = true;
   const auto check = [&success](const bool b,
                                 const std::string_view msg) noexcept {

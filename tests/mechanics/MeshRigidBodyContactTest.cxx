@@ -46,7 +46,7 @@
 #include "MFEMMGIS/Constraints/RigidBody/RigidBodyMotion2D.hxx"
 #include "MFEMMGIS/Constraints/RigidBodyUnilateralContact.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
-#include "UnitTestingUtilities.hxx"
+#include "MFEMMGIS/UnitTesting/UnitTestingUtilities.hxx"
 
 namespace {
 
@@ -92,7 +92,7 @@ int main(int argc, char** argv) {
   auto parameters = mfem_mgis::unit_tests::TestParameters{};
   // options treatment
   mfem_mgis::initialize(argc, argv);
-  mfem_mgis::unit_tests::parseCommandLineOptions(parameters, argc, argv);
+  mfem_mgis::unit_tests::parseCommandLineOptions(parameters, argc, argv, false);
   auto success = true;
   // the case is treated with unit elastic moduli and with elastic moduli
   // given in Pa, for which the absolute tolerance, which is a force, is much
@@ -110,7 +110,7 @@ int main(int argc, char** argv) {
         mfem_mgis::construct<mfem_mgis::NonLinearEvolutionProblem>(
             ctx,
             mfem_mgis::Parameters{
-                {"MeshFileName", parameters.mesh_file},
+                {"MeshGenerator", mfem_mgis::unit_tests::cartesian_mesh_generator(2, {1.0, 1.0}, {0.5, 0.5}, {16, 16})},
                 {"FiniteElementFamily", "H1"},
                 {"FiniteElementOrder", parameters.order},
                 {"UnknownsSize", dim},
@@ -144,16 +144,16 @@ int main(int argc, char** argv) {
         or_die;
     // multi-point constraints:
     // - the normal displacement is constrained on the left boundary
-    //   (attribute 1) and on the bottom boundary (attribute 2), while the
+    //   (attribute 4) and on the bottom boundary (attribute 1), while the
     //   tangential displacement is free. These constraints remove the rigid
     //   body modes, which makes the problem well posed
     problem.addBoundaryCondition(
         ctx, "ImposedNormalDisplacement",
-        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{1, 2}},
+        mfem_mgis::Parameters{{"Boundaries", mfem_mgis::list{4, 1}},
                               {"Strategy", parameters.constraint_strategy}}) |
         or_die;
     // - the unilateral contact with the mesh-based rigid punch is prescribed
-    //   on the top boundary (attribute 4). The constraint is instantiated by
+    //   on the top boundary (attribute 3). The constraint is instantiated by
     //   hand. The punch is the rectangle [-2, 2] x [1.01, 1.11] of the body
     //   frame, built by buildPunchMesh, carrying the downward rigid-body
     //   motion: its bottom face reads y = 1.01 - v t in the global frame, as
@@ -161,7 +161,7 @@ int main(int argc, char** argv) {
     auto contact =
         mfem_mgis::make_unique<mfem_mgis::RigidBodyUnilateralContact>(
             ctx, problem.getFiniteElementDiscretization(),
-            std::vector<mfem_mgis::size_type>{4}) |
+            std::vector<mfem_mgis::size_type>{3}) |
         or_die;
     contact->setStrategy(mfem_mgis::unit_tests::constraintStrategy(parameters));
     // the body is first defined with the overload taking the mesh: the

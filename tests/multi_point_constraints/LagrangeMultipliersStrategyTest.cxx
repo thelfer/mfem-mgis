@@ -30,7 +30,7 @@
 #include "MFEMMGIS/BoundaryConditions/UniformImposedPressureBoundaryCondition.hxx"
 #include "MFEMMGIS/Constraints/ImposedNormalDisplacementConstraint.hxx"
 #include "MFEMMGIS/Constraints/RigidBodyUnilateralContact.hxx"
-#include "UnitTestingUtilities.hxx"
+#include "MFEMMGIS/UnitTesting/UnitTestingUtilities.hxx"
 
 namespace mfem_mgis::unit_tests {
 

@@ -22,8 +22,8 @@
 #include "MFEMMGIS/LoopCouplingScheme.hxx"
 #include "MFEMMGIS/PhysicalSystem.hxx"
 #include "MFEMMGIS/Simulation.hxx"
+#include "MFEMMGIS/UnitTesting/UnitTestingUtilities.hxx"
 
-const char* mesh_file = nullptr;
 
 struct MaximumNumberOfTimeStepsTest final : public tfel::tests::TestCase {
   MaximumNumberOfTimeStepsTest()
@@ -41,7 +41,7 @@ struct MaximumNumberOfTimeStepsTest final : public tfel::tests::TestCase {
         Parameters{{"generator", "Grid"}, {"spaceDimension", 3}};
     auto ctx = Context{};
     auto mesh = construct<MeshDiscretization>(
-        ctx, Parameters{{"MeshFileName", mesh_file}, {"Parallel", false}});
+        ctx, Parameters {{"MeshGenerator", mfem_mgis::unit_tests::cartesian_mesh_generator(2, {1.0, 1.0}, {0.5, 0.5}, {30, 30})}, {"Parallel", false}});
     TFEL_TESTS_ASSERT(isValid(mesh));
     auto ps = construct<PhysicalSystem>(ctx, *mesh);
     TFEL_TESTS_ASSERT(isValid(ps));
@@ -82,16 +82,10 @@ int main(int argc, char** argv) {
   mfem_mgis::initialize(argc, argv);
   //
   mfem::OptionsParser args(argc, argv);
-  args.AddOption(&mesh_file, "-m", "--mesh", "Mesh file to use.");
   args.Parse();
   if (!args.Good()) {
     args.PrintUsage(mfem_mgis::getOutputStream());
     mfem_mgis::abort(EXIT_FAILURE);
-  }
-  //
-  if (mesh_file == nullptr) {
-    mfem_mgis::getOutputStream() << "no mesh file specified\n";
-    return EXIT_FAILURE;
   }
   //
   auto& m = tfel::tests::TestManager::getTestManager();

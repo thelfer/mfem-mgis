@@ -1,5 +1,5 @@
 /*!
- * \file   GlobalRowTieConstraint.hxx
+ * \file   tests/include/MFEMMGIS/UnitTesting/GlobalRowTieConstraint.hxx
  * \brief  This file declares a test constraint tying the horizontal
  * displacements of nodes of the mesh, exposed as global rows, see issue
  * #572. It is shared by the unit tests exercising the extra rows path of

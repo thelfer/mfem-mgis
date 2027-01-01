@@ -34,7 +34,7 @@ Run the simulation
 .. code-block:: bash
 
    ./RigidBodyUnilateralContactLargeRotationTest \
-       --mesh mesh/cube2d.msh --library libBehaviourTest.so \
+       --library libBehaviourTest.so \
        --behaviour IsotropicLinearElasticity --parallel 0 \
        --linearsolver 2
 
