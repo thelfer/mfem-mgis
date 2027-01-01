@@ -61,7 +61,7 @@
 #include "MFEMMGIS/Constraints/ConstraintFactory.hxx"
 #include "MFEMMGIS/Constraints/FractureSurfaceConstraint.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
-#include "UnitTestingUtilities.hxx"
+#include "MFEMMGIS/UnitTesting/UnitTestingUtilities.hxx"
 
 namespace {
 

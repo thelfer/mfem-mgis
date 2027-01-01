@@ -27,7 +27,7 @@
 #include "MFEMMGIS/BoundaryConditions/UniformDirichletBoundaryCondition.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
 #include "MFEMMGIS/VTKExport.hxx"
-#include "UnitTestingUtilities.hxx"
+#include "MFEMMGIS/UnitTesting/UnitTestingUtilities.hxx"
 
 auto parameters = mfem_mgis::unit_tests::TestParameters{};
 auto ctx = mgis::Context{};

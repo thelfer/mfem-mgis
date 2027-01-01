@@ -25,7 +25,7 @@
 #include "MFEMMGIS/NonLinearEvolutionProblemImplementation.hxx"
 #include "MFEMMGIS/BoundaryConditions/UniformImposedPressureBoundaryCondition.hxx"
 #include "MFEMMGIS/Constraints/FractureSurfaceConstraint.hxx"
-#include "UnitTestingUtilities.hxx"
+#include "MFEMMGIS/UnitTesting/UnitTestingUtilities.hxx"
 
 namespace mfem_mgis::unit_tests {
 

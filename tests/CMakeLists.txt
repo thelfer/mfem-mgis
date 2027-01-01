@@ -26,7 +26,8 @@ function(add_test_executable_base name libs)
                         "it in one of the theme subdirectories of ${CMAKE_CURRENT_SOURCE_DIR}")
   endif()
   add_executable(${name} EXCLUDE_FROM_ALL "${test_source}")
-  target_include_directories(${name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+  # the shared test headers live in include/MFEMMGIS/UnitTesting
+  target_include_directories(${name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
   target_link_libraries(${name} PRIVATE "${libs}")
   add_dependencies(build-tests ${name})
 endfunction()
@@ -3256,7 +3257,7 @@ install(FILES mechanics/UniaxialTensileTest.cxx
         DESTINATION ${EX1_DIR})
 
 install(
-  FILES ex1CMakeLists.txt
+  FILES examples/ex1CMakeLists.txt
   DESTINATION ${EX1_DIR}
   RENAME CMakeLists.txt)
 
@@ -3267,6 +3268,6 @@ install(FILES unit_tests/TwoLayerCube.cxx
         DESTINATION ${EX3_DIR})
 
 install(
-  FILES ex3CMakeLists.txt
+  FILES examples/ex3CMakeLists.txt
   DESTINATION ${EX3_DIR}
   RENAME CMakeLists.txt)

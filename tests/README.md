@@ -3,8 +3,9 @@ of this document: ``mechanics``, ``multi_point_constraints``,
 ``heat_transfer``, ``micromorphic_damage``, ``point_wise_models`` and
 ``unit_tests``. Each mesh file lies in the directory of the tests which
 use it, except the meshes shared by several categories, which live in
-``mesh``. The MFront behaviours live in ``mfront`` and the reference
-files in ``references``.
+``mesh``. The MFront behaviours live in ``mfront``, the reference files
+in ``references`` and the test headers shared by several categories in
+``include/MFEMMGIS/UnitTesting``.
 
 Mechanics
 =========

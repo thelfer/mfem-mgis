@@ -20,7 +20,7 @@
 #include "MFEMMGIS/BoundaryConditions/UniformDirichletBoundaryCondition.hxx"
 #include "MFEMMGIS/NonLinearEvolutionProblem.hxx"
 #include "MFEMMGIS/AnalyticalTests.hxx"
-#include "UnitTestingUtilities.hxx"
+#include "MFEMMGIS/UnitTesting/UnitTestingUtilities.hxx"
 
 [[nodiscard]] static bool setLinearSolverMicromorphicDamage3D(
     mfem_mgis::Context& ctx,
