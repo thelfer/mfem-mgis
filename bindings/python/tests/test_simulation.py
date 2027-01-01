@@ -11,18 +11,28 @@ a behaviour integrator.
 
 import sys
 import unittest
-from pathlib import Path
 
 import numpy as np
 
 import mfem_mgis
 
-MESH_FILE = str(Path(__file__).resolve().parents[3] / "tests" / "mesh" / "cube2d.msh")
+
+def mesh_parameters():
+    """Return the parameters of the mesh: a uniform 30 x 30 grid of
+    quadrilaterals on the unit square [0, 1]^2, like tests/mesh/cube2d.msh.
+    The generator names the material and the boundaries: in 2D the
+    boundaries are 1 bottom, 2 right, 3 top and 4 left."""
+    return {"MeshGenerator": {"CartesianMesh": {
+        "SpaceDimension": 2,
+        "Lengths": [1.0, 1.0],
+        "CenterPosition": [0.5, 0.5],
+        "NumberOfElements": [30, 30],
+        "Material": "Square"}}}
 
 
 def build_problem():
     return mfem_mgis.NonLinearEvolutionProblem(
-        MeshFileName=MESH_FILE, Hypothesis="PlaneStrain", UnknownsSize=2)
+        **mesh_parameters(), Hypothesis="PlaneStrain", UnknownsSize=2)
 
 
 class SimulationTest(unittest.TestCase):
@@ -199,7 +209,7 @@ class SimulationTest(unittest.TestCase):
         # system: the constructors taking a physical system are exposed. A
         # physical system without a coupling scheme fails at run time with a
         # clean error
-        ps = mfem_mgis.PhysicalSystem({"MeshFileName": MESH_FILE})
+        ps = mfem_mgis.PhysicalSystem(mesh_parameters())
         simulation = mfem_mgis.Simulation(ps, [0.0, 1.0])
         with self.assertRaises(mfem_mgis.UnrecoverableError) as cm:
             simulation.run()
