@@ -1102,7 +1102,7 @@ namespace mfem_mgis {
     //! \brief spatial dimension of the mesh
     size_type mesh_dimension;
     //! \brief number of true degrees of freedom of the finite element space
-    size_type true_vsize;
+    size_type true_vector_size;
 #ifdef MFEM_USE_MPI
     //! \brief communicator, only defined in parallel computations
     MPI_Comm comm = MPI_COMM_NULL;
