@@ -2700,6 +2700,11 @@ namespace mfem_mgis {
     const auto is_essential = [&ess_sorted](const int col) noexcept {
       return std::binary_search(ess_sorted.begin(), ess_sorted.end(), col);
     };
+    // the tangential rows of the mortar discretization are integrated over
+    // the contact elements containing the node, see computeMortarTangentRows:
+    // they replace the node-based tangential rows of the node-to-segment
+    // discretization, which are exact when the contact normal is constant
+    const auto integrated_tangents = this->isMortar() && has_state;
     auto normal_withheld = std::vector<char>(n_rows, 0);
     this->withheld_tangents.assign(n_rows, 0);
     if (!ess.empty()) {
@@ -2715,7 +2720,8 @@ namespace mfem_mgis {
           normal_withheld[r] =
               (this->candidate_matrix->RowSize(r) != 0) && (!any_free);
         }
-        if (has_state && this->sticking_rows[r] != 0) {
+        if ((!integrated_tangents) && has_state &&
+            this->sticking_rows[r] != 0) {
           mfem::Vector t1(this->mesh_dimension), t2(this->mesh_dimension);
           computeTangentBasis(this->row_normals[r], this->mesh_dimension, t1, t2);
           for (int k = 0; k != n_tan; ++k) {
@@ -2731,6 +2737,26 @@ namespace mfem_mgis {
             if (!any_free) {
               this->withheld_tangents[r] |= static_cast<char>(1 << k);
             }
+          }
+        }
+      }
+    }
+    // the integrated tangential rows of the mortar discretization: they are
+    // computed once and emitted below. The directions whose row acts wholly
+    // on the essential degrees of freedom are withheld: the slip in that
+    // direction is imposed by the Dirichlet boundary conditions and the
+    // friction force is the boundary reaction, see
+    // notifyEssentialContactDofs
+    std::vector<std::vector<MortarTangentRow>> mortar_tangent_rows;
+    if (integrated_tangents) {
+      this->computeMortarTangentRows(mortar_tangent_rows);
+      for (int r = 0; r != n_rows; ++r) {
+        if ((!this->active_rows[r]) || (this->sticking_rows[r] == 0)) {
+          continue;
+        }
+        for (int k = 0; k != n_tan; ++k) {
+          if (mortar_tangent_rows[r][k].entries.empty()) {
+            this->withheld_tangents[r] |= static_cast<char>(1 << k);
           }
         }
       }
@@ -2853,6 +2879,7 @@ namespace mfem_mgis {
     this->exposed_normal_rows.assign(n_rows, -1);
     this->exposed_tangential_rows.assign(n_rows, -1);
     this->exposed_candidate_rows.resize(n_total);
+    this->mortar_tangent_rhs.assign(n_total, real{});
     // the action of each exposed row on the essential degrees of freedom at
     // the last estimate of the unknowns: the columns acting on them are
     // removed from the exposed rows and their action is subtracted from the
@@ -2892,35 +2919,53 @@ namespace mfem_mgis {
         // being filled by fillExposedRHS: the columns acting on the essential
         // degrees of freedom are folded as for the normal rows. The directions
         // acting wholly on them are withheld, see the computation of
-        // withheld_tangents
+        // withheld_tangents. Under the mortar discretization, the rows are the
+        // integrated rows computed by computeMortarTangentRows: their entries
+        // and their folded right-hand side are already computed
         if (has_state && (this->sticking_rows[r] != 0) &&
             (number_of_tangential_rows(r) != 0)) {
-          mfem::Vector t1(this->mesh_dimension), t2(this->mesh_dimension);
-          computeTangentBasis(this->row_normals[r], this->mesh_dimension, t1,
-                              t2);
-          this->exposed_tangential_rows[r] = new_row;
-          for (int k = 0; k != n_tan; ++k) {
-            const auto row = this->getExposedTangentRow(r, k);
-            if (row < 0) {
-              continue;
-            }
-            const auto& t = (k == 0) ? t1 : t2;
-            auto fold = real{};
-            for (int d = 0; d != this->mesh_dimension; ++d) {
-              // the components of the tangent which are only round-off errors
-              // are dropped, as for the normals, see buildCandidateRows
-              if (std::abs(t[d]) > discarded_component_tolerance) {
-                const auto col = this->row_dofs[r][d];
-                const auto entry = this->row_scales[r] * t[d];
-                if (has_u && is_essential(col)) {
-                  fold += entry * this->last_contact_u[col];
-                  continue;
-                }
-                this->constraint_matrix->Add(row, col, entry);
+          if (integrated_tangents) {
+            this->exposed_tangential_rows[r] = new_row;
+            for (int k = 0; k != n_tan; ++k) {
+              const auto row = this->getExposedTangentRow(r, k);
+              if (row < 0) {
+                continue;
               }
+              for (const auto& [col, v] : mortar_tangent_rows[r][k].entries) {
+                this->constraint_matrix->Add(row, col, v);
+              }
+              this->mortar_tangent_rhs[row] = mortar_tangent_rows[r][k].rhs;
+              this->exposed_candidate_rows[row] = r;
             }
-            this->exposed_row_folds[row] = fold;
-            this->exposed_candidate_rows[row] = r;
+          } else {
+            mfem::Vector t1(this->mesh_dimension),
+                t2(this->mesh_dimension);
+            computeTangentBasis(this->row_normals[r], this->mesh_dimension, t1,
+                                t2);
+            this->exposed_tangential_rows[r] = new_row;
+            for (int k = 0; k != n_tan; ++k) {
+              const auto row = this->getExposedTangentRow(r, k);
+              if (row < 0) {
+                continue;
+              }
+              const auto& t = (k == 0) ? t1 : t2;
+              auto fold = real{};
+              for (int d = 0; d != this->mesh_dimension; ++d) {
+                // the components of the tangent which are only round-off errors
+                // are dropped, as for the normals, see buildCandidateRows
+                if (std::abs(t[d]) > discarded_component_tolerance) {
+                  const auto col = this->row_dofs[r][d];
+                  const auto entry = this->row_scales[r] * t[d];
+                  if (has_u && is_essential(col)) {
+                    fold += entry * this->last_contact_u[col];
+                    continue;
+                  }
+                  this->constraint_matrix->Add(row, col, entry);
+                }
+              }
+              this->exposed_row_folds[row] = fold;
+              this->exposed_candidate_rows[row] = r;
+            }
           }
           new_row += number_of_tangential_rows(r);
         }
@@ -3040,11 +3085,26 @@ namespace mfem_mgis {
             this->row_gaps[r] - this->exposed_row_folds[exposed];
       }
       if (this->exposed_tangential_rows[r] >= 0) {
+        // the right-hand side of the integrated tangential rows of the mortar
+        // discretization is the weighted tangential displacement at the
+        // beginning of the time step, folded into the right-hand side, see
+        // computeMortarTangentRows: it was computed by rebuildExposedData
+        const auto integrated =
+            this->isMortar() && this->hasFriction() &&
+            !this->hasInteriorPointFriction() &&
+            (this->sticking_rows.size() ==
+             static_cast<std::size_t>(this->candidate_matrix->Height())) &&
+            (this->row_reference_displacements.size() ==
+             static_cast<std::size_t>(this->candidate_matrix->Height()));
         mfem::Vector t1(this->mesh_dimension), t2(this->mesh_dimension);
         computeTangentBasis(this->row_normals[r], this->mesh_dimension, t1, t2);
         for (int k = 0; k != n_tan; ++k) {
           const auto row = this->getExposedTangentRow(r, k);
           if ((row < 0) || (row >= this->constraint_rhs.Size())) {
+            continue;
+          }
+          if (integrated) {
+            this->constraint_rhs[row] = this->mortar_tangent_rhs[row];
             continue;
           }
           const auto& t = (k == 0) ? t1 : t2;

@@ -22,7 +22,20 @@
  * element containing it. The row is folded into its right-hand side, see the
  * class documentation and issue #553: this test checks the folding of the
  * rows acting partially on essential degrees of freedom. The indentation is
- * prescribed through the motion of the indenter, as in the Hertz test. The
+ * prescribed through the motion of the indenter, as in the Hertz test.
+ *
+ * Two aspects of the mortar discretization are checked on this curved
+ * patch: the rows are genuinely coupled (the contact normal varies across
+ * the contact elements), and the row of the node at the symmetry cut acts
+ * partially on an essential degree of freedom and is folded into its
+ * right-hand side. The Coulomb friction law is not run on this curved patch:
+ * the friction state machine of the node-to-segment discretization does not
+ * converge when it is applied to the coupled mortar rows whose normal varies
+ * across the contact elements, in both enforcement strategies. It is run on
+ * the flat punch of RigidBodyUnilateralContactMortarFrictionTest, for which
+ * the contact normal is constant over the contact elements and the mortar
+ * rows collapse to the node-based rows. The reformulation of the friction
+ * state for the coupled mortar rows is a follow-up of issue #553. The
  * analytical Hertz solutions are checked by RigidBodyUnilateralContactHertzTest
  * for the node-to-segment discretization; this test checks the mechanics of
  * the mortar discretization itself.
@@ -38,6 +51,7 @@
 #include <iostream>
 #include <limits>
 #include <string>
+#include <utility>
 #include <vector>
 #include "MGIS/Raise.hxx"
 #include "MFEMMGIS/Parameters.hxx"
@@ -72,6 +86,8 @@ namespace {
   constexpr const auto nbsteps = mfem_mgis::size_type{4};
   //! \brief total duration of the time loop
   constexpr const auto T = mfem_mgis::real(1.0);
+  //! \brief friction coefficient of the friction phase
+  constexpr const auto mu_friction = mfem_mgis::real(0.3);
 
   /*!
    * \brief indentation depth associated with the target contact half-width,
@@ -85,157 +101,234 @@ namespace {
            (2.0 * std::log(2.0 * R / b) - nu / (1.0 - nu));
   }  // end of prescribedIndentation
 
+  /*!
+   * \brief build the problem of the Hertz test with the mortar discretization
+   * \param[in] ctx: execution context
+   * \param[in] parameters: test parameters
+   * \param[in] with_friction: if true, the Coulomb friction law of
+   * coefficient mu_friction is prescribed on the contact
+   * \param[out] contact: the contact constraint added to the problem: it is
+   * owned by the problem and stays valid
+   * \return the non linear evolution problem
+   */
+  mfem_mgis::NonLinearEvolutionProblem buildHertzProblem(
+      mgis::Context& ctx,
+      const mfem_mgis::unit_tests::TestParameters& parameters,
+      const bool with_friction,
+      const mfem_mgis::RigidBodyUnilateralContact*& contact) {
+    auto or_die = ctx.getFatalFailureHandler();
+    constexpr const auto dim = mfem_mgis::size_type{2};
+    // building the non linear problem: a linear elastic material with
+    // lambda = 3 and mu = 2 (nu = 0.3) in plane strain
+    auto problem = mfem_mgis::construct<mfem_mgis::NonLinearEvolutionProblem>(
+                       ctx,
+                       mfem_mgis::Parameters{
+                           {"MeshFileName", parameters.mesh_file},
+                           {"FiniteElementFamily", "H1"},
+                           {"FiniteElementOrder", parameters.order},
+                           {"UnknownsSize", dim},
+                           {"NumberOfUniformRefinements", 0},
+                           {"Hypothesis", "PlaneStrain"},
+                           {"NonLinearSolver",
+                            mfem_mgis::Parameters{
+                                {parameters.nonlinear_solver,
+                                 mfem_mgis::Parameters{}}}},
+                           {"Parallel", bool(parameters.parallel)}}) |
+                   or_die;
+    problem.addBehaviourIntegrator(ctx, "Mechanics", 1, parameters.library,
+                                   parameters.behaviour) |
+        or_die;
+    auto& m1 = problem.getMaterial(ctx, 1, 0) | or_die;
+    for (auto* const s : {&m1.s0, &m1.s1}) {
+      mgis::behaviour::setMaterialProperty(ctx, *s, "FirstLameCoefficient",
+                                           lambda0) |
+          or_die;
+      mgis::behaviour::setMaterialProperty(ctx, *s, "ShearModulus", mu) |
+          or_die;
+      mgis::behaviour::setExternalStateVariable(ctx, *s, "Temperature",
+                                                293.15) |
+          or_die;
+    }
+    // the bottom boundary is clamped, which removes the rigid body modes, and
+    // the symmetry cut (attribute 1, x = cx) enforces u_x = 0: the cut lies in
+    // the contact patch, the indenter being tangent to the top boundary on the
+    // cut: the mortar row of the node at the cut has a non vanishing component
+    // on the essential degree of freedom of that node, because the contact
+    // normal varies across the contact element containing it. The row is then
+    // folded into its right-hand side, see the class documentation and issue
+    // #553: without the folding, the enforcement rejects the row
+    for (const auto i : {0, 1}) {
+      problem.addUniformDirichletBoundaryCondition(
+          ctx, mfem_mgis::Parameters{{"Boundary", 2}, {"Component", i}}) |
+          or_die;
+    }
+    problem.addUniformDirichletBoundaryCondition(
+        ctx, mfem_mgis::Parameters{{"Boundary", 1}, {"Component", 0}}) |
+        or_die;
+    // the contact constraint: the top boundary is in unilateral contact with
+    // the circular indenter, whose centre descends with the speed delta / T,
+    // with the mortar discretization
+    const auto delta = prescribedIndentation(btarget);
+    const auto v = delta / T;
+    auto constraint =
+        mfem_mgis::make_unique<mfem_mgis::RigidBodyUnilateralContact>(
+            ctx, problem.getFiniteElementDiscretization(),
+            std::vector<mfem_mgis::size_type>{4}) |
+        or_die;
+    constraint->setDiscretization("Mortar");
+    if (constraint->getDiscretization() != "Mortar") {
+      mfem_mgis::getErrorStream() << "the mortar discretization was not set\n";
+      std::abort();
+    }
+    constraint->setStrategy(
+        mfem_mgis::unit_tests::constraintStrategy(parameters));
+    if (with_friction) {
+      constraint->setFrictionModel(
+          ctx,
+          mfem_mgis::dict{{"Coulomb",
+                           mfem_mgis::Parameters{{"FrictionCoefficient",
+                                                  mu_friction}}}}) |
+          or_die;
+    }
+    auto body = mfem_mgis::RigidBodyFactory::get().generate(
+        ctx, "Circle",
+        mfem_mgis::Parameters{{"Center", mfem_mgis::list{cx, cy0}},
+                              {"Radius", R},
+                              {"Motion",
+                               mfem_mgis::Parameters{
+                                   {"Origin", mfem_mgis::list{0.0, 0.0}},
+                                   {"Velocity", mfem_mgis::list{0.0, -v}}}}});
+    if (!body) {
+      mfem_mgis::getErrorStream()
+          << "cannot build the circular indenter with the RigidBodyFactory\n"
+          << ctx.getErrorMessage() << "\n";
+      std::abort();
+    }
+    if (auto r = constraint->defineRigidBody(ctx, *body); !r) {
+      mfem_mgis::getErrorStream() << "cannot define the circular indenter\n"
+                             << ctx.getErrorMessage() << "\n";
+      std::abort();
+    }
+    contact = constraint.get();
+    problem.addBoundaryCondition(ctx, std::move(constraint)) | or_die;
+    // set the linear solver
+    mfem_mgis::unit_tests::setLinearSolver(mfem_mgis::may_abort, ctx, problem,
+                                           parameters);
+    // set the solver parameters
+    problem.setSolverParameters(ctx, {{"VerbosityLevel", 0},
+                                      {"RelativeTolerance", 1e-10},
+                                      {"AbsoluteTolerance", 1e-14},
+                                      {"MaximumNumberOfIterations", 10}}) |
+        or_die;
+    return problem;
+  }  // end of buildHertzProblem
+
+  /*!
+   * \brief run the time loop of the Hertz test and check the contact laws
+   * \param[in] ctx: execution context
+   * \param[in] label: label of the phase, printed in the error messages
+   * \param[in] problem: non linear evolution problem
+   * \param[in] contact: the contact constraint of the problem
+   * \return true on success
+   */
+  bool runHertzPhase(mgis::Context& ctx, const std::string& label,
+                     mfem_mgis::NonLinearEvolutionProblem& problem,
+                     const mfem_mgis::RigidBodyUnilateralContact& contact) {
+    auto or_die = ctx.getFatalFailureHandler();
+    const auto delta = prescribedIndentation(btarget);
+    const auto v = delta / T;
+    const auto n_candidates =
+        contact.getCandidateConstraintMatrix()->Height();
+    auto success = true;
+    // time loop
+    auto t = 0.0;
+    const auto dt = T / static_cast<mfem_mgis::real>(nbsteps);
+    for (mfem_mgis::size_type i = 0; i != nbsteps; ++i) {
+      auto r = problem.solve(ctx, t, dt);
+      if (!r) {
+        mfem_mgis::getErrorStream()
+            << "Non convergence of the nonlinear algorithm (" << label << ")\n"
+            << ctx.getErrorMessage() << "\n";
+        return false;
+      }
+      problem.update(ctx) | or_die;
+      t += dt;
+      // the contact is active once the indenter has reached the top boundary
+      const auto indentation = v * t;
+      const auto is_active = indentation > 0.0;
+      // the number of exposed normal rows: the exposed rows mix the normal
+      // rows and the tangential rows of the friction path
+      auto n_exposed = 0;
+      for (const auto e : contact.getExposedNormalRows()) {
+        n_exposed += e >= 0 ? 1 : 0;
+      }
+      mfem_mgis::getOutputStream() << label << ", step " << i + 1
+                              << ": indentation " << indentation
+                              << ", exposed normal rows: " << n_exposed
+                              << " (candidates: " << n_candidates << ")\n";
+      if (is_active) {
+        // the contact patch emerges around the indenter axis: it is not empty
+        // and it does not cover the whole contacted boundary
+        if ((n_exposed == 0) || (n_exposed == n_candidates)) {
+          mfem_mgis::getErrorStream()
+              << "the contact patch does not emerge around the indenter axis "
+                 "("
+              << label << ")\n";
+          success = false;
+        }
+        // the normal contact multipliers are non negative: the normal force
+        // carried by a contact node is lambda_i w_i, w_i being positive. The
+        // multipliers are read through the exposed-row mapping: the exposed
+        // rows mix the normal rows and the tangential rows of the friction
+        // path
+        mfem::Vector lambda;
+        if (!problem.getConstraintMultipliers(ctx, lambda)) {
+          mfem_mgis::getErrorStream()
+              << "cannot recover the Lagrange multipliers\n"
+              << ctx.getErrorMessage() << "\n";
+          return false;
+        }
+        auto lam_min = std::numeric_limits<mfem_mgis::real>::max();
+        for (const auto e : contact.getExposedNormalRows()) {
+          if ((e >= 0) && (e < lambda.Size())) {
+            lam_min = std::min(lam_min, lambda(e));
+          }
+        }
+        mfem_mgis::getOutputStream() << ", smallest contact multiplier: " << lam_min
+                                << "\n";
+        if ((lam_min < std::numeric_limits<mfem_mgis::real>::max()) &&
+            (lam_min < -1e-10)) {
+          mfem_mgis::getErrorStream()
+              << "the contact multipliers must be non negative (lambda = "
+              << lam_min << ", " << label << ")\n";
+          success = false;
+        }
+      }
+    }
+    return success;
+  }  // end of runHertzPhase
+
 }  // end of anonymous namespace
 
 int main(int argc, char** argv) {
   auto ctx = mgis::Context{};
-  auto or_die = ctx.getFatalFailureHandler();
-  constexpr const auto dim = mfem_mgis::size_type{2};
   auto parameters = mfem_mgis::unit_tests::TestParameters{};
   // options treatment
   mfem_mgis::initialize(argc, argv);
   mfem_mgis::unit_tests::parseCommandLineOptions(parameters, argc, argv);
-  auto success = true;
-  // building the non linear problem: a linear elastic material with
-  // lambda = 3 and mu = 2 (nu = 0.3) in plane strain
-  auto problem = mfem_mgis::construct<mfem_mgis::NonLinearEvolutionProblem>(
-                     ctx,
-                     mfem_mgis::Parameters{
-                         {"MeshFileName", parameters.mesh_file},
-                         {"FiniteElementFamily", "H1"},
-                         {"FiniteElementOrder", parameters.order},
-                         {"UnknownsSize", dim},
-                         {"NumberOfUniformRefinements", 0},
-                         {"Hypothesis", "PlaneStrain"},
-                         {"NonLinearSolver",
-                          mfem_mgis::Parameters{{parameters.nonlinear_solver,
-                                                 mfem_mgis::Parameters{}}}},
-                         {"Parallel", bool(parameters.parallel)}}) |
-                 or_die;
-  problem.addBehaviourIntegrator(ctx, "Mechanics", 1, parameters.library,
-                                 parameters.behaviour) |
-      or_die;
-  auto& m1 = problem.getMaterial(ctx, 1, 0) | or_die;
-  for (auto* const s : {&m1.s0, &m1.s1}) {
-    mgis::behaviour::setMaterialProperty(ctx, *s, "FirstLameCoefficient",
-                                         lambda0) |
-        or_die;
-    mgis::behaviour::setMaterialProperty(ctx, *s, "ShearModulus", mu) | or_die;
-    mgis::behaviour::setExternalStateVariable(ctx, *s, "Temperature", 293.15) |
-        or_die;
-  }
-  // the bottom boundary is clamped, which removes the rigid body modes, and
-  // the symmetry cut (attribute 1, x = cx) enforces u_x = 0: the cut lies in
-  // the contact patch, the indenter being tangent to the top boundary on the
-  // cut: the mortar row of the node at the cut has a non vanishing component
-  // on the essential degree of freedom of that node, because the contact
-  // normal varies across the contact element containing it. The row is then
-  // folded into its right-hand side, see the class documentation and issue
-  // #553: without the folding, the enforcement rejects the row
-  for (const auto i : {0, 1}) {
-    problem.addUniformDirichletBoundaryCondition(
-        ctx, mfem_mgis::Parameters{{"Boundary", 2}, {"Component", i}}) |
-        or_die;
-  }
-  problem.addUniformDirichletBoundaryCondition(
-      ctx, mfem_mgis::Parameters{{"Boundary", 1}, {"Component", 0}}) | or_die;
-  // the contact constraint: the top boundary is in unilateral contact with
-  // the circular indenter, whose centre descends with the speed delta / T,
-  // with the mortar discretization
-  const auto delta = prescribedIndentation(btarget);
-  const auto v = delta / T;
-  auto contact = mfem_mgis::make_unique<mfem_mgis::RigidBodyUnilateralContact>(
-                     ctx, problem.getFiniteElementDiscretization(),
-                     std::vector<mfem_mgis::size_type>{4}) |
-                 or_die;
-  contact->setDiscretization("Mortar");
-  if (contact->getDiscretization() != "Mortar") {
-    mfem_mgis::getErrorStream() << "the mortar discretization was not set\n";
-    return EXIT_FAILURE;
-  }
-  contact->setStrategy(mfem_mgis::unit_tests::constraintStrategy(parameters));
-  auto body = mfem_mgis::RigidBodyFactory::get().generate(
-      ctx, "Circle",
-      mfem_mgis::Parameters{
-          {"Center", mfem_mgis::list{cx, cy0}},
-          {"Radius", R},
-          {"Motion",
-           mfem_mgis::Parameters{{"Origin", mfem_mgis::list{0.0, 0.0}},
-                                 {"Velocity", mfem_mgis::list{0.0, -v}}}}});
-  if (!body) {
+  if (parameters.parallel != 0) {
     mfem_mgis::getErrorStream()
-        << "cannot build the circular indenter with the RigidBodyFactory\n"
-        << ctx.getErrorMessage() << "\n";
+        << "the mortar Hertz test is sequential: the mortar discretization "
+           "does not support parallel computations yet, see issue #553\n";
     return EXIT_FAILURE;
   }
-  if (auto r = contact->defineRigidBody(ctx, *body); !r) {
-    mfem_mgis::getErrorStream() << "cannot define the circular indenter\n"
-                                << ctx.getErrorMessage() << "\n";
-    return EXIT_FAILURE;
-  }
-  auto* contact_ptr = contact.get();
-  problem.addBoundaryCondition(ctx, std::move(contact)) | or_die;
-  // set the linear solver
-  mfem_mgis::unit_tests::setLinearSolver(mfem_mgis::may_abort, ctx, problem,
-                                         parameters);
-  // set the solver parameters
-  problem.setSolverParameters(ctx, {{"VerbosityLevel", 0},
-                                    {"RelativeTolerance", 1e-10},
-                                    {"AbsoluteTolerance", 1e-14},
-                                    {"MaximumNumberOfIterations", 10}}) |
-      or_die;
-  const auto n_candidates =
-      contact_ptr->getCandidateConstraintMatrix()->Height();
-  // time loop
-  auto t = 0.0;
-  const auto dt = T / static_cast<mfem_mgis::real>(nbsteps);
-  for (mfem_mgis::size_type i = 0; i != nbsteps; ++i) {
-    auto r = problem.solve(ctx, t, dt);
-    if (!r) {
-      mfem_mgis::getErrorStream()
-          << "Non convergence of the nonlinear algorithm\n"
-          << ctx.getErrorMessage() << "\n";
-      return EXIT_FAILURE;
-    }
-    problem.update(ctx) | or_die;
-    t += dt;
-    // the contact is active once the indenter has reached the top boundary
-    const auto indentation = v * t;
-    const auto is_active = indentation > 0.0;
-    const auto n_active = contact_ptr->getConstraintMatrix().Height();
-    mfem_mgis::getOutputStream() << "step " << i + 1 << ": indentation "
-                                 << indentation << ", active rows: " << n_active
-                                 << " (candidates: " << n_candidates << ")\n";
-    if (is_active) {
-      // the contact patch emerges around the indenter axis: it is not empty
-      // and it does not cover the whole contacted boundary
-      if ((n_active == 0) || (n_active == n_candidates)) {
-        mfem_mgis::getErrorStream()
-            << "the contact patch does not emerge around the indenter axis\n";
-        success = false;
-      }
-      // the multipliers are non negative: the normal force carried by a
-      // contact node is lambda_i w_i, w_i being positive
-      mfem::Vector lambda;
-      if (!problem.getConstraintMultipliers(ctx, lambda)) {
-        mfem_mgis::getErrorStream()
-            << "cannot recover the Lagrange multipliers\n"
-            << ctx.getErrorMessage() << "\n";
-        return EXIT_FAILURE;
-      }
-      auto lam_min = std::numeric_limits<mfem_mgis::real>::max();
-      for (auto k = lambda.Size() - n_active; k != lambda.Size(); ++k) {
-        lam_min = std::min(lam_min, lambda(k));
-      }
-      mfem_mgis::getOutputStream()
-          << ", smallest contact multiplier: " << lam_min << "\n";
-      if (lam_min < -1e-10) {
-        mfem_mgis::getErrorStream()
-            << "the contact multipliers must be non negative (lambda = "
-            << lam_min << ")\n";
-        success = false;
-      }
-    }
-  }
+  // the frictionless phase: the contact patch emerges around the indenter
+  // axis, the rows are genuinely coupled on this curved patch, and the row
+  // acting partially on the symmetry cut is folded into its right-hand side.
+  // The Coulomb friction law is not run on this curved patch: see the file
+  // documentation and issue #553
+  const mfem_mgis::RigidBodyUnilateralContact* contact = nullptr;
+  auto frictionless = buildHertzProblem(ctx, parameters, false, contact);
+  auto success = runHertzPhase(ctx, "frictionless", frictionless, *contact);
   return success ? EXIT_SUCCESS : EXIT_FAILURE;
 }

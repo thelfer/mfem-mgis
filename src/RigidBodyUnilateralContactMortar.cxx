@@ -92,6 +92,54 @@ namespace mfem_mgis {
       }
     }  // end of checkMortarGeometry
 
+    /*!
+     * \brief orthonormal tangent basis of the contact plane: this mirrors the
+     * helper of the same name in RigidBodyUnilateralContact.cxx, which is not
+     * shared across translation units: t1 (and t2 in three dimensions) span
+     * the plane orthogonal to the unit contact normal n_r, the basis being
+     * deterministic and smooth in n_r, so that the tangent field built at the
+     * quadrature points is consistent across the contact elements
+     * \param[in] n_r: unit contact normal
+     * \param[in] dim: spatial dimension
+     * \param[out] t1: first tangent direction
+     * \param[out] t2: second tangent direction, three dimensions only
+     */
+    void computeTangentBasis(const mfem::Vector& n_r,
+                             const int dim,
+                             mfem::Vector& t1,
+                             mfem::Vector& t2) {
+      t1.SetSize(dim);
+      t2.SetSize(dim);
+      if (dim == 2) {
+        t1[0] = -n_r[1];
+        t1[1] = n_r[0];
+        return;
+      }
+      auto m = 0;
+      auto smallest = std::abs(n_r[0]);
+      for (int k = 1; k != 3; ++k) {
+        if (std::abs(n_r[k]) < smallest) {
+          smallest = std::abs(n_r[k]);
+          m = k;
+        }
+      }
+      // t1 = normalize(e_m x n_r)
+      mfem::Vector e(dim);
+      e = 0.0;
+      e[m] = 1.0;
+      t1[0] = e[1] * n_r[2] - e[2] * n_r[1];
+      t1[1] = e[2] * n_r[0] - e[0] * n_r[2];
+      t1[2] = e[0] * n_r[1] - e[1] * n_r[0];
+      const auto n1 = t1.Norml2();
+      if (n1 > real{}) {
+        t1 *= 1.0 / n1;
+      }
+      // t2 = n_r x t1
+      t2[0] = n_r[1] * t1[2] - n_r[2] * t1[1];
+      t2[1] = n_r[2] * t1[0] - n_r[0] * t1[2];
+      t2[2] = n_r[0] * t1[1] - n_r[1] * t1[0];
+    }  // end of computeTangentBasis
+
   }  // end of anonymous namespace
 
   void RigidBodyUnilateralContact::buildMortarContactElements(
@@ -811,5 +859,98 @@ namespace mfem_mgis {
       }
     }
   }  // end of RigidBodyUnilateralContact::accumulateMortarCurvatureHessian
+
+  bool RigidBodyUnilateralContact::computeMortarTangentRows(
+      std::vector<std::vector<MortarTangentRow>>& rows_out) const {
+    // the tangential rows of the mortar discretization are integrated over
+    // the contact elements containing the node, like the normal rows: the row
+    // of the tangent direction `kappa` of the node `i` reads
+    // int Gamma Phi_i t_kappa . u_h dA, t_kappa being the tangent basis of
+    // the contact plane at the quadrature points, built from the oriented
+    // normal of the rigid body outer surface there. The row enforces the
+    // vanishing of the weighted slip since the beginning of the time step for
+    // the node which sticks. The columns acting on the essential degrees of
+    // freedom are folded into the right-hand side: their displacement is
+    // imposed by the Dirichlet boundary conditions and the row acts on the
+    // free degrees of freedom only, see rebuildExposedData
+    const auto n_rows = static_cast<int>(this->row_dofs.size());
+    const auto n_tan = static_cast<int>(this->mesh_dimension) - 1;
+    rows_out.assign(n_rows, {});
+    // the last estimate of the unknowns drives the folding: when it has not
+    // been seen yet, the folding is disabled and the rows keep their essential
+    // columns, which the enforcement rejects, see rebuildExposedData
+    const auto has_u =
+        (this->last_contact_u.Size() == static_cast<int>(this->true_vsize));
+    auto ess_sorted = this->contact_essential_dofs;
+    std::sort(ess_sorted.begin(), ess_sorted.end());
+    const auto is_essential = [&ess_sorted](const int col) noexcept {
+      return std::binary_search(ess_sorted.begin(), ess_sorted.end(), col);
+    };
+    for (int r = 0; r != n_rows; ++r) {
+      if ((!this->active_rows[r]) || (this->sticking_rows[r] == 0)) {
+        continue;
+      }
+      rows_out[r].resize(n_tan);
+      for (int k = 0; k != n_tan; ++k) {
+        auto& row = rows_out[r][k];
+        // the entries of the row on the degrees of freedom of the nodes of
+        // the contact elements containing r, accumulated over the quadrature
+        // points: the columns are sorted
+        auto entries = std::map<int, real>{};
+        row.rhs = 0.0;
+        for (const auto& [e, j] : this->row_mortar_elements[r]) {
+          const auto& element = this->mortar_contact_elements[e];
+          const auto n_e = static_cast<int>(element.rows.size());
+          const auto n_q =
+              static_cast<int>(element.quadrature_points.size());
+          for (int q = 0; q != n_q; ++q) {
+            const auto phi = element.dual_shape[j * n_q + q];
+            if (phi == real{}) {
+              continue;
+            }
+            mfem::Vector t1(this->mesh_dimension),
+                t2(this->mesh_dimension);
+            computeTangentBasis(element.quadrature_normals[q],
+                                this->mesh_dimension, t1, t2);
+            const auto& t = (k == 0) ? t1 : t2;
+            for (int k2 = 0; k2 != n_e; ++k2) {
+              const auto w = element.quadrature_weights[q] * phi *
+                             element.shape[q * n_e + k2];
+              if (w == real{}) {
+                continue;
+              }
+              const auto r2 = element.rows[k2];
+              // the weighted tangential displacement at the beginning of the
+              // time step, relative to the rigid body
+              auto ref = real{};
+              for (int d = 0; d != this->mesh_dimension; ++d) {
+                ref += t[d] *
+                       (this->row_reference_displacements[r2][d] +
+                        this->row_body_displacements[r2][d]);
+              }
+              row.rhs += w * ref;
+              for (int d = 0; d != this->mesh_dimension; ++d) {
+                const auto v = w * t[d];
+                if (v == real{}) {
+                  continue;
+                }
+                const auto col = element.dofs[k2][d];
+                if (has_u && is_essential(col)) {
+                  row.rhs -= v * this->last_contact_u[col];
+                  continue;
+                }
+                entries[col] += v;
+              }
+            }
+          }
+        }
+        row.entries.reserve(entries.size());
+        for (const auto& [col, v] : entries) {
+          row.entries.emplace_back(col, v);
+        }
+      }
+    }
+    return true;
+  }  // end of RigidBodyUnilateralContact::computeMortarTangentRows
 
 }  // end of namespace mfem_mgis

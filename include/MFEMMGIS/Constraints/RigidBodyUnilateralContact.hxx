@@ -124,18 +124,24 @@ namespace mfem_mgis {
    * condition `int Phi_i N_j = delta_ij int N_j`, as described in
    * Popp, Wohlmuth, Gee and Wall, "Dual quadratic mortar finite element
    * methods for 3D finite deformation contact", SIAM J. Sci. Comput., 2012,
-   * and in the dual mortar report of the bibliography. Friction is supported
+   * and in the dual mortar report of the bibliography. Friction is resolved
    * by the augmented Lagrangian and the interior point friction methods: the
-   * Coulomb bound reads the normal force carried by the node, and the
-   * stick/slip states, the slip and the tangential rows are the node-based
-   * ones of the node-to-segment discretization, which are exact when the
-   * contact normal is locally constant, i.e. identical to the weak tangential
-   * rows for the linear elements. The reduced SOCCP of the
+   * Coulomb bound reads the normal force carried by the node. The tangential
+   * rows are integrated over the contact elements containing the node, like
+   * the normal rows, see computeMortarTangentRows: they are the weak
+   * tangential condition of the mortar discretization, exact when the
+   * contact normal is constant over the contact elements, i.e. identical to
+   * the node-based tangential rows of the node-to-segment discretization for
+   * the linear elements. The friction law is validated on contact patches
+   * whose normal is locally constant, e.g. a flat punch: on curved contact
+   * patches whose normal varies across the contact elements, the friction
+   * state machine does not converge when it is applied to the coupled mortar
+   * rows, in both enforcement strategies, and its reformulation for the
+   * coupled rows is a follow-up of issue #553. The reduced SOCCP of the
    * `InteriorPointContact` method, which models a gap collocated at each
    * node, is rejected with the mortar discretization, and the mortar
-   * discretization is restricted to sequential computations: the weak
-   * tangential condition and the parallel computations are the follow-ups of
-   * issue #553.
+   * discretization is restricted to sequential computations: the parallel
+   * computations are a follow-up of issue #553.
    *
    * \warning the mortar rows act on the degrees of freedom of all the nodes
    * of the contact elements containing the node of the row: a contact
@@ -1118,6 +1124,50 @@ namespace mfem_mgis {
       std::vector<mfem::Vector> quadrature_normals;
     };
     /*!
+     * \brief the tangential rows of a sticking node of the mortar
+     * discretization
+     *
+     * The tangential rows of the mortar discretization are integrated over
+     * the contact elements containing the node, like the normal rows: the row
+     * of the tangent direction `kappa` of the node `i` reads
+     * `int Gamma Phi_i t_kappa . u_h dA`, `t_kappa` being the tangent basis
+     * of the contact plane at the quadrature points, built from the oriented
+     * normal of the rigid body outer surface there. The row enforces the
+     * vanishing of the weighted slip since the beginning of the time step for
+     * the node which sticks: it is the weak tangential condition of the
+     * mortar discretization, exact for a contact normal which is constant
+     * over the contact elements, i.e. identical to the node-based tangential
+     * rows of the node-to-segment discretization for the linear elements.
+     * The columns acting on the essential degrees of freedom are folded into
+     * the right-hand side, as for the normal rows, see `rebuildExposedData`
+     */
+    struct MortarTangentRow {
+      //! \brief entries of the row on the free degrees of freedom, ordered by
+      //! column: `entries[j].first` is the column and `entries[j].second` the
+      //! entry. The row is withheld when it is empty: it acts wholly on the
+      //! essential degrees of freedom, whose displacement is imposed
+      std::vector<std::pair<int, real>> entries;
+      //! \brief right-hand side of the row, folded: the weighted tangential
+      //! displacement at the beginning of the time step, minus the action of
+      //! the row on the essential degrees of freedom at the last estimate of
+      //! the unknowns
+      real rhs = 0.0;
+    };
+    /*!
+     * \brief compute the integrated tangential rows of the sticking active
+     * candidate rows of the mortar discretization
+     * \param[out] rows_out: per candidate row, per tangent direction: the
+     * integrated row. The rows of the nodes which are not active or which do
+     * not stick are left empty
+     * \note this method is called by `rebuildExposedData` under the mortar
+     * discretization and the augmented Lagrangian friction: the directions
+     * whose row is empty are withheld, see `withheld_tangents`. It allocates:
+     * an allocation failure is reported by the `catch (...)` handlers of the
+     * callers instead of terminating the process
+     */
+    bool computeMortarTangentRows(
+        std::vector<std::vector<MortarTangentRow>>& rows_out) const;
+    /*!
      * \brief set the rigid body and build the candidate rows
      * \param[in, out] ctx: execution context
      * \param[in] b: the rigid body
@@ -1864,6 +1914,13 @@ namespace mfem_mgis {
     //! see fillExposedRHS. It vanishes for the rows which do not act on the
     //! essential degrees of freedom
     std::vector<real> exposed_row_folds;
+    //! \brief right-hand side of the integrated tangential rows of the mortar
+    //! discretization, in the order of the exposed rows: the weighted
+    //! tangential displacement at the beginning of the time step, folded into
+    //! the right-hand side, see computeMortarTangentRows. It is read by
+    //! fillExposedRHS for the tangential rows of the sticking nodes under the
+    //! mortar discretization and the augmented Lagrangian friction
+    std::vector<real> mortar_tangent_rhs;
   };  // end of struct RigidBodyUnilateralContact
 
 }  // end of namespace mfem_mgis
