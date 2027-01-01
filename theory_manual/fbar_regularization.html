@@ -1,0 +1,281 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FBar regularization &mdash; The MFEM MGIS project  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/custom.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/sphinx-design.min.css?v=6a604523" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script data-sd-tabs-storage-prefix="sphinx-design-tab-id-" src="../_static/design-tabs.js?v=fcb327ea"></script>
+      <script>window.MathJax = {"tex": {"macros": {"paren": ["{\\left(#1\\right)}", 1], "transpose": ["{\\left.#1\\right.^{T}}", 1], "bts": ["{\\left.#1\\right|_{\\mathrm{bts}}}", 1], "ets": ["{\\left.#1\\right|_{\\mathrm{ets}}}", 1]}}}</script>
+      <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Commented Examples" href="../commented_examples/index.html" />
+    <link rel="prev" title="Unilateral contact and Coulomb friction" href="contact_friction.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            The MFEM MGIS project
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../installation_guide/installation_guide.html">Installation guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/user_guide.html">User guide</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="theory_manual.html">Theory manual</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="constraint_enforcement.html">Constraint enforcement</a></li>
+<li class="toctree-l2"><a class="reference internal" href="contact_friction.html">Unilateral contact and Coulomb friction</a></li>
+<li class="toctree-l2 current"><a class="current reference internal" href="#">FBar regularization</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#element-mean-bar-gradient">Element-mean (“bar”) gradient</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#regularized-bar-gradient">Regularized (bar) gradient</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#constitutive-integration-and-material-frame">Constitutive integration and material frame</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#consistent-linearization">Consistent linearization</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#plane-strain-variant">Plane-strain variant</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#activation-and-scope">Activation and scope</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../commented_examples/index.html">Commented Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../developer_guide/developer_guide.html">Developer guide</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">The MFEM MGIS project</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="theory_manual.html">Theory manual</a></li>
+      <li class="breadcrumb-item active">FBar regularization</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/theory_manual/fbar_regularization.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="fbar-regularization">
+<span id="mfem-mgis-theory-fbar-regularization"></span><h1>FBar regularization<a class="headerlink" href="#fbar-regularization" title="Link to this heading"></a></h1>
+<nav class="contents local" id="contents">
+<ul class="simple">
+<li><p><a class="reference internal" href="#element-mean-bar-gradient" id="id2">Element-mean (“bar”) gradient</a></p></li>
+<li><p><a class="reference internal" href="#regularized-bar-gradient" id="id3">Regularized (bar) gradient</a></p></li>
+<li><p><a class="reference internal" href="#constitutive-integration-and-material-frame" id="id4">Constitutive integration and material frame</a></p></li>
+<li><p><a class="reference internal" href="#consistent-linearization" id="id5">Consistent linearization</a></p></li>
+<li><p><a class="reference internal" href="#plane-strain-variant" id="id6">Plane-strain variant</a></p></li>
+<li><p><a class="reference internal" href="#activation-and-scope" id="id7">Activation and scope</a></p></li>
+</ul>
+</nav>
+<p>The <em>FBar method</em> (also written <span class="math notranslate nohighlight">\(\bar{F}\)</span> method), introduced by
+de Souza Neto et al. <span class="bibtex-citation" id="id1">[<a class="reference internal" href="../index.html#id4" title="E. A. de Souza Neto, D. Perić, M. Dutko, and D. R. J. Owen. Design of simple low order finite elements for large strain analysis of nearly incompressible solids. International Journal of Solids and Structures, 33(20):3277–3296, 1996. URL: https://www.sciencedirect.com/science/article/pii/0020768395002596 (visited on 2026-03-20), doi:10.1016/0020-7683(95)00259-6.">dSNPDO96</a>]</span>, cures volumetric
+locking in low-order displacement finite elements for large-strain
+analysis of nearly incompressible solids. It belongs to the family of
+<em>assumed/mean gradient</em> methods: the constitutive law is no longer
+integrated with the local deformation gradient <span class="math notranslate nohighlight">\(\boldsymbol{F}\)</span>,
+but with a modified gradient <span class="math notranslate nohighlight">\(\bar{\boldsymbol{F}}\)</span> that preserves
+the local distortional response of the element while forcing its
+volumetric response to follow the element-averaged volume ratio. This
+page describes the algorithm as implemented in MFEM-MGIS; the usage of
+this regularization is described in the user guide, see
+<a class="reference internal" href="../user_guide/behaviour_integrators.html#mfem-mgis-fbar-formulations"><span class="std std-ref">FBar formulations</span></a>.</p>
+<section id="element-mean-bar-gradient">
+<h2>Element-mean (“bar”) gradient<a class="headerlink" href="#element-mean-bar-gradient" title="Link to this heading"></a></h2>
+<p>For each element two deformation gradients are built from the same
+nodal displacements <span class="math notranslate nohighlight">\(\boldsymbol{u}_e\)</span> and a prescribed
+macroscopic deformation gradient
+<span class="math notranslate nohighlight">\(\bar{\boldsymbol{F}}_{\mathrm{macro}}\)</span> (the identity by default;
+it can be set to a non-trivial value for periodic homogenization):</p>
+<ul>
+<li><p>the <strong>local</strong> gradient at each integration point,</p>
+<div class="math notranslate nohighlight">
+\[\boldsymbol{F}(\boldsymbol{x}_{ip})
+  = \bar{\boldsymbol{F}}_{\mathrm{macro}}
+    + \sum_j \boldsymbol{u}_j \otimes \nabla N_j(\boldsymbol{x}_{ip})\]</div>
+</li>
+<li><p>the <strong>element-mean</strong> gradient, i.e. the volume average over the
+element domain <span class="math notranslate nohighlight">\(\Omega_e\)</span>,</p>
+<div class="math notranslate nohighlight">
+\[\boldsymbol{F}_0
+  = \frac{1}{V_e}\int_{\Omega_e} \boldsymbol{F}\,\mathrm{d}V\]</div>
+</li>
+</ul>
+<p>(In the implementation the mean is evaluated at the element centroid.)
+Denote <span class="math notranslate nohighlight">\(J = \det\boldsymbol{F}\)</span> and
+<span class="math notranslate nohighlight">\(J_0 = \det\boldsymbol{F}_0\)</span>.</p>
+</section>
+<section id="regularized-bar-gradient">
+<h2>Regularized (bar) gradient<a class="headerlink" href="#regularized-bar-gradient" title="Link to this heading"></a></h2>
+<p>At each integration point the gradient fed to the constitutive law is</p>
+<div class="math notranslate nohighlight">
+\[\bar{\boldsymbol{F}} = \alpha\,\boldsymbol{F},
+\qquad
+\alpha = \left(\frac{J_0}{J}\right)^{1/n}\]</div>
+<p>where <span class="math notranslate nohighlight">\(n\)</span> is the dimension of the space in which the volume ratio
+is measured (<span class="math notranslate nohighlight">\(n = 2\)</span> in plane strain, <span class="math notranslate nohighlight">\(n = 3\)</span> in 3D and in
+axisymmetry). Two key properties follow directly:</p>
+<ul class="simple">
+<li><p><span class="math notranslate nohighlight">\(\det\bar{\boldsymbol{F}} = \alpha^{\,n} J = J_0\)</span>: the
+<strong>volume ratio is replaced, everywhere in the element, by the
+element-averaged one</strong>;</p></li>
+<li><p>with the multiplicative volumetric–deviatoric split
+<span class="math notranslate nohighlight">\(\boldsymbol{F} = J^{1/n}\hat{\boldsymbol{F}}\)</span>
+(<span class="math notranslate nohighlight">\(\det\hat{\boldsymbol{F}} = 1\)</span>), one has
+<span class="math notranslate nohighlight">\(\bar{\boldsymbol{F}} = J_0^{1/n}\hat{\boldsymbol{F}}\)</span>: the
+<strong>deviatoric (distortional) part is preserved exactly</strong>.</p></li>
+</ul>
+<p>The element therefore keeps its local shear behaviour, while its
+volumetric stiffening is governed by the mean gradient — which is what
+removes pressure locking. The operation is strictly element-wise: the
+average involves only the nodes of the element itself.</p>
+</section>
+<section id="constitutive-integration-and-material-frame">
+<h2>Constitutive integration and material frame<a class="headerlink" href="#constitutive-integration-and-material-frame" title="Link to this heading"></a></h2>
+<p>The MFront behaviour is integrated with <span class="math notranslate nohighlight">\(\bar{\boldsymbol{F}}\)</span> at
+each integration point, yielding the thermodynamic forces, the internal
+variables and the local tangent operator <span class="math notranslate nohighlight">\(K_b\)</span>. For
+<strong>orthotropic</strong> behaviours, <span class="math notranslate nohighlight">\(\bar{\boldsymbol{F}}\)</span> and
+<span class="math notranslate nohighlight">\(K_b\)</span> are rotated into the material frame by the rotation matrix
+<span class="math notranslate nohighlight">\(\boldsymbol{R}\)</span> (built from constant material axes or from a
+spatial field) before the integration, and the thermodynamic forces are
+rotated back to the global frame for the residual assembly. For
+<strong>isotropic</strong> behaviours the rotation is the identity.</p>
+</section>
+<section id="consistent-linearization">
+<h2>Consistent linearization<a class="headerlink" href="#consistent-linearization" title="Link to this heading"></a></h2>
+<p>Since <span class="math notranslate nohighlight">\(\bar{\boldsymbol{F}}\)</span> depends on the nodal displacements
+both directly (through <span class="math notranslate nohighlight">\(\boldsymbol{F}\)</span>) and indirectly (through
+<span class="math notranslate nohighlight">\(\boldsymbol{F}_0\)</span>), the exact tangent splits into two
+contributions. Using <span class="math notranslate nohighlight">\(\partial J/\partial \boldsymbol{F} =
+\operatorname{cof}\boldsymbol{F}\)</span> (the cofactor matrix), the derivative
+of <span class="math notranslate nohighlight">\(\alpha\)</span> reads</p>
+<div class="math notranslate nohighlight">
+\[\frac{\partial\alpha}{\partial \boldsymbol{F}}
+  = -\frac{\alpha}{nJ}\,\operatorname{cof}\boldsymbol{F},
+\qquad
+\frac{\partial\alpha}{\partial \boldsymbol{F}_0}
+  = \frac{\alpha}{nJ_0}\,\operatorname{cof}\boldsymbol{F}_0\]</div>
+<p>and the derivatives of the bar gradient are</p>
+<div class="math notranslate nohighlight">
+\[\frac{\partial\bar{\boldsymbol{F}}}{\partial \boldsymbol{F}}
+  = \alpha\,\boldsymbol{I}
+    + \boldsymbol{F}\otimes\frac{\partial\alpha}{\partial \boldsymbol{F}},
+\qquad
+\frac{\partial\bar{\boldsymbol{F}}}{\partial \boldsymbol{F}_0}
+  = \boldsymbol{F}\otimes\frac{\partial\alpha}{\partial \boldsymbol{F}_0}\]</div>
+<p>The element tangent matrix assembles, at each integration point of
+weight <span class="math notranslate nohighlight">\(w_{ip}\)</span>, the two contracted terms</p>
+<div class="math notranslate nohighlight">
+\[\boldsymbol{K}_e
+  = \sum_{ip} w_{ip}\left[
+      \nabla N \otimes
+      \left(K_b\,\frac{\partial\bar{\boldsymbol{F}}}{\partial \boldsymbol{F}_0}\right)\otimes \nabla N_0
+      \;+\;
+      \nabla N \otimes
+      \left(K_b\,\frac{\partial\bar{\boldsymbol{F}}}{\partial \boldsymbol{F}}\right)\otimes \nabla N
+    \right]\]</div>
+<p>where <span class="math notranslate nohighlight">\(\nabla N_0\)</span> are the shape-function gradients at the
+centroid (the dependence of <span class="math notranslate nohighlight">\(\boldsymbol{F}_0\)</span> on the
+displacements) and <span class="math notranslate nohighlight">\(K_b\)</span> is the local tangent in the frame in
+which the behaviour was integrated. Contrary to the standard
+integrators, the Jacobian therefore <strong>depends on the current solution</strong>
+through the mean-gradient term.</p>
+</section>
+<section id="plane-strain-variant">
+<h2>Plane-strain variant<a class="headerlink" href="#plane-strain-variant" title="Link to this heading"></a></h2>
+<p>In plane strain (<span class="math notranslate nohighlight">\(n = 2\)</span>), the out-of-plane component is held
+fixed at <span class="math notranslate nohighlight">\(\bar{F}_{33} = 1\)</span> rather than being scaled by
+<span class="math notranslate nohighlight">\(\alpha\)</span>, and the corresponding rows and columns of the two
+derivative blocks are patched accordingly (the off-diagonal out-of-plane
+entries are zeroed and the diagonal entry is set to one). This
+correction is empirical and is flagged as such in the source code
+(<code class="docutils literal notranslate"><span class="pre">FBarBehaviourIntegratorCRTPBase.ixx</span></code>).</p>
+</section>
+<section id="activation-and-scope">
+<h2>Activation and scope<a class="headerlink" href="#activation-and-scope" title="Link to this heading"></a></h2>
+<p>The FBar regularization is selected through the <code class="docutils literal notranslate"><span class="pre">Regularization</span></code>
+parameter of the <code class="code highlight c++ docutils literal highlight-c++"><span class="n">Mechanics</span></code> behaviour integrator:</p>
+<div class="highlight-c++ notranslate"><div class="highlight"><pre><span></span><span class="k">const</span><span class="w"> </span><span class="k">auto</span><span class="w"> </span><span class="n">fbar_parameters</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">dict</span><span class="p">{</span>
+<span class="w">    </span><span class="p">{</span><span class="s">"Regularization"</span><span class="p">,</span><span class="w"> </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">dict</span><span class="p">{{</span><span class="s">"FBar"</span><span class="p">,</span><span class="w"> </span><span class="n">mfem_mgis</span><span class="o">::</span><span class="n">Parameters</span><span class="p">{}}}}};</span>
+</pre></div>
+</div>
+<p>It is restricted to finite-strain behaviours, in plane strain, in 3D and
+in axisymmetry (never in plane stress), for isotropic and orthotropic
+symmetries, and requires MGIS to be built with TFEL support. In
+axisymmetry, the volume ratio which is replaced by the element-averaged
+one is the full three-dimensional volume ratio: it includes the
+circumferential stretch <span class="math notranslate nohighlight">\(1 + u_r/r\)</span> (<span class="math notranslate nohighlight">\(u_r\)</span> the radial
+displacement), hence the exponent <span class="math notranslate nohighlight">\(1/n\)</span> is <span class="math notranslate nohighlight">\(1/3\)</span>.</p>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="contact_friction.html" class="btn btn-neutral float-left" title="Unilateral contact and Coulomb friction" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="../commented_examples/index.html" class="btn btn-neutral float-right" title="Commented Examples" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2020-present, CEA.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>
