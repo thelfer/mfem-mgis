@@ -51,6 +51,9 @@ namespace mfem_mgis::unit_tests {
     const char* nonlinear_solver = "ConstrainedNewton";
     //! \brief enforcement strategy of the multi-point constraints
     const char* constraint_strategy = "Elimination";
+    //! \brief contact discretization of the rigid body unilateral contact
+    //! constraint: `NodeToSegment` (the default) or `Mortar`
+    const char* discretization = "NodeToSegment";
     //! \brief finite element order
     int order = 1;
     //! \brief serial if 0, parallel if 1
@@ -122,6 +125,9 @@ namespace mfem_mgis::unit_tests {
     args.AddOption(&params.constraint_strategy, "-cs", "--constraint-strategy",
                    "enforcement strategy of the multi-point constraints: "
                    "Elimination or LagrangeMultipliers");
+    args.AddOption(&params.discretization, "-d", "--contact-discretization",
+                   "contact discretization of the rigid body unilateral "
+                   "contact constraint: NodeToSegment or Mortar");
     args.AddOption(&params.order, "-o", "--order",
                    "Finite element order (polynomial degree).");
     args.AddOption(&params.parallel, "-p", "--parallel",

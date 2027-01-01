@@ -1789,7 +1789,176 @@ if(MFEM_MGIS_HAVE_TFEL)
                    "LagrangeMultipliers")
   set_property(TEST RigidBodyUnilateralContactTestLM
                PROPERTY DEPENDS BehaviourTest)
+  # RigidBodyUnilateralContactMortarTest executable: checks the mortar
+  # discretization of the unilateral contact constraint (issue #553) on the
+  # same flat punch case as RigidBodyUnilateralContactTest: the contact
+  # pressure is uniform on the contact patch, the mortar and the
+  # node-to-segment discretizations share the same analytical solution, and
+  # the recovered Lagrange multipliers are the positive weights conjugate to
+  # the integrated rows. The mortar discretization does not support parallel
+  # computations yet: none of the mortar tests below has a parallel variant
+  add_test_executable(RigidBodyUnilateralContactMortarTest)
+  set(RigidBodyUnilateralContactMortarTestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/mesh/fracture2d.msh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity)
+  add_test(NAME RigidBodyUnilateralContactMortarTest
+           COMMAND ./RigidBodyUnilateralContactMortarTest
+                   ${RigidBodyUnilateralContactMortarTestParameters}
+                   "--parallel" "0" "--linearsolver" "2")
+  set_property(TEST RigidBodyUnilateralContactMortarTest
+               PROPERTY DEPENDS BehaviourTest)
+  add_test(NAME RigidBodyUnilateralContactMortarTestLM
+           COMMAND ./RigidBodyUnilateralContactMortarTest
+                   ${RigidBodyUnilateralContactMortarTestParameters}
+                   "--parallel" "0" "--linearsolver" "2" "--nonlinear-solver"
+                   "ConstrainedNewton" "--constraint-strategy"
+                   "LagrangeMultipliers")
+  set_property(TEST RigidBodyUnilateralContactMortarTestLM
+               PROPERTY DEPENDS BehaviourTest)
+  # RigidBodyUnilateralContactMortarTestP: parallel variant of the flat punch
+  # test (issue #553): the contact boundary is split over the two processes,
+  # so that the mortar rows of the nodes close to the partition carry columns
+  # owned by the other process and are emitted as global rows, see
+  # AbstractConstraint::getGlobalRows. The Lagrange multiplier strategy is
+  # required, and the coupled KKT system is solved by the MUMPS direct solver,
+  # the hypre Krylov solvers being unusable with multiplier constraints, see
+  # issue #592
+  add_test(NAME RigidBodyUnilateralContactMortarTestP
+           COMMAND mpirun -n 2 ./RigidBodyUnilateralContactMortarTest
+                   ${RigidBodyUnilateralContactMortarTestParameters}
+                   "--parallel" "1" "--linearsolver" "3" "--nonlinear-solver"
+                   "ConstrainedNewton" "--constraint-strategy"
+                   "LagrangeMultipliers")
+  set_property(TEST RigidBodyUnilateralContactMortarTestP
+               PROPERTY DEPENDS BehaviourTest)
+  # RigidBodyUnilateralContactMortarTestEliminationP: parallel variant of the
+  # flat punch test under the elimination strategy (issue #641): the contact
+  # boundary is split over the two processes and the biorthogonality
+  # condition collapses the mortar rows of the flat punch to the degrees of
+  # freedom of their own node, so that the rows remain processor-local and
+  # the elimination projection is local, see rebuildExposedData. The reduced
+  # system is symmetric positive definite: it is solved by the hypre PCG
+  # solver preconditioned by BoomerAMG, as in
+  # RigidBodyCoulombFrictionTestEliminationP. The rows whose columns span
+  # several processes would be global rows, which are rejected under the
+  # elimination strategy, see ConstraintEnforcement::build: the curved patch
+  # test is left to the Lagrange multiplier strategy
+  add_test(NAME RigidBodyUnilateralContactMortarTestEliminationP
+           COMMAND mpirun -n 2 ./RigidBodyUnilateralContactMortarTest
+                   ${RigidBodyUnilateralContactMortarTestParameters}
+                   "--parallel" "1" "--linearsolver" "7" "--constraint-strategy"
+                   "Elimination")
+  set_property(TEST RigidBodyUnilateralContactMortarTestEliminationP
+               PROPERTY DEPENDS BehaviourTest)
+  # RigidBodyUnilateralContactMortarSecondOrderTest: second-order variant of
+  # RigidBodyUnilateralContactMortarTest: the dual basis is quadratic on the
+  # contact elements, as described in Popp et al., SIAM J. Sci. Comput., 2012.
+  # The analytical solution is linear, hence exact for any order
+  add_test(NAME RigidBodyUnilateralContactMortarSecondOrderTest
+           COMMAND ./RigidBodyUnilateralContactMortarTest
+                   ${RigidBodyUnilateralContactMortarTestParameters}
+                   "--parallel" "0" "--linearsolver" "2" "--order" "2")
+  set_property(TEST RigidBodyUnilateralContactMortarSecondOrderTest
+               PROPERTY DEPENDS BehaviourTest)
+  # RigidBodyUnilateralContactMortarHertzTest executable: checks the mortar
+  # discretization of the unilateral contact constraint on a curved rigid
+  # body (issue #553): the circular indenter of the Hertz test presses on the
+  # top boundary of an elastic block. The contact normal varies across the
+  # contact patch, hence the mortar rows are genuinely coupled: the test
+  # checks that the constrained resolution converges, that the contact patch
+  # emerges around the indenter axis and that the contact multipliers are
+  # non negative. The mesh is the mesh of the Hertz test
+  add_test_executable(RigidBodyUnilateralContactMortarHertzTest)
+  set(RigidBodyUnilateralContactMortarHertzTestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/mechanics/hertz2d.msh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity)
+  add_test(NAME RigidBodyUnilateralContactMortarHertzTest
+           COMMAND ./RigidBodyUnilateralContactMortarHertzTest
+                   ${RigidBodyUnilateralContactMortarHertzTestParameters}
+                   "--parallel" "0" "--linearsolver" "2")
+  set_property(TEST RigidBodyUnilateralContactMortarHertzTest
+               PROPERTY DEPENDS BehaviourTest)
+  add_test(NAME RigidBodyUnilateralContactMortarHertzTestLM
+           COMMAND ./RigidBodyUnilateralContactMortarHertzTest
+                   ${RigidBodyUnilateralContactMortarHertzTestParameters}
+                   "--parallel" "0" "--linearsolver" "2" "--nonlinear-solver"
+                   "ConstrainedNewton" "--constraint-strategy"
+                   "LagrangeMultipliers")
+  set_property(TEST RigidBodyUnilateralContactMortarHertzTestLM
+               PROPERTY DEPENDS BehaviourTest)
+  # RigidBodyUnilateralContactMortarHertzTestP: parallel variant of the curved
+  # patch test (issue #553): the contact patch and the symmetry cut are split
+  # over the two processes, so that the mortar rows are genuinely coupled
+  # across the processes and the row acting partially on the symmetry cut is
+  # folded into its right-hand side, the essential degrees of freedom being
+  # gathered from the process owning them. The Lagrange multiplier strategy is
+  # required and the coupled KKT system is solved by MUMPS, see issue #592
+  add_test(NAME RigidBodyUnilateralContactMortarHertzTestP
+           COMMAND mpirun -n 2 ./RigidBodyUnilateralContactMortarHertzTest
+                   ${RigidBodyUnilateralContactMortarHertzTestParameters}
+                   "--parallel" "1" "--linearsolver" "3" "--nonlinear-solver"
+                   "ConstrainedNewton" "--constraint-strategy"
+                   "LagrangeMultipliers")
+  set_property(TEST RigidBodyUnilateralContactMortarHertzTestP
+               PROPERTY DEPENDS BehaviourTest)
+  # RigidBodyUnilateralContactMortarFrictionTest executable: checks the
+  # friction of the mortar discretization of the unilateral contact constraint
+  # (issue #553): the case of RigidBodyCoulombFrictionTest in two dimensions,
+  # an elastic block pressed on a flat rigid plane and sheared until it slips.
+  # For the flat plane and the linear elements, the contact normal is constant
+  # over each contact element: the biorthogonality condition collapses the
+  # mortar rows to the nodal rows of the node-to-segment discretization, and
+  # the two discretizations solve the same problem. The test compares the
+  # displacements and the contact reactions of the node-to-segment reference
+  # and of the mortar runs, with the augmented Lagrangian friction, the
+  # interior point friction and the elimination strategy, and checks that the
+  # friction is engaged and the normal multipliers are non negative. The test
+  # builds its own 8 x 8 mesh: the mesh parameter only satisfies the test
+  # command line. The interior point run is sequential only: the parallel
+  # friction is the augmented Lagrangian one, see issue #640
+  add_test_executable(RigidBodyUnilateralContactMortarFrictionTest)
+  set(RigidBodyUnilateralContactMortarFrictionTestParameters
+      "--mesh"
+      "${CMAKE_CURRENT_SOURCE_DIR}/mesh/fracture2d.msh"
+      "--library"
+      "$<TARGET_FILE:BehaviourTest>"
+      "--behaviour"
+      IsotropicLinearElasticity)
+  add_test(NAME RigidBodyUnilateralContactMortarFrictionTest
+           COMMAND ./RigidBodyUnilateralContactMortarFrictionTest
+                   ${RigidBodyUnilateralContactMortarFrictionTestParameters}
+                   "--parallel" "0" "--linearsolver" "2")
+  set_property(TEST RigidBodyUnilateralContactMortarFrictionTest
+               PROPERTY DEPENDS BehaviourTest)
   if(MFEM_USE_MPI)
+    # RigidBodyUnilateralContactMortarFrictionTestP: parallel variant of the
+    # mortar friction test (issue #640): the elements of the 8 x 8 mesh are
+    # distributed in a cyclic way over the two processes, so that the contact
+    # boundary is split over the processes and the tangential rows of the
+    # nodes close to the partition integrate contact elements owned by the
+    # other process: their reference state is gathered, and for the flat
+    # plane the tangential rows remain processor-local, see issue #640. The
+    # Lagrange multiplier strategy is required and the coupled KKT system is
+    # solved by the unsymmetric MUMPS solver, the friction coupling making
+    # the system unsymmetric, as in RigidBodyCoulombFrictionTestP. The
+    # interior point run is left out of this variant, see issue #640, and
+    # the elimination run exercises the parallel elimination of the mortar
+    # rows on the flat patch, see issue #641
+    add_test(NAME RigidBodyUnilateralContactMortarFrictionTestP
+             COMMAND mpirun -n 2
+                     ./RigidBodyUnilateralContactMortarFrictionTest
+                     ${RigidBodyUnilateralContactMortarFrictionTestParameters}
+                     "--parallel" "1" "--linearsolver" "6")
+    set_property(TEST RigidBodyUnilateralContactMortarFrictionTestP
+                 PROPERTY DEPENDS BehaviourTest)
     add_test(NAME RigidBodyUnilateralContactTestP
              COMMAND mpirun -n 2 ./RigidBodyUnilateralContactTest
                      ${RigidBodyUnilateralContactTestParameters} "--parallel"
@@ -1967,6 +2136,20 @@ if(MFEM_MGIS_HAVE_TFEL)
   set_property(TEST Cast3MCoulomb3DTest PROPERTY DEPENDS BehaviourTest)
   set_property(TEST Cast3MCoulomb3DTest PROPERTY TIMEOUT 5400)
   set_property(TEST Cast3MCoulomb3DTest PROPERTY LABELS "stress;heavy")
+  # Cast3MCoulomb3DTestMortar: the same benchmark with the mortar
+  # discretization of the contact constraint (issue #639): the floor is a
+  # plane, the contact normal is constant over the contact elements and the
+  # biorthogonality condition collapses the mortar rows to the nodal rows of
+  # the node-to-segment discretization. The reactions recorded from Cast3M
+  # must be reproduced
+  add_test(NAME Cast3MCoulomb3DTestMortar
+           COMMAND ./Cast3MCoulomb3DTest
+                   ${Cast3MCoulomb3DTestParameters} "--parallel" "0"
+                   "--linearsolver" "2" "--constraint-strategy"
+                   "LagrangeMultipliers" "--contact-discretization" "Mortar")
+  set_property(TEST Cast3MCoulomb3DTestMortar PROPERTY DEPENDS BehaviourTest)
+  set_property(TEST Cast3MCoulomb3DTestMortar PROPERTY TIMEOUT 5400)
+  set_property(TEST Cast3MCoulomb3DTestMortar PROPERTY LABELS "stress;heavy")
   # Cast3MCoulomb3DTestIPM: the Cast3M Coulomb3D benchmark in the interior
   # point resolution of the Coulomb friction law (issue #599): the friction
   # forces are the unknowns of
@@ -2145,6 +2328,18 @@ if(MFEM_MGIS_HAVE_TFEL)
                    "--length-elements" "60" "--height-elements" "5"
                    ${SSNP157RollerOnRubberTestParameters})
   set_property(TEST SSNP157RollerOnRubberTest PROPERTY DEPENDS BehaviourTest)
+  # SSNP157RollerOnRubberTestMortar: the same benchmark with the mortar
+  # discretization of the contact constraint (issue #639): the contact patch
+  # is curved, the roller being a circle, and the friction state converges
+  # on it in sequential computations, see issue #553. The NAFEMS reference
+  # must be reproduced within the coarse-mesh tolerance
+  add_test(NAME SSNP157RollerOnRubberTestMortar
+           COMMAND ./SSNP157RollerOnRubberTest
+                   "--length-elements" "60" "--height-elements" "5"
+                   ${SSNP157RollerOnRubberTestParameters}
+                   "--contact-discretization" "Mortar")
+  set_property(TEST SSNP157RollerOnRubberTestMortar
+               PROPERTY DEPENDS BehaviourTest)
   add_test(NAME SSNP157RollerOnRubberTestFine
            COMMAND ./SSNP157RollerOnRubberTest
                    "--length-elements" "120" "--height-elements" "10"
@@ -2562,17 +2757,30 @@ if(MFEM_MGIS_HAVE_TFEL)
   # punch) is in the stress tier
   add_test_executable(SSNP155SheetFormingTest)
   add_test(NAME SSNP155SheetFormingTest
-           COMMAND ./SSNP155SheetFormingTest "$<TARGET_FILE:BehaviourTest>")
+           COMMAND ./SSNP155SheetFormingTest "--library"
+                   "$<TARGET_FILE:BehaviourTest>")
   set_property(TEST SSNP155SheetFormingTest PROPERTY DEPENDS BehaviourTest)
   # 55.6 s on the reference machine: standard category
   set_property(TEST SSNP155SheetFormingTest PROPERTY LABELS standard)
   add_test(NAME SSNP155SheetFormingTestComplete
-           COMMAND ./SSNP155SheetFormingTest "$<TARGET_FILE:BehaviourTest>"
-                   "complete")
+           COMMAND ./SSNP155SheetFormingTest "--library"
+                   "$<TARGET_FILE:BehaviourTest>" "--complete")
   set_property(TEST SSNP155SheetFormingTestComplete
                PROPERTY DEPENDS BehaviourTest)
   set_property(TEST SSNP155SheetFormingTestComplete PROPERTY TIMEOUT 5400)
   set_property(TEST SSNP155SheetFormingTestComplete PROPERTY LABELS "stress;heavy")
+  # SSNP155SheetFormingTestMortar: the same benchmark with the mortar
+  # discretization of the contact constraints (issue #639): the mortar rows
+  # are integrated over the contact elements of the sheet, against the
+  # analytic punch and die, and the NAFEMS reference is reproduced
+  add_test(NAME SSNP155SheetFormingTestMortar
+           COMMAND ./SSNP155SheetFormingTest "--library"
+                   "$<TARGET_FILE:BehaviourTest>" "--contact-discretization"
+                   "Mortar")
+  set_property(TEST SSNP155SheetFormingTestMortar
+               PROPERTY DEPENDS BehaviourTest)
+  # comparable to the node-to-segment benchmark: standard category
+  set_property(TEST SSNP155SheetFormingTestMortar PROPERTY LABELS standard)
 
   # RigidBodyUnilateralContactCurvatureTest executable: verifies the curvature
   # term of the KKT tangent of the unilateral contact constraint with an

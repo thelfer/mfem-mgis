@@ -13,8 +13,11 @@
 
 #include <functional>
 #include <limits>
+#include <map>
 #include <memory>
 #include <optional>
+#include <string>
+#include <utility>
 #include <vector>
 #include <mfem/linalg/sparsemat.hpp>
 #include <mfem/linalg/vector.hpp>
@@ -29,6 +32,10 @@
 namespace mfem {
   // forward declaration: the linear solver is passed by reference
   class Solver;
+  // forward declarations: the reference data of a mortar contact element is
+  // built from the boundary element transformation and trace finite element
+  class ElementTransformation;
+  class FiniteElement;
 }  // namespace mfem
 
 namespace mfem_mgis {
@@ -105,6 +112,73 @@ namespace mfem_mgis {
    * until the nodes lie on the rigid body outer surface. If `lambda_i` is the
    * multiplier of an active row, the contact force on the node is
    * `h_i lambda_i`.
+   *
+   * The contact can be discretized by a mortar method instead of the
+   * node-to-segment collocation described above, with the `Discretization`
+   * parameter or the `setDiscretization` method: the no-penetration
+   * condition is then enforced weakly, the gap being integrated over the
+   * boundary elements of the contacted boundary against piecewise smooth
+   * dual Lagrange multiplier shape functions, which yields smooth contact
+   * pressures and passes the contact patch tests, see issue #553. The
+   * multiplier of a contact node is no longer the nodal contact force
+   * divided by the boundary element scale of the node: it is the weight
+   * conjugate to the integrated row, the force carried by a node being
+   * `lambda_i w_i`, `w_i` the nodal weight of the dual basis, the sum of the
+   * integrals of the primal shape functions of the node over the contact
+   * elements. The dual basis is built element-wise from the biorthogonality
+   * condition `int Phi_i N_j = delta_ij int N_j`, as described in
+   * Popp, Wohlmuth, Gee and Wall, "Dual quadratic mortar finite element
+   * methods for 3D finite deformation contact", SIAM J. Sci. Comput., 2012,
+   * and in the dual mortar report of the bibliography. Friction is resolved
+   * by the augmented Lagrangian and the interior point friction methods: the
+   * Coulomb bound reads the normal force carried by the node. The tangential
+   * rows are integrated over the contact elements containing the node, like
+   * the normal rows, see computeMortarTangentRows: they are the weak
+   * tangential condition of the mortar discretization, exact when the
+   * contact normal is constant over the contact elements, i.e. identical to
+   * the node-based tangential rows of the node-to-segment discretization for
+   * the linear elements. The friction law is validated on contact patches
+   * whose normal is locally constant, e.g. a flat punch, and on curved
+   * contact patches in sequential computations: a tangential direction
+   * acting (nearly) wholly on the essential degrees of freedom, e.g. the
+   * tangential direction of a node of a symmetry plane whose tangent lies
+   * along the cut, is withheld, its friction force being the reaction of
+   * the boundary condition, and the folded remnants of such rows are not
+   * exposed, since they would be numerically degenerate constraint rows,
+   * see rebuildExposedData and issue #553. In parallel computations, the
+   * friction law is not run on curved contact patches: the friction state
+   * reads the multipliers of the processor-local rows, and the normal rows
+   * with remote columns on a curved patch are global rows. The reduced
+   * SOCCP of the `InteriorPointContact` method, which models a gap
+   * collocated at each node, is rejected with the mortar discretization.
+   * The mortar discretization is available in parallel computations as
+   * well, restricted there to the finite strain hypothesis: the rows
+   * whose columns span several processes are emitted as global rows, see
+   * AbstractConstraint::getGlobalRows, which are supported only by the
+   * Lagrange multiplier strategy, see ConstraintEnforcement::build and
+   * issue #572. Both enforcement strategies are validated in parallel
+   * computations on contact patches whose normal is locally constant: the
+   * biorthogonality condition collapses the normal and the tangential rows
+   * to the degrees of freedom of their own node, so that the rows of a flat
+   * contact patch remain processor-local, see rebuildExposedData. The
+   * Coulomb friction law is supported in parallel computations: the
+   * reference state of the contact nodes is gathered across the processes,
+   * see issue #640.
+   *
+   * \warning the mortar rows act on the degrees of freedom of all the nodes
+   * of the contact elements containing the node of the row: a contact
+   * boundary which meets a boundary handled by Dirichlet boundary conditions
+   * makes the rows act partially on essential degrees of freedom. The rows
+   * are then folded: the columns acting on the essential degrees of freedom,
+   * whose displacements are imposed, are removed from the exposed rows and
+   * their action at the current estimate of the unknowns is subtracted from
+   * the right-hand side of the exposed rows, the contact force on an
+   * essential degree of freedom being the boundary reaction, see
+   * `notifyEssentialContactDofs`. A row acting wholly on them is withheld,
+   * as for the node-to-segment rows. The coupled rows also require the
+   * blocks of the exposed rows to be the connected components of the active
+   * rows sharing a contact element, which the mortar discretization builds,
+   * see `rebuildExposedData`
    *
    * Coulomb friction is selected by the optional `FrictionModel` parameter.
    * The friction law is the augmented Lagrangian law of the stabilized
@@ -228,6 +302,10 @@ namespace mfem_mgis {
      * `defineRigidBodyOuterSurface` before the constraint is added to the
      * problem, else a failure is registered when the constraint values are
      * updated
+     * \note the mortar contact elements are built here, from the reference
+     * geometry, whatever the contact discretization: they are used by the
+     * mortar discretization selected with `setDiscretization`, see issue
+     * #553
      */
     RigidBodyUnilateralContact(const FiniteElementDiscretization& fed,
                                std::vector<size_type> boundary_attributes);
@@ -280,11 +358,17 @@ namespace mfem_mgis {
      * when the parameter is absent
      * - `Strategy`: enforcement strategy, `Elimination` (the default) or
      * `LagrangeMultipliers`, see `AbstractConstraint::getStrategy`.
+     * - `Discretization` (optional): the contact discretization,
+     * `NodeToSegment` by default or `Mortar`, see the class documentation and
+     * `setDiscretization`. The mortar discretization is rejected with the
+     * `InteriorPointContact` friction resolution method and is restricted in
+     * parallel computations, see `setDiscretization`
      * \warning an exception is thrown if the `Body` parameter is missing, if
      * it is neither a dictionary nor a string, if the rigid body cannot be
      * built or found in the mesh discretization, if its spatial dimension
      * differs from the spatial dimension of the mesh, if no boundary is
-     * selected, or if the `FrictionModel` parameter is invalid
+     * selected, if the `FrictionModel` parameter is invalid, or if the
+     * discretization parameters are inconsistent
      * \note the rigid body built by an implicit surface depending on the
      * coordinates cannot be described by the parameters of the
      * ConstraintFactory; it shall be defined with `defineRigidBody` or
@@ -372,6 +456,62 @@ namespace mfem_mgis {
      */
     void setSmallStrainHypothesis(const bool b);
     /*!
+     * \brief set the contact discretization
+     * \param[in] d: the discretization, `NodeToSegment` (the default) or
+     * `Mortar`, the value of the `Discretization` parameter of the constructor
+     * taking the parameters of the constraint
+     * \note this method shall be called before the rigid body is defined and
+     * before the constraint is added to the problem
+     * \warning an exception is thrown if `d` is neither `NodeToSegment` nor
+     * `Mortar`, if the rigid body has already been defined, the candidate
+     * rows being built with it, or if the friction resolution method is
+     * `InteriorPointContact`, the reduced SOCCP of which models a gap
+     * collocated at each node, see issue #553
+     * \note in parallel computations, the mortar discretization is restricted
+     * to the finite strain hypothesis: building the candidate rows fails
+     * otherwise, see issue #553. The friction law is not run on curved
+     * contact patches in parallel computations, see the class documentation,
+     * and the rows whose columns span several processes are supported only
+     * by the Lagrange multiplier strategy, see issue #641
+     * \see getDiscretization
+     */
+    void setDiscretization(const std::string& d);
+    /*!
+     * \brief get the contact discretization
+     * \return `NodeToSegment` (the default) or `Mortar`, see
+     * `setDiscretization`
+     */
+    [[nodiscard]] const std::string& getDiscretization() const noexcept {
+      return this->discretization;
+    }
+    /*!
+     * \brief returns true if the contact is discretized by the mortar method
+     * \return true if `getDiscretization` returns `Mortar`
+     */
+    [[nodiscard]] bool isMortar() const noexcept {
+      return this->discretization == mortar_discretization_name;
+    }
+    /*!
+     * \brief scale of each candidate row, in the order of the candidate rows
+     * \return the scales: under the node-to-segment discretization, the norm
+     * of the boundary normal row of the node, i.e. the boundary element scale
+     * `h_i`; under the mortar discretization, the nodal weight `w_i` of the
+     * dual basis, the sum of the integrals of the primal shape functions of
+     * the node over the contact elements, see `buildMortarContactElements`
+     * \note the normal contact force carried by the node of a candidate row
+     * is the product of its multiplier by this scale, for a contact normal
+     * which is locally constant: the multiplier conjugate to an exposed row
+     * is the force recovered by
+     * `ConstrainedNewtonSolver::getLagrangeMultipliers`, divided by the norm of
+     * the exposed row, which is this scale under the node-to-segment
+     * discretization and the norm of the integrated row under the mortar
+     * discretization
+     * \see computeContactReaction
+     */
+    [[nodiscard]] const std::vector<real>& getRowScales() const noexcept {
+      return this->row_scales;
+    }
+    /*!
      * \brief set the friction model of the contact
      * \param[in, out] ctx: execution context
      * \param[in] fm: the friction model, a dictionary with a single entry,
@@ -450,6 +590,22 @@ namespace mfem_mgis {
     const mfem::SparseMatrix& getConstraintMatrix() const noexcept override;
     const mfem::Array<int>& getRowStarts() const noexcept override;
     const mfem::Vector& getConstraintRHS() const noexcept override;
+    /*!
+     * \return the global rows of the mortar discretization in parallel
+     * computations, or a null optional reference: a mortar row whose columns
+     * span several processes cannot be processor-local, see
+     * AbstractConstraint::getGlobalRows. The rows are emitted on the process
+     * owning their node and their columns are numbered in the global true
+     * degrees of freedom. In sequential computations and under the
+     * node-to-segment discretization, no global row is emitted
+     * \see getGlobalRowsRHS
+     */
+    OptionalReference<const mfem::SparseMatrix> getGlobalRows()
+        const noexcept override;
+    /*!
+     * \return the right-hand side of the global rows, see getGlobalRows
+     */
+    const mfem::Vector& getGlobalRowsRHS() const noexcept override;
     bool isUnilateral() const noexcept override;
     OptionalReference<const mfem::SparseMatrix> getCandidateConstraintMatrix()
         const noexcept override;
@@ -572,7 +728,12 @@ namespace mfem_mgis {
     /*!
      * \brief index of the first exposed tangential row of each candidate row,
      * or -1: a sticking active node exposes `mesh_dimension - 1` contiguous
-     * tangential rows after its normal row, see rebuildExposedData
+     * tangential rows after its normal row, see rebuildExposedData. In
+     * parallel computations of the mortar discretization, a tangential row
+     * whose columns span several processes is emitted as a global row, which
+     * has no processor-local index: the tangential rows of a node are no
+     * longer contiguous then, see exposed_tangent_row_ids, getExposedTangentRow
+     * and issue #640
      * \return the mapping from the candidate rows to the first exposed
      * tangential row
      * \see getExposedNormalRows
@@ -722,9 +883,14 @@ namespace mfem_mgis {
      * \note a candidate row whose acting columns are all essential is
      * withheld from the exposed rows: it is wholly determined by the
      * Dirichlet boundary conditions and the enforcement rejects multiplier
-     * rows acting on them. A node whose slip is prescribed has then no
-     * tangential row: its friction force is the boundary reaction, stripped
-     * from the essential degrees of freedom of the residual, see
+     * rows acting on them. A row acting partially on them is folded: its
+     * essential columns are removed from the exposed row and their action at
+     * the last estimate of the unknowns is subtracted from its right-hand
+     * side, the contact force on an essential degree of freedom being the
+     * boundary reaction, see rebuildExposedData. A node whose slip is
+     * prescribed has then no tangential row in the withheld direction: its
+     * friction force is the boundary reaction, stripped from the essential
+     * degrees of freedom of the residual, see
      * ConstrainedNewtonSolver::computeResidual. The tangential rows of a
      * node are exposed all-or-nothing: the consumers read them as a
      * contiguous family of `mesh_dimension - 1` rows
@@ -941,6 +1107,128 @@ namespace mfem_mgis {
 
    private:
     /*!
+     * \brief a contact element of the mortar discretization
+     *
+     * The mortar discretization integrates the contact constraints over the
+     * boundary elements of the contacted boundary, the slave surface, instead
+     * of collocation at the boundary nodes: each boundary element carries the
+     * local data of the dual mortar formulation, see the class documentation
+     * and issue #553. The element-local primal mass matrix `M_e` and the
+     * diagonal matrix `D_e` of the integrals of the primal shape functions
+     * give the element-local dual basis transformation `A_e = D_e M_e^{-1}`,
+     * which realizes the biorthogonality condition
+     * `int Phi_i N_j = delta_ij int N_j` on the element: the dual shape
+     * functions `Phi_i = sum_k A_ik N_k` are discontinuous across the
+     * elements and each node of the contact boundary carries one multiplier,
+     * as in the node-to-segment discretization. The data are fixed by the
+     * reference geometry: the dual basis and the quadrature are built once,
+     * in the reference configuration, and the normal and the gap of the
+     * quadrature points are refreshed by the constraint under the finite
+     * strain hypothesis, like the node-to-segment normals
+     */
+    struct MortarContactElement {
+      //! \brief index of the boundary element in the mesh
+      int bdr_index;
+      //! \brief orientation factor `sigma_e` of the element: the normal of
+      //! the rigid body outer surface at the quadrature points is oriented
+      //! as `sigma_e n / |n|`, with the same convention as the orientation
+      //! factors of the node-to-segment rows, see `buildCandidateRows`
+      real sigma;
+      //! \brief true degrees of freedom of the element nodes, ordered by
+      //! node then by component. In parallel computations they are numbered
+      //! in the global true degree of freedom numbering, the prefix sum of
+      //! the local true sizes in process order: a degree of freedom owned by
+      //! the process is local to it, the others are remote, see
+      //! syncMortarRemoteData. In sequential computations the global and the
+      //! local numberings are merged
+      std::vector<std::vector<int>> dofs;
+      //! \brief candidate rows of the element nodes, in the node order: one
+      //! multiplier per node, as in the node-to-segment discretization
+      std::vector<int> rows;
+      //! \brief reference positions of the quadrature points
+      std::vector<mfem::Vector> quadrature_points;
+      //! \brief quadrature weights: the rule weights times the Jacobian
+      //! determinants of the boundary element transformation at the
+      //! quadrature points, i.e. the reference surface measures
+      std::vector<real> quadrature_weights;
+      //! \brief values of the primal shape functions at the quadrature
+      //! points, `shape(q n_e + j) = N_j(xi_q)`, ordered by quadrature point
+      //! then by node
+      std::vector<real> shape;
+      //! \brief element-local dual basis transformation `A_e`,
+      //! `transformation(i n_e + k) = A_ik`, row-major
+      std::vector<real> transformation;
+      //! \brief values of the dual shape functions at the quadrature
+      //! points, `dual_shape(i n_q + q) = Phi_i(xi_q) = sum_k A_ik
+      //! N_k(xi_q)`: they are fixed by the reference geometry, as the
+      //! transformation
+      std::vector<real> dual_shape;
+      //! \brief integrals of the primal shape functions over the element,
+      //! `shape_integrals(j) = int_e N_j dA`: they give the diagonal of
+      //! `D_e` and the nodal weights of the dual basis
+      std::vector<real> shape_integrals;
+      //! \brief normals of the rigid body outer surface at the quadrature
+      //! points, oriented as `sigma_e n / |n|`: they are refreshed at the
+      //! deformed position of the quadrature points under the finite strain
+      //! hypothesis, the previous values being kept where the normal of the
+      //! body is undefined, as for the node-to-segment normals
+      std::vector<mfem::Vector> quadrature_normals;
+    };
+    /*!
+     * \brief the tangential rows of a sticking node of the mortar
+     * discretization
+     *
+     * The tangential rows of the mortar discretization are integrated over
+     * the contact elements containing the node, like the normal rows: the row
+     * of the tangent direction `kappa` of the node `i` reads
+     * `int Gamma Phi_i t_kappa . u_h dA`, `t_kappa` being the tangent basis
+     * of the contact plane at the quadrature points, built from the oriented
+     * normal of the rigid body outer surface there. The row enforces the
+     * vanishing of the weighted slip since the beginning of the time step for
+     * the node which sticks: it is the weak tangential condition of the
+     * mortar discretization, exact for a contact normal which is constant
+     * over the contact elements, i.e. identical to the node-based tangential
+     * rows of the node-to-segment discretization for the linear elements.
+     * The columns acting on the essential degrees of freedom are folded into
+     * the right-hand side, as for the normal rows, see `rebuildExposedData`
+     */
+    struct MortarTangentRow {
+      //! \brief entries of the row on the free degrees of freedom, ordered by
+      //! column: `entries[j].first` is the column and `entries[j].second` the
+      //! entry. The row is withheld when it is empty: it acts wholly on the
+      //! essential degrees of freedom, whose displacement is imposed
+      std::vector<std::pair<int, real>> entries;
+      //! \brief right-hand side of the row: the weighted tangential
+      //! displacement at the beginning of the time step. In sequential
+      //! computations it is folded: the action of the row on the essential
+      //! degrees of freedom at the last estimate of the unknowns is
+      //! subtracted. In parallel computations the folding is achieved by
+      //! rebuildExposedData, which owns the gathered essential degrees of
+      //! freedom, see issue #640
+      real rhs = 0.0;
+      //! \brief magnitude of the row before the folding of the essential
+      //! columns: the largest absolute entry over all the columns, including
+      //! the essential ones. It measures the strength of the row, and the
+      //! folded row is compared to it to detect the tangential directions
+      //! which act (nearly) wholly on the essential degrees of freedom, see
+      //! rebuildExposedData and issue #553
+      real scale = 0.0;
+    };
+    /*!
+     * \brief compute the integrated tangential rows of the sticking active
+     * candidate rows of the mortar discretization
+     * \param[out] rows_out: per candidate row, per tangent direction: the
+     * integrated row. The rows of the nodes which are not active or which do
+     * not stick are left empty
+     * \note this method is called by `rebuildExposedData` under the mortar
+     * discretization and the augmented Lagrangian friction: the directions
+     * whose row is empty are withheld, see `withheld_tangents`. It allocates:
+     * an allocation failure is reported by the `catch (...)` handlers of the
+     * callers instead of terminating the process
+     */
+    bool computeMortarTangentRows(
+        std::vector<std::vector<MortarTangentRow>>& rows_out) const;
+    /*!
      * \brief set the rigid body and build the candidate rows
      * \param[in, out] ctx: execution context
      * \param[in] b: the rigid body
@@ -977,6 +1265,315 @@ namespace mfem_mgis {
      * normal at one of the constrained nodes while being oriented
      */
     bool buildCandidateRows(Context& ctx, const bool orient_normals);
+    /*!
+     * \brief build the candidate rows of the mortar discretization
+     * \param[in, out] ctx: execution context
+     * \param[in] orient_normals: if true, the normal of the rigid body is
+     * oriented with the normal of the elastic boundary. If false, the normal
+     * of the rigid body is known to be outward
+     * \return true on success, false on failure
+     * \note the mortar contact elements are built once, on the first call,
+     * from the reference geometry: the quadrature, the dual basis
+     * transformations, the nodal weights and the integral positivity checks
+     * are geometry-only. The orientation factors of the elements and the
+     * rows are rebuilt at each call, like in `buildCandidateRows`
+     * \warning it fails and a message is registered in the context if the
+     * normal of the rigid body vanishes or if it is orthogonal to the
+     * boundary normal at one of the contact elements while being oriented,
+     * if the dual basis has a non positive integral or if a nodal weight
+     * vanishes, the mortar formulation requiring positive dual shape
+     * function integrals and positive nodal weights, see the class
+     * documentation and issue #553
+     */
+    bool buildCandidateRowsMortar(Context& ctx, const bool orient_normals);
+    /*!
+     * \brief build the mortar contact elements from the reference geometry
+     * \param[in] fed: finite element discretization, sequential
+     * \param[in] boundary_attributes: identifiers of the contacted
+     * boundaries
+     * \throws std::runtime_error if a boundary element of a contacted
+     * boundary has an unsupported geometry, if its trace finite element is
+     * not scalar, if the element-local primal mass matrix is singular or if
+     * a node of a contact element is not a candidate row: the mortar
+     * contact elements are built by the constructor, whatever the contact
+     * discretization, so that `setDiscretization` can switch to the mortar
+     * discretization at any time before the rigid body is defined, see issue
+     * #553
+     * \note in parallel computations the contact elements are the boundary
+     * elements owned by the process: the degrees of freedom of their nodes
+     * are numbered in the global true degree of freedom numbering and a node
+     * owned by another process is not a candidate row here, the contribution
+     * of the element to its row being sent to the owning process, see
+     * buildMortarContactElementsParallel and
+     * exchangeMortarRemoteContributions
+     * \note the quadrature integrates the polynomials of the element-local
+     * mass matrices exactly and the non polynomial gap integrands to the
+     * order of the dual basis. The integral positivity of the dual shape
+     * functions and the positivity of the nodal weights are checked by
+     * `buildCandidateRowsMortar`, which is only called by the mortar
+     * discretization: a node-to-segment contact on a higher-order boundary
+     * shall not be rejected by a mortar-only check
+     */
+    void buildMortarContactElements(
+        const FiniteElementDiscretization& fed,
+        const std::vector<size_type>& boundary_attributes);
+    /*!
+     * \brief build the mortar contact elements in sequential computations,
+     * see buildMortarContactElements
+     * \param[in] fed: finite element discretization
+     * \param[in] boundary_attributes: identifiers of the contacted
+     * boundaries
+     */
+    void buildMortarContactElementsSequential(
+        const FiniteElementDiscretization& fed,
+        const std::vector<size_type>& boundary_attributes);
+    /*!
+     * \brief build the mortar contact elements in parallel computations, see
+     * buildMortarContactElements
+     * \param[in] fed: finite element discretization, parallel
+     * \param[in] boundary_attributes: identifiers of the contacted
+     * boundaries
+     * \note the contact elements are the boundary elements owned by the
+     * process. The degrees of freedom of their nodes are numbered in the
+     * global true degree of freedom numbering, the prefix sum of the local
+     * true sizes in process order, gathered here: a node owned by another
+     * process is not a candidate row, and the contributions of the elements
+     * to the rows of these nodes are planned here, see
+     * exchangeMortarRemoteContributions. The plan is fixed: the processes
+     * exchange the sizes of their send plans, so that the receive buffers are
+     * sized without a collective handshake at each quadrature pass
+     */
+    void buildMortarContactElementsParallel(
+        const FiniteElementDiscretization& fed,
+        const std::vector<size_type>& boundary_attributes);
+    /*!
+     * \brief build the reference data of one mortar contact element: the
+     * quadrature, the element-local primal mass matrix and the dual basis
+     * transformation `A_e = D_e M_e^{-1}`, see the documentation of the
+     * nested structure and issue #553
+     * \param[in] mesh: mesh owning the boundary element
+     * \param[in] i: index of the boundary element in the mesh
+     * \param[in] tr: transformation of the boundary element
+     * \param[in] be: trace finite element of the boundary element
+     * \param[in] dofs: true degrees of freedom of the element nodes, ordered
+     * by node then by component, in the numbering of the caller (local and
+     * global numberings are merged in sequential computations)
+     * \param[in] rows: candidate rows of the element nodes, in the node
+     * order: -1 for a node owned by another process in parallel computations
+     * \throws std::runtime_error if the geometry is not supported, if the
+     * trace finite element is not scalar or if the degrees of freedom do not
+     * match the finite element nodes
+     * \note the quadrature integrates the polynomials of the element-local
+     * mass matrices exactly and the non polynomial gap integrands to the
+     * order of the dual basis, see the dual mortar report of the
+     * bibliography
+     */
+    MortarContactElement buildMortarContactElementData(
+        const mfem::Mesh& mesh,
+        const int i,
+        mfem::ElementTransformation& tr,
+        const mfem::FiniteElement& be,
+        const std::vector<std::vector<int>>& dofs,
+        const std::vector<int>& rows);
+    /*!
+     * \brief orient the elements of the mortar discretization and check the
+     * orientation of the rigid body normal
+     * \param[in, out] ctx: execution context
+     * \param[in] orient_normals: if true, the normal of the rigid body is
+     * oriented with the normal of the elastic boundary. If false, the normal
+     * of the rigid body is known to be outward
+     * \param[in] t: time at which the normal of the rigid body is evaluated
+     * \return true on success, false on failure
+     * \warning it fails and a message is registered in the context if the
+     * normal of the rigid body vanishes or if it is orthogonal to the
+     * boundary normal at one of the contact elements while being oriented
+     */
+    bool orientMortarElements(Context& ctx,
+                              const bool orient_normals,
+                              const real t) noexcept;
+    /*!
+     * \brief quadrature pass over the mortar contact elements
+     * \param[in, out] ctx: execution context
+     * \param[in] t: time at which the rigid body outer surface is evaluated
+     * \param[in] u: current estimate of the unknowns, nullptr at the
+     * reference position of the quadrature points
+     * \param[in] rebuild_rows: if true, the candidate rows and the row
+     * normals are rebuilt from the evaluated normals, else they are left
+     * unchanged
+     * \param[out] new_matrix: rebuilt candidate rows, null if
+     * `rebuild_rows` is false. The matrix is built into a local and the
+     * caller commits it on success only, as in `refreshRowGeometry`
+     * \param[out] new_normals: normalized directions of the rebuilt rows,
+     * empty if `rebuild_rows` is false
+     * \param[out] new_gaps: weighted gap of each candidate row,
+     * `int Phi_i g_n dA`, positive as long as the contact does not
+     * penetrate: at the reference position of the quadrature points if `u`
+     * is null, else at their deformed position
+     * \param[out] normal_change: largest change of the row normals since
+     * the previous pass, zero if `rebuild_rows` is false
+     * \param[out] gap_change: largest change of the weighted gaps since the
+     * previous pass
+     * \return true on success, false on failure
+     * \note the body allocates and calls the user-supplied distance and
+     * normal functions of the general bodies: a throwing call is registered,
+     * never propagated out of this noexcept function, see the A34 pattern
+     */
+    bool computeMortarQuadrature(
+        Context& ctx,
+        const real t,
+        const mfem::Vector* u,
+        const bool rebuild_rows,
+        std::unique_ptr<mfem::SparseMatrix>& new_matrix,
+        std::vector<mfem::Vector>& new_normals,
+        std::vector<real>& new_gaps,
+        real& normal_change,
+        real& gap_change) noexcept;
+    /*!
+     * \brief refresh the rows of the mortar discretization at the deformed
+     * position of the quadrature points
+     * \param[in, out] ctx: execution context
+     * \param[in] u: current estimate of the unknowns
+     * \param[out] gaps: weighted gap of each candidate row at the deformed
+     * position of the quadrature points
+     * \param[out] normal_change: largest change of the row normals since
+     * the previous refresh
+     * \param[out] gap_change: largest change of the weighted gaps since the
+     * previous refresh
+     * \return true on success, false on failure
+     * \note this is the mortar counterpart of `refreshRowGeometry`: the
+     * candidate rows, the stored normals and the row gaps are committed on
+     * success only, so that a failure leaves the constraint unchanged, as
+     * in the A33 audit finding
+     */
+    bool refreshMortarRowGeometry(Context& ctx,
+                                  const mfem::Vector& u,
+                                  std::vector<real>& gaps,
+                                  real& normal_change,
+                                  real& gap_change) noexcept;
+    /*!
+     * \brief gather the estimate of the unknowns in the global true degree of
+     * freedom numbering, parallel computations of the mortar discretization
+     * only
+     * \param[in, out] ctx: execution context
+     * \param[in] u: current estimate of the unknowns, numbered in the local
+     * true degrees of freedom
+     * \return true on success, false on failure
+     * \note the quadrature points of the contact elements and the folding of
+     * the rows acting on remote essential degrees of freedom require the
+     * values of the degrees of freedom owned by the other processes: they are
+     * read here from the gathered estimate. The global true degree of freedom
+     * numbering is the prefix sum of the local true sizes in process order,
+     * the one assumed by the enforcement, see issue #572. The gather is a
+     * collective operation: the method is called on all the processes, from
+     * the mortar paths which are themselves collective
+     */
+    bool syncMortarRemoteData(Context& ctx,
+                              const mfem::Vector& u) noexcept;
+    /*!
+     * \brief exchange the contact elements, parallel computations of the
+     * mortar discretization only
+     * \param[in, out] ctx: execution context
+     * \return true on success, false on failure
+     * \note the row of a node integrates the contact elements containing it,
+     * and those elements are owned by the processes carrying them: a process
+     * sends the reference data of the contact elements it owns to the
+     * processes owning their nodes, which append them to their contact
+     * elements, so that every process computes the complete rows of its own
+     * nodes. The reference data of an element are fixed by the reference
+     * geometry, hence the exchange is a one-shot operation, performed after
+     * the orientation of the local contact elements: the received elements
+     * carry the orientation factor computed by the owning process. The
+     * degrees of freedom of the element nodes are numbered in the global true
+     * degree of freedom numbering and the rows are remapped to the rows of
+     * the receiving process, -1 for a node owned by another process. This is
+     * a collective operation: all the processes perform the exchanges, those
+     * without anything to exchange contributing empty messages
+     */
+    bool exchangeMortarContactElements(Context& ctx) noexcept;
+    /*!
+     * \brief gather the reference state of the contact nodes, parallel
+     * computations of the mortar discretization with friction only
+     * \param[in, out] ctx: execution context
+     * \return true on success, false on failure
+     * \note the integrated tangential rows of the sticking nodes interpolate
+     * the weighted tangential displacement at the beginning of the time step,
+     * relative to the rigid body, over the contact elements containing the
+     * node: `row_reference_displacements + row_body_displacements`. Those
+     * vectors are stored per local candidate row, but the elements containing
+     * a node may be owned by the other processes, and the nodes of those
+     * elements may be owned by the other processes as well: the sum is
+     * gathered here in the global true degree of freedom numbering, indexed by
+     * the global true degree of freedom of the first component of each contact
+     * node, so that a process reads the reference state of any node of the
+     * contact elements it uses. The body displacement depends on the current
+     * estimate of the unknowns under the finite strain hypothesis, hence the
+     * gather is refreshed at each refresh of the row geometry. This is a
+     * collective operation
+     * \see syncMortarRemoteData, computeMortarTangentRows
+     */
+    bool syncMortarReferenceState(Context& ctx) noexcept;
+    /*!
+     * \brief is the global true degree of freedom `g` owned by this process,
+     * parallel computations of the mortar discretization only
+     * \param[in] g: global true degree of freedom
+     * \return true if `g` belongs to the range of local true degrees of
+     * freedom of the process, false otherwise
+     * \see true_dof_offsets_local
+     */
+    [[nodiscard]] bool isLocalMortarDof(const int g) const noexcept;
+    /*!
+     * \brief owner process of the global true degree of freedom `g`, parallel
+     * computations of the mortar discretization only
+     * \param[in] g: global true degree of freedom
+     * \return the rank of the process owning `g`
+     * \see true_dof_offsets_local
+     */
+    [[nodiscard]] int mortarDofOwner(const int g) const noexcept;
+    /*!
+     * \brief value of the global true degree of freedom `g` at the estimate
+     * of the unknowns, parallel computations of the mortar discretization
+     * only
+     * \param[in] g: global true degree of freedom
+     * \param[in] u: local estimate of the unknowns: it provides the values of
+     * the local degrees of freedom, the remote ones being read from
+     * mortar_u_full, see syncMortarRemoteData
+     * \return the value of the degree of freedom `g`
+     */
+    [[nodiscard]] real mortarDofValue(const int g,
+                                      const mfem::Vector& u) const noexcept;
+    /*!
+     * \brief action of the full candidate rows of the mortar discretization
+     * at the estimate of the unknowns, parallel computations only
+     * \param[in] u: estimate of the unknowns, numbered in the local true
+     * degrees of freedom
+     * \param[out] out: `out[r] = row_r . u`, the rows being read from
+     * row_full_entries: the columns acting on the degrees of freedom owned by
+     * the other processes require the gathered estimate, see
+     * syncMortarRemoteData. It is the counterpart of the product of the
+     * candidate matrix by `u`, which holds the local columns only
+     */
+    void computeMortarRowActions(const mfem::Vector& u,
+                                 mfem::Vector& out) const;
+    /*!
+     * \brief accumulate the curvature term of the consistent linearization
+     * of the active rows of the mortar discretization into a matrix
+     * \param[in, out] hessian: the matrix is accumulated as
+     * `hessian += sum_i lambda_i sum_e sum_q sum_k sum_l Phi_i(xi_q) w_q
+     * N_k N_l sigma_e Hess d(x_q)`, where the sums run over the active
+     * rows, the contact elements containing them, their quadrature points
+     * and their nodes, `Phi_i` is the dual shape function of the row,
+     * `d(x, t)` the signed distance to the rigid body outer surface. The
+     * term vanishes under the small strain hypothesis and for the flat
+     * bodies. The linearization is incomplete (quasi-Newton) if
+     * the curvature is not available, see
+     * AbstractRigidBody2D::distanceHessian
+     * \param[in] row_multipliers: Lagrange multipliers of the active rows,
+     * in the order of the rows of `getConstraintMatrix`
+     * \param[in] u: current estimate of the unknowns
+     */
+    void accumulateMortarCurvatureHessian(mfem::SparseMatrix& hessian,
+                                          const mfem::Vector& row_multipliers,
+                                          const mfem::Vector& u) const noexcept;
     /*!
      * \brief re-evaluate the normal of the rigid body outer surface at the
      * reference position of the nodes and at the current time, and rebuild
@@ -1109,8 +1706,26 @@ namespace mfem_mgis {
 #endif /* MFEM_USE_MPI */
     //! \brief scale factor of each candidate row, i.e. the norm of the
     //! boundary normal row built by buildNormalConstraints, or of the
-    //! sum of these rows if the node belongs to several boundaries
+    //! sum of these rows if the node belongs to several boundaries. Under
+    //! the mortar discretization, it is the nodal weight `w_i` of the dual
+    //! basis, the sum of the integrals of the primal shape functions of the
+    //! node over the contact elements: the normal force carried by the node
+    //! is `lambda_i w_i`, see `buildMortarContactElements`
     std::vector<real> row_scales;
+    //! \brief contact discretization, `NodeToSegment` (the default) or
+    //! `Mortar`, see `setDiscretization` and issue #553
+    std::string discretization = node_to_segment_discretization_name;
+    //! \brief contact elements of the mortar discretization, empty under
+    //! the node-to-segment discretization
+    std::vector<MortarContactElement> mortar_contact_elements;
+    /*!
+     * \brief contact elements containing the node of each candidate row,
+     * with the local index of the node in the element, in the row order:
+     * it drives the accumulation of the rows and of the curvature term of
+     * the mortar discretization, see `buildMortarContactElements` and
+     * `accumulateMortarCurvatureHessian`
+     */
+    std::vector<std::vector<std::pair<int, int>>> row_mortar_elements;
     //! \brief reference position of the boundary node associated with each
     //! candidate row
     std::vector<mfem::Vector> row_coordinates;
@@ -1345,6 +1960,11 @@ namespace mfem_mgis {
     //! Lagrangian friction method: it drives its trigger and is reset at
     //! the beginning of each resolution, see initializeFrictionState
     size_type al_outer_iteration = 0;
+    //! \brief name of the node-to-segment contact discretization
+    static constexpr const auto node_to_segment_discretization_name =
+        "NodeToSegment";
+    //! \brief name of the mortar contact discretization, see issue #553
+    static constexpr const auto mortar_discretization_name = "Mortar";
     //! \brief default value of the Uzawa tolerance of the augmented
     //! Lagrangian friction model
     static constexpr real default_uzawa_tolerance = real{1e-9};
@@ -1482,6 +2102,15 @@ namespace mfem_mgis {
     //! tangential row: the friction force is then the saturated load
     //! mu P tau, see addFrictionContribution
     std::vector<int> exposed_tangential_rows;
+    //! \brief index of the processor-local exposed row of each tangential
+    //! direction of each candidate row, or -1: in parallel computations of
+    //! the mortar discretization, the tangential rows whose columns span
+    //! several processes are emitted as global rows, see getGlobalRows, and
+    //! have no processor-local row index, see rebuildExposedData and issue
+    //! #640. The entries are indexed by `r * (mesh_dimension - 1) + k`. This
+    //! array is unused in sequential computations, where the tangential rows
+    //! are contiguous, see exposed_tangential_rows and getExposedTangentRow
+    std::vector<int> exposed_tangent_row_ids;
     //! \brief for each candidate row, bit `k` is set if the `k`-th tangential
     //! row is withheld because it only acts on essential degrees of freedom,
     //! e.g. for a node of a symmetry plane, see getExposedTangentRow
@@ -1508,6 +2137,115 @@ namespace mfem_mgis {
     //! the exposed rows acting only on these degrees of freedom are withheld,
     //! see the method
     std::vector<size_type> contact_essential_dofs;
+    //! \brief the last estimate of the unknowns seen by the constraint, set
+    //! by initializeActiveSet, updateActiveSet and refreshConstraintRows: it
+    //! drives the folding of the exposed rows into the right-hand side, the
+    //! columns acting on the essential degrees of freedom being removed from
+    //! the exposed rows and their action at this estimate being subtracted
+    //! from the right-hand side, see rebuildExposedData. It is empty until
+    //! the first estimate is seen and cleared by revert
+    mfem::Vector last_contact_u;
+    //! \brief action of each exposed row on the essential degrees of freedom
+    //! at the last estimate of the unknowns, in the order of the exposed
+    //! rows: it is subtracted from the right-hand side of the exposed rows,
+    //! see fillExposedRHS. It vanishes for the rows which do not act on the
+    //! essential degrees of freedom
+    std::vector<real> exposed_row_folds;
+    //! \brief right-hand side of the integrated tangential rows of the mortar
+    //! discretization, in the order of the exposed rows: the weighted
+    //! tangential displacement at the beginning of the time step, folded into
+    //! the right-hand side, see computeMortarTangentRows. It is read by
+    //! fillExposedRHS for the tangential rows of the sticking nodes under the
+    //! mortar discretization and the augmented Lagrangian friction
+    std::vector<real> mortar_tangent_rhs;
+    /*!
+     * \brief the global rows of the mortar discretization in parallel
+     * computations: a row whose columns span several processes cannot be
+     * processor-local, so it is emitted as a global row, whose columns are
+     * numbered in the global true degree of freedom numbering, see
+     * AbstractConstraint::getGlobalRows. The matrix is null if this process
+     * emits no global row, as in sequential computations and under the
+     * node-to-segment discretization
+     */
+    std::unique_ptr<mfem::SparseMatrix> global_rows;
+    //! \brief right-hand side of the global rows, see getGlobalRowsRHS
+    mfem::Vector global_rhs;
+    //! \brief index of the global row of each candidate row, -1 if the row of
+    //! the node is processor-local or is not exposed: it maps the candidate
+    //! rows to the rows of getGlobalRows, see rebuildExposedData
+    std::vector<int> exposed_global_rows;
+    //! \brief action of each global row on the essential degrees of freedom
+    //! at the last estimate of the unknowns, in the order of the global rows:
+    //! it is subtracted from the right-hand side of the global rows, see
+    //! rebuildExposedData. It vanishes for the global rows which do not act on
+    //! the essential degrees of freedom
+    std::vector<real> global_row_folds;
+    //! \brief candidate row of each global row, in the order of the global
+    //! rows: the inverse of exposed_global_rows, see rebuildExposedData
+    std::vector<int> global_row_candidates;
+    /*!
+     * \brief full entries of the candidate rows of the mortar discretization,
+     * in the candidate order: the entries of the row of the node `r`, ordered
+     * as they are assembled, `entries[j].first` being the global true degree
+     * of freedom and `entries[j].second` the entry. The row of a node is
+     * computed by the process owning the node, from all the contact elements
+     * containing it, so these entries are complete: they act on the degrees
+     * of freedom owned by the other processes as well. The candidate matrix
+     * holds the local columns only, so these entries drive the split of the
+     * exposed rows into their processor-local and global parts and the action
+     * of the full rows, see rebuildExposedData and computeMortarRowActions
+     */
+    std::vector<std::vector<std::pair<int, real>>> row_full_entries;
+    //! \brief estimate of the unknowns gathered in the global true degree of
+    //! freedom numbering, parallel computations of the mortar discretization
+    //! only: it provides the values of the degrees of freedom owned by the
+    //! other processes, which the quadrature points of the contact elements
+    //! and the folding of the rows acting on remote essential degrees of
+    //! freedom require, see syncMortarRemoteData
+    mfem::Vector mortar_u_full;
+    /*!
+     * \brief reference state of the contact nodes gathered in the global true
+     * degree of freedom numbering, parallel computations of the mortar
+     * discretization with friction only: for each contact node, the sum
+     * `row_reference_displacements + row_body_displacements` of its candidate
+     * row, indexed by the global true degree of freedom of the first component
+     * of the node. It provides the reference state of the nodes of the contact
+     * elements owned by the other processes, which the integrated tangential
+     * rows interpolate, see syncMortarReferenceState and
+     * computeMortarTangentRows
+     */
+    std::map<int, std::vector<real>> mortar_reference_state;
+    //! \brief offset of the local true degrees of freedom in the global true
+    //! degree of freedom numbering, parallel computations only: the global
+    //! numbering is the prefix sum of the local true sizes in process order,
+    //! the one assumed by the enforcement, see issue #572. It is gathered by
+    //! syncMortarRemoteData
+    std::vector<long long> true_dof_offsets_local;
+    //! \brief offset of the local true degrees of freedom of this process in
+    //! the global true degree of freedom numbering, parallel computations
+    //! only, see true_dof_offsets_local
+    long long true_dof_offset_local = 0;
+    //! \brief end of the global true degree of freedom numbering, parallel
+    //! computations only, see true_dof_offsets_local
+    long long true_dof_end_local = 0;
+    /*!
+     * \brief number of contact elements owned by this process, parallel
+     * computations of the mortar discretization only: mortar_contact_elements
+     * holds, after the exchange of the contact elements, the elements owned
+     * by this process followed by the elements received from the other
+     * processes, which contain nodes owned by this process. The elements
+     * owned by this process are the first `n_local_contact_elements` ones:
+     * they are the ones whose orientation is computed and whose reference
+     * data are sent to the processes owning their nodes, see
+     * exchangeMortarContactElements
+     */
+    std::size_t n_local_contact_elements = 0;
+    //! \brief map from the global true degree of freedom of the first
+    //! component of a contacted node to its candidate row, parallel
+    //! computations of the mortar discretization only: it locates the row
+    //! receiving the contribution of a received contact element, see
+    //! exchangeMortarContactElements
+    std::map<int, int> mortar_row_of_global_dof;
   };  // end of struct RigidBodyUnilateralContact
 
 }  // end of namespace mfem_mgis

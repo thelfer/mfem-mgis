@@ -126,6 +126,14 @@ namespace {
     auto contact = std::make_unique<RigidBodyUnilateralContact>(
         problem.getFiniteElementDiscretization(), std::vector<size_type>{3});
     contact->setStrategy(unit_tests::constraintStrategy(parameters));
+    // the mortar discretization is selected by the
+    // --contact-discretization option (issue #639): the node-to-segment
+    // discretization is the default. The contact patch is curved, the roller
+    // being a circle: the friction state converges on it in sequential
+    // computations, see issue #553
+    if (std::string_view{parameters.discretization} == "Mortar") {
+      contact->setDiscretization("Mortar");
+    }
     // the interior point resolutions of the Coulomb friction law (issue
     // #599): selected by the environment variables, as in
     // Cast3MCoulomb3DTest. MFEM_MGIS_IPM_FRICTION selects the friction-only
@@ -276,6 +284,9 @@ int main(int argc, char** argv) {
     args.AddOption(&parameters.constraint_strategy, "-cs",
                    "--constraint-strategy",
                    "enforcement strategy of the contact.");
+    args.AddOption(&parameters.discretization, "-d", "--contact-discretization",
+                   "contact discretization of the contact constraint: "
+                   "NodeToSegment or Mortar.");
     args.AddOption(&parameters.parallel, "-p", "--parallel",
                    "choose between serial (-p 0) and parallel (-p 1).");
     args.AddOption(&parameters.nx, "-nx", "--length-elements",

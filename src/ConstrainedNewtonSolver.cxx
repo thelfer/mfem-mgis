@@ -1304,11 +1304,40 @@ namespace mfem_mgis {
       auto changed = false;
       auto failed = false;
       auto row_offset = 0;
+      // offset in the multiplier vector of the enforcement: the rows of each
+      // constraint enforced by Lagrange multipliers are followed by the extra
+      // rows owned by this process, the tie row and the global rows, see
+      // issue #572. The multipliers of the extra rows are not exposed in
+      // lambda, but the unilateral constraints read them to release the rows
+      // in traction, see RigidBodyUnilateralContact::releaseTensileRows
+      auto multiplier_offset = 0;
       for (const auto& c : constraints) {
         const auto n_rows = c->getConstraintMatrix().Height();
+        auto n_extra = 0;
+        if (c->getStrategy() == Strategy::LagrangeMultipliers) {
+          for (const auto& extra : this->enforcement.extra_rows) {
+            if ((extra.constraint == c.get()) && (extra.row != -1)) {
+              ++n_extra;
+            }
+          }
+        }
         if (c->isUnilateral()) {
-          const auto row_multipliers =
-              mfem::Vector(lambda.GetData() + row_offset, n_rows);
+          // the multipliers of the processor-local rows, followed by the ones
+          // of the extra rows owned by this process, in the emission order:
+          // the global rows of a unilateral constraint come last, the tie row
+          // being absent for a constraint without coarse row
+          mfem::Vector row_multipliers(n_rows + n_extra);
+          for (int r = 0; r != n_rows; ++r) {
+            row_multipliers[r] = lambda[row_offset + r];
+          }
+          for (int k = 0; k != n_extra; ++k) {
+            const auto m = multiplier_offset + n_rows + k;
+            // the multipliers are conjugate to the equilibrated rows: they
+            // are divided by the stored norms, as in getLagrangeMultipliers
+            row_multipliers[n_rows + k] =
+                this->enforcement.multipliers[m] /
+                this->enforcement.multiplier_row_scales[m];
+          }
           const auto released =
               c->releaseTensileRows(ctx, row_multipliers, tolerance);
           failed |= isInvalid(released);
@@ -1318,6 +1347,12 @@ namespace mfem_mgis {
           changed |= updated.value_or(false);
         }
         row_offset += n_rows;
+        // the enforcement multiplier vector holds the rows of the constraints
+        // enforced by Lagrange multipliers only: the offset advances for them
+        // alone, the extra rows included
+        if (c->getStrategy() == Strategy::LagrangeMultipliers) {
+          multiplier_offset += n_rows + n_extra;
+        }
       }
 #ifdef MFEM_USE_MPI
       if (this->is_parallel_computation) {

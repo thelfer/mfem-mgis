@@ -11,9 +11,11 @@
 #include <array>
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <limits>
 #include <map>
 #include <memory>
+#include <numeric>
 #include <string>
 #include <vector>
 #include <mfem/mesh/mesh.hpp>
@@ -101,6 +103,32 @@ namespace mfem_mgis {
      * clearance cutoff member
      */
     constexpr const auto clearance_cutoff_factor = real{10};
+
+    /*!
+     * \brief extract the name of the friction resolution method from the
+     * friction model dictionary, without committing the friction state
+     * \param[in] throwing: dummy attribute to indicate that this function
+     * may throw an exception
+     * \param[in] fm: the friction model dictionary, value of the
+     * `FrictionModel` parameter
+     * \return the name of the resolution method, `AugmentedLagrangian` by
+     * default, or the empty string if the model name is not `Coulomb`, in
+     * which case `parseFrictionModel` reports the error
+     * \throws std::runtime_error if the dictionary has an unexpected shape
+     * or if the `Method` key is not a string
+     * \note this helper lets the constraint reject a resolution method before
+     * the friction state is committed, see `setFrictionModel`
+     */
+    std::string peekFrictionMethodName(attributes::Throwing throwing,
+                                       const Parameters& fm) {
+      const auto [model, model_parameters] = extractFactoryArgument(throwing, fm);
+      if (model != "Coulomb") {
+        return {};
+      }
+      return contains(model_parameters, "Method")
+                 ? get<std::string>(throwing, model_parameters, "Method")
+                 : std::string{"AugmentedLagrangian"};
+    }  // end of peekFrictionMethodName
 
     /*!
      * \brief characteristic length of the contacted boundary: the largest
@@ -813,6 +841,12 @@ namespace mfem_mgis {
     // characteristic length of the contacted boundary, see the helper
     this->clearance_cutoff =
         computeClearanceCutoff(fed, this->boundary_attributes);
+    // the mortar contact elements are built here, from the reference
+    // geometry: they are used by the mortar discretization selected with
+    // `setDiscretization`, see issue #553. They are built in sequential and
+    // in parallel computations, the builder dispatching on the type of the
+    // computation, and the node-to-segment discretization does not use them
+    this->buildMortarContactElements(fed, this->boundary_attributes);
   }  // end of
      // RigidBodyUnilateralContact::RigidBodyUnilateralContact
 
@@ -850,8 +884,25 @@ namespace mfem_mgis {
                 "FrictionModel",
                 "friction model, a dictionary whose single key is the name of "
                 "the model ('Coulomb') and whose value is a dictionary of the "
-                "parameters of the model");
+                "parameters of the model")
+            .add<std::string>(
+                "Discretization",
+                "contact discretization, 'NodeToSegment' by default or "
+                "'Mortar', see setDiscretization and issue #553");
     validator.validate(ctx, params) | or_raise;
+    // the contact discretization is selected by the optional Discretization
+    // parameter. The mortar discretization is restricted in parallel
+    // computations to the finite strain hypothesis, and the rows whose
+    // columns span several processes are supported only by the Lagrange
+    // multiplier strategy: these restrictions are checked when the candidate
+    // rows are built and when the enforcement is built, see
+    // buildCandidateRowsMortar, ConstraintEnforcement::build and issues
+    // #553 and #641
+    if (contains(params, "Discretization")) {
+      const auto& discretization =
+          get<std::string>(may_throw, params, "Discretization");
+      this->setDiscretization(discretization);
+    }
     this->setStrategySpecifications(
         extractStrategySpecifications(may_throw, params));
     // the friction model is selected by the FrictionModel parameter, whose
@@ -860,6 +911,16 @@ namespace mfem_mgis {
     if (contains(params, "FrictionModel")) {
       this->parseFrictionModel(
           may_throw, get<Parameters>(may_throw, params, "FrictionModel"));
+      // the reduced SOCCP of the interior point contact resolution models a
+      // gap collocated at each node: it is rejected with the mortar
+      // discretization, whose gap is integrated over the contact elements,
+      // see issue #553
+      if (this->isMortar() &&
+          (this->friction_method == "InteriorPointContact")) {
+        raise("RigidBodyUnilateralContact: the mortar discretization does "
+              "not support the InteriorPointContact friction resolution "
+              "method, which models a per-node gap: see issue #553");
+      }
     }
     // the rigid body is built from the Body parameter, either by the
     // RigidBodyFactory or retrieved from the mesh discretization
@@ -1151,6 +1212,20 @@ namespace mfem_mgis {
   bool RigidBodyUnilateralContact::setFrictionModel(
       Context& ctx, const Parameters& fm) noexcept {
     try {
+      if (this->isMortar()) {
+        // the reduced SOCCP of the interior point contact resolution models
+        // a gap collocated at each node: it is rejected with the mortar
+        // discretization, whose gap is integrated over the contact elements,
+        // see issue #553. The method is read before the friction state is
+        // committed, so that a rejection leaves the constraint unchanged
+        if (peekFrictionMethodName(attributes::Throwing{}, fm) ==
+            "InteriorPointContact") {
+          raise("RigidBodyUnilateralContact::setFrictionModel: the mortar "
+                "discretization does not support the InteriorPointContact "
+                "friction resolution method, which models a per-node gap: "
+                "see issue #553");
+        }
+      }
       this->parseFrictionModel(attributes::Throwing{}, fm);
       return true;
     } catch (...) {
@@ -1314,6 +1389,35 @@ namespace mfem_mgis {
     this->small_strain = b;
   }  // end of setSmallStrainHypothesis
 
+  void RigidBodyUnilateralContact::setDiscretization(const std::string& d) {
+    if ((d != node_to_segment_discretization_name) &&
+        (d != mortar_discretization_name)) {
+      raise("RigidBodyUnilateralContact::setDiscretization: invalid "
+            "discretization '" +
+            d + "': expected '" + node_to_segment_discretization_name +
+            "' or '" + mortar_discretization_name + "'");
+    }
+    if (this->rigid_body.has_value()) {
+      raise("RigidBodyUnilateralContact::setDiscretization: the discretization "
+            "shall be set before the rigid body is defined, the candidate "
+            "rows being built with it");
+    }
+    // the reduced SOCCP of the interior point contact resolution models a gap
+    // collocated at each node: it is rejected with the mortar discretization,
+    // whose gap is integrated over the contact elements, see issue #553. The
+    // augmented Lagrangian and the interior point friction methods are
+    // supported: their node-based slip and tangential rows are consistent
+    // with the mortar normal rows
+    if ((d == mortar_discretization_name) && (this->hasFriction()) &&
+        (this->friction_method == "InteriorPointContact")) {
+      raise("RigidBodyUnilateralContact::setDiscretization: the mortar "
+            "discretization does not support the InteriorPointContact "
+            "friction resolution method, which models a per-node gap: "
+            "see issue #553");
+    }
+    this->discretization = d;
+  }  // end of setDiscretization
+
   bool RigidBodyUnilateralContact::defineRigidBodyOuterSurface(
       Context& ctx,
       std::function<real(real, real, real)> f,
@@ -1400,6 +1504,11 @@ namespace mfem_mgis {
 
   bool RigidBodyUnilateralContact::buildCandidateRows(Context& ctx,
                                                       const bool orient) {
+    // the mortar discretization builds its rows by integration over the
+    // contact elements, see issue #553
+    if (this->isMortar()) {
+      return this->buildCandidateRowsMortar(ctx, orient);
+    }
     const auto getOrientation =
         [&ctx, orient](const real dot) -> std::optional<real> {
       if (!orient) {
@@ -1668,6 +1777,38 @@ namespace mfem_mgis {
       this->visited_active_sets.clear();
       this->single_status_updates = false;
       this->visited_statuses.clear();
+      if (this->isMortar()) {
+        // the rows and the weighted gaps of the mortar discretization are
+        // rebuilt at the reference position of the quadrature points: under
+        // the finite strain hypothesis, the normal of the rigid body outer
+        // surface follows the motion of the body, as the node-to-segment
+        // normals, and the rows are rebuilt with it; under the small strain
+        // hypothesis, the rows are frozen at their initial evaluation and
+        // only the weighted gaps are refreshed, see the class documentation
+        auto new_matrix = std::unique_ptr<mfem::SparseMatrix>{};
+        auto new_normals = std::vector<mfem::Vector>{};
+        auto new_gaps = this->row_gaps;
+        auto normal_change = real{};
+        auto gap_change = real{};
+        if (!this->computeMortarQuadrature(ctx, t, nullptr, !this->small_strain,
+                                           new_matrix, new_normals, new_gaps,
+                                           normal_change, gap_change)) {
+          return false;
+        }
+        if (!this->small_strain) {
+          this->candidate_matrix = std::move(new_matrix);
+          this->row_normals = std::move(new_normals);
+        }
+        this->row_gaps = std::move(new_gaps);
+        if (!this->small_strain) {
+          // the candidate rows have been rebuilt: the exposed rows are rebuilt
+          // with them, see rebuildExposedData
+          this->rebuildExposedData();
+        } else {
+          this->fillExposedRHS();
+        }
+        return true;
+      }
       // the contact normal follows the motion of the rigid body under the
       // finite strain hypothesis: it is evaluated again at the reference
       // position of the nodes and at the time at the end of the time step,
@@ -2003,6 +2144,9 @@ namespace mfem_mgis {
 
   std::optional<bool> RigidBodyUnilateralContact::updateActiveSet(
       Context& ctx, const mfem::Vector& u) noexcept {
+    // the last estimate of the unknowns drives the folding of the exposed
+    // rows into their right-hand side, see rebuildExposedData
+    this->last_contact_u = u;
     // the scope 2 resolution: the contact membership emerges from the path
     // following of the reduced SOCCP (the normal complementarity is a
     // variable of the system): the membership bookkeeping is inert -- at a
@@ -2055,6 +2199,107 @@ namespace mfem_mgis {
           this->initializeRowStatus(r, u, gap_tolerance * umax);
           changed = true;
         }
+      } else if (this->isMortar()) {
+        // the gap is measured at the deformed position of the quadrature
+        // points: a node belongs to the active set as soon as the weighted
+        // gap is negative, i.e. as soon as the integrated gap penetrates the
+        // rigid body, and the right-hand side of the exposed rows is
+        // refreshed at each active-set iteration, so that the fixed point of
+        // the iteration places the contact on the rigid body outer surface.
+        // The weighted gaps, the row normals, the candidate rows and the row
+        // gaps are refreshed by the mortar geometry helper, which commits
+        // them on success only, so that the active set is left unchanged on
+        // failure. The weighted gap of a row is divided by the nodal weight
+        // of the dual basis: it is the effective gap, a length, which the
+        // tolerances of the node-to-segment method apply to
+        auto gap_settled = true;
+        auto gap_error = real{};
+        auto max_position = real{};
+        auto gaps = std::vector<real>{};
+        auto normal_change = real{};
+        auto gap_change = real{};
+        auto refreshed = this->refreshMortarRowGeometry(ctx, u, gaps,
+                                                        normal_change,
+                                                        gap_change);
+        if (!refreshed) {
+          return std::nullopt;
+        }
+        auto penetrations = std::vector<real>(this->active_rows.size(), 0.0);
+        auto tolerances = std::vector<real>(this->active_rows.size(), 0.0);
+        for (int r = 0; r != this->candidate_matrix->Height(); ++r) {
+          // the effective gap: the weighted gap divided by the nodal weight
+          const auto gap = gaps[r] / this->row_scales[r];
+          // the position of the node: the distance is computed from the
+          // deformed position of the node, as in the node-to-segment method
+          auto position = real{};
+          for (int d = 0; d != this->mesh_dimension; ++d) {
+            position = std::max(position, std::abs(this->row_coordinates[r][d] +
+                                                   u[this->row_dofs[r][d]]));
+          }
+          max_position = std::max(max_position, position);
+          const auto tolerance =
+              std::max(gap_tolerance * umax,
+                       contact_roundoff_amplification *
+                           std::numeric_limits<real>::epsilon() * position);
+          tolerances[r] = tolerance;
+          if ((!this->active_rows[r]) && (gap < -tolerance)) {
+            penetrations[r] = -gap;
+          }
+        }
+        for (const auto r : this->selectPenetratingRows(penetrations)) {
+          this->active_rows[r] = 1;
+          this->initializeRowStatus(r, u, gap_tolerance * umax);
+          changed = true;
+        }
+        for (int r = 0; r != this->candidate_matrix->Height(); ++r) {
+          const auto gap = gaps[r] / this->row_scales[r];
+          const auto tolerance = tolerances[r];
+          if (this->active_rows[r] && (this->exposed_normal_rows[r] < 0)) {
+            // the row is withheld, the displacement of the node being imposed
+            // by the Dirichlet boundary conditions: no iteration can change
+            // its gap, as in the node-to-segment method
+            continue;
+          }
+          if (this->active_rows[r] && (std::abs(gap) > tolerance)) {
+            // the gap has not reached its fixed point yet: another active-set
+            // iteration is required
+            gap_settled = false;
+          }
+          if (this->active_rows[r]) {
+            gap_error = std::max(gap_error, std::abs(gap));
+          }
+        }
+        // the error on the gaps decreases at each iteration until it reaches
+        // the level of the round-off errors, as in the node-to-segment method
+        gap_settled = gap_settled ||
+                      ((gap_error <= std::max(stagnation_tolerance * umax,
+                                              stagnation_position_tolerance *
+                                                  max_position)) &&
+                       (gap_error >= this->previous_gap_error));
+        this->previous_gap_error = (changed || this->has_released_rows)
+                                       ? std::numeric_limits<real>::infinity()
+                                       : gap_error;
+        // the change of the row normals decreases at each iteration until it
+        // reaches the level of the round-off errors, as in the node-to-segment
+        // method: a normal which has not settled drives another active-set
+        // iteration, so that the direction of the constraint follows the
+        // deformed position of the contact
+        auto normal_settled = (normal_change <= normal_tolerance);
+        normal_settled =
+            normal_settled ||
+            ((normal_change <= stagnation_tolerance) &&
+             (normal_change >= this->previous_normal_change));
+        this->previous_normal_change =
+            (changed || this->has_released_rows)
+                ? std::numeric_limits<real>::infinity()
+                : normal_change;
+        this->has_released_rows = false;
+        changed |= !gap_settled;
+        changed |= !normal_settled;
+        changed |= this->body_displacement_change >
+                   std::max(gap_tolerance * umax,
+                            100 * std::numeric_limits<real>::epsilon() *
+                                max_position);
       } else {
         // the gap is measured at the deformed position of the nodes: a node
         // belongs to the active set as soon as it penetrates the rigid body,
@@ -2199,8 +2444,18 @@ namespace mfem_mgis {
                   << this->previous_normal_change << std::endl;
       }
       // the statuses of the friction may have changed as well, see
-      // updateFrictionState
-      if (changed || this->are_exposed_data_outdated) {
+      // updateFrictionState. The rebuild of the exposed data is a collective
+      // operation in parallel computations of the mortar discretization: it
+      // must therefore be decided on all the processes, else the processes
+      // which rebuild would skip the collective of the others. The returned
+      // value stays the local one: the solver reduces it across the processes
+      auto rebuild = changed || this->are_exposed_data_outdated;
+#ifdef MFEM_USE_MPI
+      if (this->comm != MPI_COMM_NULL) {
+        rebuild = isTrueOnAnyProcess(this->comm, rebuild);
+      }
+#endif /* MFEM_USE_MPI */
+      if (rebuild) {
         this->rebuildExposedData();
       }
       return changed;
@@ -2212,6 +2467,9 @@ namespace mfem_mgis {
 
   bool RigidBodyUnilateralContact::refreshConstraintRows(
       Context& ctx, const mfem::Vector& u) noexcept {
+    // the last estimate of the unknowns drives the folding of the exposed
+    // rows into their right-hand side, see rebuildExposedData
+    this->last_contact_u = u;
     try {
       // under the small strain hypothesis the gap is measured at the reference
       // position of the nodes: the rows of the constraint are constant with
@@ -2219,6 +2477,23 @@ namespace mfem_mgis {
       // body may be undefined: the rows are then empty or frozen, see
       // updateConstraintValue
       if (this->small_strain || !this->rigid_body.has_value()) {
+        return true;
+      }
+      if (this->isMortar()) {
+        // the distances and the normals at the deformed position of the
+        // quadrature points are refreshed by the mortar geometry helper: the
+        // active set is left untouched, it is decided by updateActiveSet at
+        // the active-set iterations, as in the node-to-segment method
+        std::vector<real> gaps;
+        auto normal_change = real{};
+        auto gap_change = real{};
+        if (!this->refreshMortarRowGeometry(ctx, u, gaps, normal_change,
+                                            gap_change)) {
+          return false;
+        }
+        // the exposed rows and their right-hand side are rebuilt from the
+        // refreshed candidate rows and gaps
+        this->rebuildExposedData();
         return true;
       }
       // the distances, the normals, the candidate rows and the row gaps are
@@ -2263,12 +2538,27 @@ namespace mfem_mgis {
         if (!this->active_rows[r]) {
           continue;
         }
+        // the normal force conjugate to the exposed normal row: the row is a
+        // processor-local row or, in parallel computations of the mortar
+        // discretization, a global row whose multiplier follows the multipliers
+        // of the processor-local rows, see ConstrainedNewtonSolver
+        real multiplier;
         const auto exposed = this->exposed_normal_rows[r];
-        if ((exposed < 0) || (exposed >= row_multipliers.Size())) {
-          continue;
+        if ((exposed >= 0) && (exposed < row_multipliers.Size())) {
+          multiplier = row_multipliers[exposed];
+        } else {
+          const auto gr =
+              (static_cast<std::size_t>(r) < this->exposed_global_rows.size())
+                  ? this->exposed_global_rows[static_cast<std::size_t>(r)]
+                  : -1;
+          const auto n_local = this->constraint_matrix->Height();
+          if ((gr < 0) || (n_local + gr >= row_multipliers.Size())) {
+            continue;
+          }
+          multiplier = row_multipliers[n_local + gr];
         }
-        if (row_multipliers[exposed] * this->row_scales[r] < -tolerance) {
-          tractions[r] = -row_multipliers[exposed] * this->row_scales[r];
+        if (multiplier * this->row_scales[r] < -tolerance) {
+          tractions[r] = -multiplier * this->row_scales[r];
         }
       }
       if (this->single_row_updates) {
@@ -2289,7 +2579,18 @@ namespace mfem_mgis {
         }
       }
       this->has_released_rows = changed;
-      if (changed) {
+      // the rebuild of the exposed data is a collective operation in parallel
+      // computations of the mortar discretization: the release must therefore
+      // be decided on all the processes, else the processes which release a
+      // row would skip the collective of the others. The returned value stays
+      // the local one: the solver reduces it across the processes
+      auto rebuild = changed;
+#ifdef MFEM_USE_MPI
+      if (this->comm != MPI_COMM_NULL) {
+        rebuild = isTrueOnAnyProcess(this->comm, rebuild);
+      }
+#endif /* MFEM_USE_MPI */
+      if (rebuild) {
         this->rebuildExposedData();
       }
       return changed;
@@ -2308,6 +2609,12 @@ namespace mfem_mgis {
     // position of the nodes, the rows of the constraint are constant with
     // respect to the unknowns and their curvature vanishes
     if (this->small_strain || !this->rigid_body.has_value()) {
+      return;
+    }
+    if (this->isMortar()) {
+      // the curvature of the weighted rows of the mortar discretization, see
+      // issue #553
+      this->accumulateMortarCurvatureHessian(hessian, row_multipliers, u);
       return;
     }
     const auto n_rows = this->constraint_matrix->Height();
@@ -2412,8 +2719,10 @@ namespace mfem_mgis {
     // ConstrainedNewtonSolver::computeResidual. The tangential rows of a node
     // are withheld one by one: a node of a symmetry plane still has to stick
     // in the other tangential direction. A row partially acting on the
-    // essential degrees of freedom is not withheld: it hits the enforcement
-    // guard, a documented limitation of this first treatment
+    // essential degrees of freedom is folded: its essential columns are
+    // removed from the exposed row and their action at the last estimate of
+    // the unknowns is subtracted from its right-hand side, see the emission
+    // of the rows below
     const auto& ess = this->contact_essential_dofs;
     // the essential degrees of freedom are sorted once, so that the test is a
     // binary search: the linear search was quadratic in the size of the
@@ -2424,22 +2733,101 @@ namespace mfem_mgis {
     const auto is_essential = [&ess_sorted](const int col) noexcept {
       return std::binary_search(ess_sorted.begin(), ess_sorted.end(), col);
     };
+#ifdef MFEM_USE_MPI
+    const auto parallel_mortar =
+        (this->comm != MPI_COMM_NULL) && this->isMortar();
+#else
+    const auto parallel_mortar = false;
+#endif /* MFEM_USE_MPI */
+    // in parallel computations, the rows whose columns span several processes
+    // are emitted as global rows, whose columns must not be handled by
+    // Dirichlet boundary conditions, local or remote: the essential degrees of
+    // freedom owned by the other processes are gathered, numbered in the
+    // global true degree of freedom numbering, so that the columns acting on
+    // them are folded into the right-hand side, as the local ones. This is a
+    // collective operation: rebuildExposedData is called on all the processes
+    std::vector<int> ess_global_sorted;
+    const auto is_essential_global = [&ess_global_sorted](const int g) noexcept {
+      return std::binary_search(ess_global_sorted.begin(),
+                                ess_global_sorted.end(), g);
+    };
+    const auto essential_value = [this](const int g) noexcept -> real {
+      // the value of an essential degree of freedom at the last estimate of
+      // the unknowns: the local ones are read from last_contact_u, the remote
+      // ones from the gathered estimate, see syncMortarRemoteData
+      if (this->isLocalMortarDof(g)) {
+        return this->last_contact_u[g - static_cast<int>(this->true_dof_offset_local)];
+      }
+      return this->mortar_u_full[g];
+    };
+    // NOTE: the gather is performed on all the processes of a parallel mortar
+    // computation, whether the local set of essential degrees of freedom is
+    // empty or not: the contact boundary may meet the Dirichlet boundary on
+    // one process only, and a process skipping the collective would
+    // desynchronise the others
+    if (parallel_mortar) {
+      auto local_ess = std::vector<int>{};
+      local_ess.reserve(ess.size());
+      for (const auto d : ess) {
+        local_ess.push_back(
+            static_cast<int>(this->true_dof_offset_local + d));
+      }
+      auto rank = 0;
+      auto size = 1;
+      MPI_Comm_rank(this->comm, &rank);
+      MPI_Comm_size(this->comm, &size);
+      auto counts = std::vector<int>(static_cast<std::size_t>(size), 0);
+      const auto n_local_ess = static_cast<int>(local_ess.size());
+      MPI_Allgather(&n_local_ess, 1, MPI_INT, counts.data(), 1, MPI_INT,
+                    this->comm);
+      auto displs = std::vector<int>(static_cast<std::size_t>(size), 0);
+      auto total = 0;
+      for (auto p = 0; p != size; ++p) {
+        displs[static_cast<std::size_t>(p)] = total;
+        total += counts[static_cast<std::size_t>(p)];
+      }
+      ess_global_sorted.resize(static_cast<std::size_t>(total));
+      MPI_Allgatherv(local_ess.data(), static_cast<int>(local_ess.size()),
+                     MPI_INT, ess_global_sorted.data(), counts.data(),
+                     displs.data(), MPI_INT, this->comm);
+      std::sort(ess_global_sorted.begin(), ess_global_sorted.end());
+    }
+    // the tangential rows of the mortar discretization are integrated over
+    // the contact elements containing the node, see computeMortarTangentRows:
+    // they replace the node-based tangential rows of the node-to-segment
+    // discretization, which are exact when the contact normal is constant
+    const auto integrated_tangents = this->isMortar() && has_state;
     auto normal_withheld = std::vector<char>(n_rows, 0);
     this->withheld_tangents.assign(n_rows, 0);
-    if (!ess.empty()) {
+    if ((!ess.empty()) || parallel_mortar) {
       for (int r = 0; r != n_rows; ++r) {
         {
           auto any_free = false;
-          for (int j = 0; j != this->candidate_matrix->RowSize(r); ++j) {
-            if (!is_essential(this->candidate_matrix->GetRowColumns(r)[j])) {
-              any_free = true;
-              break;
+          if (parallel_mortar) {
+            // the full row is read from row_full_entries: its columns act on
+            // the degrees of freedom owned by this process and by the others
+            for (const auto& [g, v] : this->row_full_entries[static_cast<std::size_t>(r)]) {
+              if ((!is_essential_global(g)) && (v != real{})) {
+                any_free = true;
+                break;
+              }
             }
+            normal_withheld[r] =
+                (!this->row_full_entries[static_cast<std::size_t>(r)].empty()) &&
+                (!any_free);
+          } else {
+            for (int j = 0; j != this->candidate_matrix->RowSize(r); ++j) {
+              if (!is_essential(this->candidate_matrix->GetRowColumns(r)[j])) {
+                any_free = true;
+                break;
+              }
+            }
+            normal_withheld[r] =
+                (this->candidate_matrix->RowSize(r) != 0) && (!any_free);
           }
-          normal_withheld[r] =
-              (this->candidate_matrix->RowSize(r) != 0) && (!any_free);
         }
-        if (has_state && this->sticking_rows[r] != 0) {
+        if ((!integrated_tangents) && has_state &&
+            this->sticking_rows[r] != 0) {
           mfem::Vector t1(this->mesh_dimension), t2(this->mesh_dimension);
           computeTangentBasis(this->row_normals[r], this->mesh_dimension, t1, t2);
           for (int k = 0; k != n_tan; ++k) {
@@ -2455,6 +2843,75 @@ namespace mfem_mgis {
             if (!any_free) {
               this->withheld_tangents[r] |= static_cast<char>(1 << k);
             }
+          }
+        }
+      }
+    }
+    // the action of each exposed row on the essential degrees of freedom at
+    // the last estimate of the unknowns: the columns acting on them are
+    // removed from the exposed rows and their action is subtracted from the
+    // right-hand side, see fillExposedRHS. The folding requires the last
+    // estimate of the unknowns: it is disabled until one is seen, and the
+    // rows then keep their essential columns, which the enforcement rejects
+    const auto has_u =
+        (this->last_contact_u.Size() == static_cast<int>(width));
+    // the integrated tangential rows of the mortar discretization: they are
+    // computed once and emitted below. The directions whose row acts wholly
+    // on the essential degrees of freedom are withheld: the slip in that
+    // direction is imposed by the Dirichlet boundary conditions and the
+    // friction force is the boundary reaction, see
+    // notifyEssentialContactDofs
+    std::vector<std::vector<MortarTangentRow>> mortar_tangent_rows;
+    if (integrated_tangents) {
+      // a tangential direction whose folded row, the action on the free
+      // degrees of freedom, is negligible with respect to the row before
+      // folding carries no significant constraint: the direction is imposed
+      // by the Dirichlet boundary conditions up to the accuracy of the
+      // variation of the tangent across the contact elements, e.g. for a
+      // node of a symmetry plane whose tangent lies along the cut, and the
+      // friction force of the direction is the boundary reaction, as for
+      // the withheld node-to-segment tangential rows. Exposing the folded
+      // remnant would introduce a numerically degenerate constraint row in
+      // the block of the exposed rows: its pivot in the elimination is tiny
+      // and the elimination map is ill-conditioned, so that the particular
+      // solution of the constraints is garbage and the resolution diverges,
+      // see issue #553. The remnant is compared to the magnitude of the row
+      // before the folding of the essential columns, see
+      // MortarTangentRow::scale
+      constexpr const auto withheld_tangent_relative_tolerance = real{1e-3};
+      this->computeMortarTangentRows(mortar_tangent_rows);
+      for (int r = 0; r != n_rows; ++r) {
+        if ((!this->active_rows[r]) || (this->sticking_rows[r] == 0)) {
+          continue;
+        }
+        for (int k = 0; k != n_tan; ++k) {
+          const auto& tangent_row =
+              mortar_tangent_rows[static_cast<std::size_t>(r)]
+                                 [static_cast<std::size_t>(k)];
+          if (tangent_row.entries.empty()) {
+            this->withheld_tangents[r] |= static_cast<char>(1 << k);
+            continue;
+          }
+          if (!has_u) {
+            continue;
+          }
+          // the rows are folded in sequential computations
+          // (computeMortarTangentRows): their entries act on the free
+          // degrees of freedom only. In parallel computations the folding
+          // is achieved at the emission: the essential columns are
+          // identified here from the gathered essential degrees of freedom
+          auto free_max = real{};
+          for (const auto& [g, v] : tangent_row.entries) {
+            const auto is_essential_col =
+                parallel_mortar ? is_essential_global(g) : is_essential(g);
+            if (!is_essential_col) {
+              free_max = std::max(free_max, std::abs(v));
+            }
+          }
+          if ((tangent_row.scale > real{}) &&
+              (free_max <=
+               withheld_tangent_relative_tolerance * tangent_row.scale)) {
+            this->withheld_tangents[r] |= static_cast<char>(1 << k);
           }
         }
       }
@@ -2481,71 +2938,394 @@ namespace mfem_mgis {
       }
       return n;
     };
+    // the groups of rows which define the blocks of the exposed constraint
+    // matrix: the node-to-segment rows act on the degrees of freedom of
+    // their own node, so that each active node is its own block. The mortar
+    // rows are coupled by the dual basis: the row of a node acts on the
+    // degrees of freedom of all the nodes of the contact elements containing
+    // it, and the elimination strategy requires the blocks to have disjoint
+    // degrees of freedom: the active rows sharing a contact element, or
+    // sharing a node of the contact boundary, form a single block, found by
+    // union-find over the contact elements
+    auto row_groups = std::vector<std::vector<int>>{};
+    if (this->isMortar() && !ip_contact) {
+      auto parent = std::vector<int>(n_rows);
+      std::iota(parent.begin(), parent.end(), 0);
+      std::function<int(int)> find = [&parent, &find](const int r) -> int {
+        return parent[r] == r ? r : parent[r] = find(parent[r]);
+      };
+      const auto unite = [&parent, &find](const int a, const int b) {
+        const auto ra = find(a);
+        const auto rb = find(b);
+        if (ra != rb) {
+          parent[rb] = ra;
+        }
+      };
+      // the rows of a contact element are coupled by the dual basis. A row
+      // whose active status is missing carries no coupling: the candidate
+      // state may be incomplete, e.g. on the failure path of setRigidBody,
+      // where the active set is restored empty while the contact elements
+      // are kept
+      for (const auto& element : this->mortar_contact_elements) {
+        auto first = -1;
+        for (const auto r : element.rows) {
+          if ((r < 0) ||
+              (static_cast<std::size_t>(r) >= this->active_rows.size()) ||
+              (!this->active_rows[r])) {
+            continue;
+          }
+          if (first < 0) {
+            first = r;
+            continue;
+          }
+          unite(first, r);
+        }
+      }
+      // the rows of the contact elements sharing a node act on the degrees
+      // of freedom of this node: they are coupled as well
+      for (std::size_t k = 0; k != this->row_mortar_elements.size(); ++k) {
+        const auto& elements_of_k = this->row_mortar_elements[k];
+        if (elements_of_k.size() < 2) {
+          continue;
+        }
+        const auto e_ref = elements_of_k[0].first;
+        for (std::size_t m = 1; m != elements_of_k.size(); ++m) {
+          const auto e = elements_of_k[m].first;
+          for (const auto r : this->mortar_contact_elements[e].rows) {
+            if ((r >= 0) &&
+                (static_cast<std::size_t>(r) < this->active_rows.size()) &&
+                this->active_rows[r]) {
+              const auto r_ref = this->mortar_contact_elements[e_ref].rows[0];
+              if ((r_ref >= 0) &&
+                  (static_cast<std::size_t>(r_ref) < parent.size())) {
+                unite(r, r_ref);
+              }
+            }
+          }
+        }
+      }
+      // the groups are ordered by their first row, the rows of a group in the
+      // candidate order
+      auto group_ids = std::map<int, std::size_t>{};
+      for (int r = 0; r != n_rows; ++r) {
+        if (!this->active_rows[r]) {
+          continue;
+        }
+        const auto root = find(r);
+        const auto it = group_ids.find(root);
+        if (it == group_ids.end()) {
+          group_ids.emplace(root, row_groups.size());
+          row_groups.emplace_back();
+        }
+        row_groups[group_ids.find(root)->second].push_back(r);
+      }
+    } else {
+      for (int r = 0; r != n_rows; ++r) {
+        if ((!this->active_rows[r]) || ip_contact) {
+          continue;
+        }
+        row_groups.push_back({r});
+      }
+    }
+    // a row is emitted as a global row if it has a free column owned by
+    // another process: its remote essential columns are folded into the
+    // right-hand side and do not force the row to be global. In sequential
+    // computations and under the node-to-segment discretization, no row is
+    // global
+    const auto row_has_remote_free_column =
+        [this, &is_essential_global](const int r) noexcept {
+          for (const auto& [g, v] :
+               this->row_full_entries[static_cast<std::size_t>(r)]) {
+            if ((v != real{}) && (!is_essential_global(g)) &&
+                (!this->isLocalMortarDof(g))) {
+              return true;
+            }
+          }
+          return false;
+        };
+    // same test for the integrated tangential rows of the mortar
+    // discretization: their entries are keyed by the global true degree of
+    // freedom of the degrees of freedom they act on, see
+    // computeMortarTangentRows. The rows are only available for the active
+    // sticking rows, which are the only ones classified here
+    const auto tangent_row_has_remote_free_column = [this, &mortar_tangent_rows,
+                                                     &is_essential_global](
+                                                        const int r,
+                                                        const int k) noexcept {
+      for (const auto& [g, v] : mortar_tangent_rows[static_cast<std::size_t>(r)]
+                                                   [static_cast<std::size_t>(k)]
+                                                       .entries) {
+        if ((v != real{}) && (!is_essential_global(g)) &&
+            (!this->isLocalMortarDof(g))) {
+          return true;
+        }
+      }
+      return false;
+    };
     auto n_total = 0;
-    for (int r = 0; r != n_rows; ++r) {
-      if ((!this->active_rows[r]) || ip_contact) {
-        continue;
-      }
-      if (!normal_withheld[r]) {
-        ++n_total;
-      }
-      if (has_state && this->sticking_rows[r] != 0) {
-        n_total += number_of_tangential_rows(r);
+    auto n_global = 0;
+    for (const auto& group : row_groups) {
+      for (const auto r : group) {
+        if (!normal_withheld[r]) {
+          if (parallel_mortar && row_has_remote_free_column(r)) {
+            ++n_global;
+          } else {
+            ++n_total;
+          }
+        }
+        if (has_state && (this->sticking_rows[r] != 0)) {
+          // the tangential rows of a parallel mortar computation are split
+          // into processor-local and global rows as the normal rows, see
+          // tangent_row_has_remote_free_column
+          for (int k = 0; k != n_tan; ++k) {
+            if ((this->withheld_tangents[r] & (1 << k)) != 0) {
+              continue;
+            }
+            if (parallel_mortar && tangent_row_has_remote_free_column(r, k)) {
+              ++n_global;
+            } else {
+              ++n_total;
+            }
+          }
+        }
       }
     }
     this->constraint_matrix =
         std::make_unique<mfem::SparseMatrix>(n_total, width);
     this->constraint_rhs.SetSize(n_total);
+    if (parallel_mortar) {
+      // the global rows are emitted only if there is at least one: a null
+      // optional reference tells the enforcement that this process emits no
+      // global row, see AbstractConstraint::getGlobalRows
+      this->global_rows =
+          (n_global != 0)
+              ? std::make_unique<mfem::SparseMatrix>(
+                    n_global, static_cast<int>(this->true_dof_end_local))
+              : nullptr;
+      this->global_rhs.SetSize(n_global);
+      this->exposed_global_rows.assign(n_rows, -1);
+      this->global_row_folds.assign(n_global, real{});
+      this->global_row_candidates.assign(n_global, -1);
+    }
     this->row_starts.DeleteAll();
     this->row_starts.Append(0);
     this->exposed_normal_rows.assign(n_rows, -1);
     this->exposed_tangential_rows.assign(n_rows, -1);
+    this->exposed_tangent_row_ids.assign(
+        static_cast<std::size_t>(n_rows) * static_cast<std::size_t>(n_tan), -1);
     this->exposed_candidate_rows.resize(n_total);
+    this->mortar_tangent_rhs.assign(n_total, real{});
+    this->exposed_row_folds.assign(n_total, real{});
     auto new_row = 0;
-    for (int r = 0; r != n_rows; ++r) {
-      if ((!this->active_rows[r]) || ip_contact) {
-        continue;
-      }
-      // the normal row: the candidate row itself
-      if (!normal_withheld[r]) {
-        for (int j = 0; j != this->candidate_matrix->RowSize(r); ++j) {
-          this->constraint_matrix->Add(
-              new_row, this->candidate_matrix->GetRowColumns(r)[j],
-              this->candidate_matrix->GetRowEntries(r)[j]);
-        }
-        this->exposed_normal_rows[r] = new_row;
-        this->exposed_candidate_rows[new_row] = r;
-        ++new_row;
-      }
-      // the tangential rows: t_k . u = t_k . u_ref, the right-hand side being
-      // filled by fillExposedRHS
-      if (has_state && (this->sticking_rows[r] != 0) &&
-          (number_of_tangential_rows(r) != 0)) {
-        mfem::Vector t1(this->mesh_dimension), t2(this->mesh_dimension);
-        computeTangentBasis(this->row_normals[r], this->mesh_dimension, t1, t2);
-        this->exposed_tangential_rows[r] = new_row;
-        for (int k = 0; k != n_tan; ++k) {
-          const auto row = this->getExposedTangentRow(r, k);
-          if (row < 0) {
-            continue;
-          }
-          const auto& t = (k == 0) ? t1 : t2;
-          for (int d = 0; d != this->mesh_dimension; ++d) {
-            // the components of the tangent which are only round-off errors
-            // are dropped, as for the normals, see buildCandidateRows
-            if (std::abs(t[d]) > discarded_component_tolerance) {
-              this->constraint_matrix->Add(row, this->row_dofs[r][d],
-                                           this->row_scales[r] * t[d]);
+    auto new_global_row = 0;
+    for (const auto& group : row_groups) {
+      for (const auto r : group) {
+        // the normal row: the candidate row itself, folded into the
+        // right-hand side: the constraint reads
+        // row_free . u_free = rhs - row_ess . u_ess, the displacement of the
+        // essential degrees of freedom being imposed by the Dirichlet
+        // boundary conditions and the contact force on an essential degree of
+        // freedom being the boundary reaction, see
+        // notifyEssentialContactDofs
+        if (!normal_withheld[r]) {
+          auto fold = real{};
+          if (parallel_mortar) {
+            // the full row is read from row_full_entries: the columns acting
+            // on the essential degrees of freedom, local or remote, are
+            // folded into the right-hand side, the others are emitted. The
+            // row is a global row if it has a free column owned by another
+            // process: its columns are then numbered in the global true
+            // degree of freedom numbering, see AbstractConstraint::getGlobalRows
+            const auto is_global = row_has_remote_free_column(r);
+            if (is_global) {
+              for (const auto& [g, v] :
+                   this->row_full_entries[static_cast<std::size_t>(r)]) {
+                if (has_u && is_essential_global(g)) {
+                  fold += v * essential_value(g);
+                  continue;
+                }
+                if (v != real{}) {
+                  this->global_rows->Add(new_global_row, g, v);
+                }
+              }
+              this->exposed_global_rows[r] = new_global_row;
+              this->global_row_folds[new_global_row] = fold;
+              this->global_row_candidates[new_global_row] = r;
+              // the right-hand side of the global row: the weighted gap of
+              // the row minus its action on the essential degrees of freedom
+              // at the last estimate of the unknowns, as for the
+              // processor-local rows, see fillExposedRHS
+              this->global_rhs[new_global_row] =
+                  this->row_gaps[static_cast<std::size_t>(r)] - fold;
+              ++new_global_row;
+            } else {
+              for (const auto& [g, v] :
+                   this->row_full_entries[static_cast<std::size_t>(r)]) {
+                if (has_u && is_essential_global(g)) {
+                  fold += v * essential_value(g);
+                  continue;
+                }
+                if ((v != real{}) && this->isLocalMortarDof(g)) {
+                  this->constraint_matrix->Add(
+                      new_row,
+                      static_cast<int>(g - this->true_dof_offset_local), v);
+                }
+              }
+              this->exposed_normal_rows[r] = new_row;
+              this->exposed_candidate_rows[new_row] = r;
+              this->exposed_row_folds[new_row] = fold;
+              ++new_row;
             }
+          } else {
+            for (int j = 0; j != this->candidate_matrix->RowSize(r); ++j) {
+              const auto col = this->candidate_matrix->GetRowColumns(r)[j];
+              const auto entry = this->candidate_matrix->GetRowEntries(r)[j];
+              if (has_u && is_essential(col)) {
+                fold += entry * this->last_contact_u[col];
+                continue;
+              }
+              this->constraint_matrix->Add(new_row, col, entry);
+            }
+            this->exposed_normal_rows[r] = new_row;
+            this->exposed_candidate_rows[new_row] = r;
+            this->exposed_row_folds[new_row] = fold;
+            ++new_row;
           }
-          this->exposed_candidate_rows[row] = r;
         }
-        new_row += number_of_tangential_rows(r);
+        // the tangential rows: t_k . u = t_k . u_ref, the right-hand side
+        // being filled by fillExposedRHS: the columns acting on the essential
+        // degrees of freedom are folded as for the normal rows. The directions
+        // acting wholly on them are withheld, see the computation of
+        // withheld_tangents. Under the mortar discretization, the rows are the
+        // integrated rows computed by computeMortarTangentRows: their entries
+        // are already computed, and their right-hand side is folded into the
+        // essential degrees of freedom by computeMortarTangentRows in
+        // sequential computations and here in parallel computations, where
+        // the essential degrees of freedom are gathered
+        if (has_state && (this->sticking_rows[r] != 0) &&
+            (number_of_tangential_rows(r) != 0)) {
+          if (integrated_tangents) {
+            if (parallel_mortar) {
+              // the entries of the rows are keyed by the global true degree
+              // of freedom numbering, see computeMortarTangentRows. The
+              // columns acting on the essential degrees of freedom, gathered
+              // from the processes owning them, are folded into the
+              // right-hand side. The rows acting on the degrees of freedom
+              // of this process only are processor-local rows; the others
+              // are emitted as global rows. The multipliers of the global
+              // tangential rows are not read by the friction state, which
+              // reads the multipliers of the processor-local rows only, see
+              // issue #640: for a contact normal constant over the contact
+              // elements the biorthogonality condition collapses the rows to
+              // the degrees of freedom of their own node, so the rows of a
+              // flat contact patch remain processor-local
+              auto first_local = -1;
+              for (int k = 0; k != n_tan; ++k) {
+                if ((this->withheld_tangents[r] & (1 << k)) != 0) {
+                  continue;
+                }
+                const auto& tangent_row =
+                    mortar_tangent_rows[static_cast<std::size_t>(r)]
+                                       [static_cast<std::size_t>(k)];
+                const auto id = static_cast<std::size_t>(r) *
+                                    static_cast<std::size_t>(n_tan) +
+                                static_cast<std::size_t>(k);
+                auto fold = real{};
+                if (tangent_row_has_remote_free_column(r, k)) {
+                  for (const auto& [g, v] : tangent_row.entries) {
+                    if (has_u && is_essential_global(g)) {
+                      fold += v * essential_value(g);
+                      continue;
+                    }
+                    this->global_rows->Add(new_global_row, g, v);
+                  }
+                  this->exposed_tangent_row_ids[id] = -1;
+                  this->global_row_folds[new_global_row] = fold;
+                  this->global_row_candidates[new_global_row] = r;
+                  // the right-hand side of the global row: the weighted
+                  // tangential displacement at the beginning of the time
+                  // step minus its action on the essential degrees of
+                  // freedom at the last estimate of the unknowns, as for
+                  // the processor-local rows
+                  this->global_rhs[new_global_row] = tangent_row.rhs - fold;
+                  ++new_global_row;
+                } else {
+                  for (const auto& [g, v] : tangent_row.entries) {
+                    if (has_u && is_essential_global(g)) {
+                      fold += v * essential_value(g);
+                      continue;
+                    }
+                    this->constraint_matrix->Add(
+                        new_row,
+                        static_cast<int>(g - this->true_dof_offset_local), v);
+                  }
+                  if (first_local < 0) {
+                    first_local = new_row;
+                  }
+                  this->mortar_tangent_rhs[new_row] = tangent_row.rhs - fold;
+                  this->exposed_candidate_rows[new_row] = r;
+                  this->exposed_tangent_row_ids[id] = new_row;
+                  ++new_row;
+                }
+              }
+              this->exposed_tangential_rows[r] = first_local;
+            } else {
+              this->exposed_tangential_rows[r] = new_row;
+              for (int k = 0; k != n_tan; ++k) {
+                const auto row = this->getExposedTangentRow(r, k);
+                if (row < 0) {
+                  continue;
+                }
+                for (const auto& [col, v] : mortar_tangent_rows[r][k].entries) {
+                  this->constraint_matrix->Add(row, col, v);
+                }
+                this->mortar_tangent_rhs[row] = mortar_tangent_rows[r][k].rhs;
+                this->exposed_candidate_rows[row] = r;
+              }
+              new_row += number_of_tangential_rows(r);
+            }
+          } else {
+            mfem::Vector t1(this->mesh_dimension),
+                t2(this->mesh_dimension);
+            computeTangentBasis(this->row_normals[r], this->mesh_dimension, t1,
+                                t2);
+            this->exposed_tangential_rows[r] = new_row;
+            for (int k = 0; k != n_tan; ++k) {
+              const auto row = this->getExposedTangentRow(r, k);
+              if (row < 0) {
+                continue;
+              }
+              const auto& t = (k == 0) ? t1 : t2;
+              auto fold = real{};
+              for (int d = 0; d != this->mesh_dimension; ++d) {
+                // the components of the tangent which are only round-off errors
+                // are dropped, as for the normals, see buildCandidateRows
+                if (std::abs(t[d]) > discarded_component_tolerance) {
+                  const auto col = this->row_dofs[r][d];
+                  const auto entry = this->row_scales[r] * t[d];
+                  if (has_u && is_essential(col)) {
+                    fold += entry * this->last_contact_u[col];
+                    continue;
+                  }
+                  this->constraint_matrix->Add(row, col, entry);
+                }
+              }
+              this->exposed_row_folds[row] = fold;
+              this->exposed_candidate_rows[row] = r;
+            }
+            new_row += number_of_tangential_rows(r);
+          }
+        }
       }
-      // each node defines a block of the exposed constraint matrix
+      // each group of rows defines a block of the exposed constraint matrix
       this->row_starts.Append(new_row);
     }
     this->constraint_matrix->Finalize();
+    if (parallel_mortar && (this->global_rows != nullptr)) {
+      // the right-hand sides of the global rows were filled at their
+      // emission, see above
+      this->global_rows->Finalize();
+    }
     this->are_exposed_data_outdated = false;
     // the directions of the slips are not settled any more when a status or the
     // contact membership changes, see updateFrictionState
@@ -2560,7 +3340,10 @@ namespace mfem_mgis {
     // active set of the beginning of the time step is restored, as the
     // structure may not be in equilibrium without the contact. The row gaps
     // are recomputed by updateConstraintValue during the next resolution, see
-    // the H3 audit finding
+    // the H3 audit finding. The last estimate of the unknowns, which drives
+    // the folding of the exposed rows, is dropped as well: the retry starts
+    // from a fresh estimate, see initializeActiveSet and updateActiveSet
+    this->last_contact_u.SetSize(0);
     this->active_rows = this->saved_active_rows;
     for (auto& g : this->row_gaps) {
       g = 0.0;
@@ -2626,6 +3409,23 @@ namespace mfem_mgis {
 
   int RigidBodyUnilateralContact::getExposedTangentRow(
       const int r, const int k) const noexcept {
+#ifdef MFEM_USE_MPI
+    const auto parallel_mortar =
+        (this->comm != MPI_COMM_NULL) && this->isMortar();
+#else
+    const auto parallel_mortar = false;
+#endif /* MFEM_USE_MPI */
+    if (parallel_mortar) {
+      // in parallel computations, the tangential rows whose columns span
+      // several processes are emitted as global rows, which have no
+      // processor-local row index, see rebuildExposedData and issue #640
+      const auto id = static_cast<std::size_t>(r) *
+                          static_cast<std::size_t>(this->mesh_dimension - 1) +
+                      static_cast<std::size_t>(k);
+      return (id < this->exposed_tangent_row_ids.size())
+                 ? this->exposed_tangent_row_ids[id]
+                 : -1;
+    }
     const auto first = this->exposed_tangential_rows[r];
     if ((first < 0) || ((this->withheld_tangents[r] & (1 << k)) != 0)) {
       return -1;
@@ -2639,7 +3439,10 @@ namespace mfem_mgis {
     // the right-hand side of each exposed row: the scaled gap for the normal
     // rows, the scaled tangential reference displacement t_k . u_ref for the
     // tangential rows (the vanishing slip since the beginning of the time
-    // step), see rebuildExposedData
+    // step), see rebuildExposedData. The action of the row on the essential
+    // degrees of freedom at the last estimate of the unknowns is subtracted:
+    // the exposed rows act on the free degrees of freedom only, the
+    // constraint reading row_free . u_free = rhs - row_ess . u_ess
     const auto n_tan = this->mesh_dimension - 1;
     for (int r = 0; r != this->candidate_matrix->Height(); ++r) {
       if (!this->active_rows[r]) {
@@ -2647,14 +3450,30 @@ namespace mfem_mgis {
       }
       const auto exposed = this->exposed_normal_rows[r];
       if ((exposed >= 0) && (exposed < this->constraint_rhs.Size())) {
-        this->constraint_rhs[exposed] = this->row_gaps[r];
+        this->constraint_rhs[exposed] =
+            this->row_gaps[r] - this->exposed_row_folds[exposed];
       }
       if (this->exposed_tangential_rows[r] >= 0) {
+        // the right-hand side of the integrated tangential rows of the mortar
+        // discretization is the weighted tangential displacement at the
+        // beginning of the time step, folded into the right-hand side, see
+        // computeMortarTangentRows: it was computed by rebuildExposedData
+        const auto integrated =
+            this->isMortar() && this->hasFriction() &&
+            !this->hasInteriorPointFriction() &&
+            (this->sticking_rows.size() ==
+             static_cast<std::size_t>(this->candidate_matrix->Height())) &&
+            (this->row_reference_displacements.size() ==
+             static_cast<std::size_t>(this->candidate_matrix->Height()));
         mfem::Vector t1(this->mesh_dimension), t2(this->mesh_dimension);
         computeTangentBasis(this->row_normals[r], this->mesh_dimension, t1, t2);
         for (int k = 0; k != n_tan; ++k) {
           const auto row = this->getExposedTangentRow(r, k);
           if ((row < 0) || (row >= this->constraint_rhs.Size())) {
+            continue;
+          }
+          if (integrated) {
+            this->constraint_rhs[row] = this->mortar_tangent_rhs[row];
             continue;
           }
           const auto& t = (k == 0) ? t1 : t2;
@@ -2663,7 +3482,8 @@ namespace mfem_mgis {
             rhs += t[d] * (this->row_reference_displacements[r][d] +
                            this->row_body_displacements[r][d]);
           }
-          this->constraint_rhs[row] = this->row_scales[r] * rhs;
+          this->constraint_rhs[row] =
+              this->row_scales[r] * rhs - this->exposed_row_folds[row];
         }
       }
     }
@@ -2829,6 +3649,9 @@ namespace mfem_mgis {
 
   bool RigidBodyUnilateralContact::initializeActiveSet(
       Context& ctx, const mfem::Vector& u0) noexcept {
+    // the last estimate of the unknowns drives the folding of the exposed
+    // rows into their right-hand side, see rebuildExposedData
+    this->last_contact_u = u0;
     try {
       // nothing is done for the usual time steps, which start from the active
       // set of the previous one
@@ -2853,7 +3676,22 @@ namespace mfem_mgis {
       // the rows and their gaps have just been evaluated for `u0`, see
       // NonLinearEvolutionProblemImplementationBase::setup
       this->gap_work.SetSize(this->candidate_matrix->Height());
+#ifdef MFEM_USE_MPI
+      if ((this->comm != MPI_COMM_NULL) && this->isMortar()) {
+        // the candidate matrix holds the local columns only: the action of
+        // the full rows is read from row_full_entries and the gathered
+        // estimate, see computeMortarRowActions. The estimate is gathered
+        // first, see syncMortarRemoteData
+        if (!this->syncMortarRemoteData(ctx, u0)) {
+          return false;
+        }
+        this->computeMortarRowActions(u0, this->gap_work);
+      } else {
+        this->candidate_matrix->Mult(u0, this->gap_work);
+      }
+#else
       this->candidate_matrix->Mult(u0, this->gap_work);
+#endif /* MFEM_USE_MPI */
       auto changed = false;
       for (int r = 0; r != this->candidate_matrix->Height(); ++r) {
         const auto gap =
@@ -2884,6 +3722,16 @@ namespace mfem_mgis {
           changed = true;
         }
       }
+      // the rebuild of the exposed data is a collective operation in parallel
+      // computations of the mortar discretization, the remote essential
+      // degrees of freedom being gathered, see rebuildExposedData: the
+      // activation must therefore be decided on all the processes, else the
+      // processes which activate a row would skip the collective of the others
+#ifdef MFEM_USE_MPI
+      if (this->comm != MPI_COMM_NULL) {
+        changed = isTrueOnAnyProcess(this->comm, changed);
+      }
+#endif /* MFEM_USE_MPI */
       if (changed) {
         this->rebuildExposedData();
       }
@@ -3011,6 +3859,19 @@ namespace mfem_mgis {
       // stick enforce the vanishing slip since the beginning of the time
       // step, see rebuildExposedData. The solver rebuilds the enforcement
       // data after this initialization, see ConstrainedNewtonSolver::Mult
+#ifdef MFEM_USE_MPI
+      if ((this->comm != MPI_COMM_NULL) && this->hasFriction()) {
+        // the tangential rows rebuilt below interpolate the reference state
+        // over the contact elements: the reference and body displacements have
+        // just been set, and the reference state of the nodes owned by the
+        // other processes is gathered here, see syncMortarReferenceState. This
+        // happens before any refresh of the row geometry, hence before the
+        // gather done by refreshMortarRowGeometry
+        if (!this->syncMortarReferenceState(ctx)) {
+          return false;
+        }
+      }
+#endif /* MFEM_USE_MPI */
       this->rebuildExposedData();
       return true;
     } catch (...) {
@@ -3484,16 +4345,26 @@ namespace mfem_mgis {
 
   void RigidBodyUnilateralContact::notifyEssentialContactDofs(
       const std::vector<size_type>& dofs) noexcept {
-    // the set is unchanged: the exposed data are already consistent with it
-    if (dofs == this->contact_essential_dofs) {
-      return;
-    }
-    this->contact_essential_dofs = dofs;
     // the exposed rows may change: the rows acting only on the essential
     // degrees of freedom are withheld, see rebuildExposedData. This is called
     // by the enforcement at the beginning of its build, before the validation
     // of the rows
-    this->rebuildExposedData();
+    const auto changed = (dofs != this->contact_essential_dofs);
+    this->contact_essential_dofs = dofs;
+    // in parallel computations of the mortar discretization, the rebuild of
+    // the exposed data is a collective operation, the remote essential degrees
+    // of freedom being gathered, see rebuildExposedData: the change must
+    // therefore be decided on all the processes, else the processes seeing a
+    // change would skip the collective of the others
+    auto rebuild = changed;
+#ifdef MFEM_USE_MPI
+    if (this->comm != MPI_COMM_NULL) {
+      rebuild = isTrueOnAnyProcess(this->comm, rebuild);
+    }
+#endif /* MFEM_USE_MPI */
+    if (rebuild) {
+      this->rebuildExposedData();
+    }
   }  // end of RigidBodyUnilateralContact::notifyEssentialContactDofs
 
   bool RigidBodyUnilateralContact::addFrictionContribution(
