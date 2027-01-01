@@ -2756,6 +2756,19 @@ if(MFEM_MGIS_HAVE_TFEL)
                PROPERTY DEPENDS BehaviourTest)
   set_property(TEST SSNP155SheetFormingTestComplete PROPERTY TIMEOUT 5400)
   set_property(TEST SSNP155SheetFormingTestComplete PROPERTY LABELS "stress;heavy")
+  # SSNP155SheetFormingTestMortar: the same benchmark with the mortar
+  # discretization of the contact constraint (issue #639): the mortar rows are
+  # integrated over the contact elements of the sheet, against the analytic
+  # punch and die, and the NAFEMS reference is reproduced. The discretization
+  # is selected by the environment variable MFEM_MGIS_MORTAR
+  add_test(NAME SSNP155SheetFormingTestMortar
+           COMMAND ./SSNP155SheetFormingTest "$<TARGET_FILE:BehaviourTest>")
+  set_property(TEST SSNP155SheetFormingTestMortar
+               PROPERTY DEPENDS BehaviourTest)
+  set_property(TEST SSNP155SheetFormingTestMortar
+               PROPERTY ENVIRONMENT "MFEM_MGIS_MORTAR=1")
+  # comparable to the node-to-segment benchmark: standard category
+  set_property(TEST SSNP155SheetFormingTestMortar PROPERTY LABELS standard)
 
   # RigidBodyUnilateralContactCurvatureTest executable: verifies the curvature
   # term of the KKT tangent of the unilateral contact constraint with an

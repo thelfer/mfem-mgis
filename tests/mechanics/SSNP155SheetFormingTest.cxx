@@ -203,6 +203,12 @@ namespace {
       auto c = std::make_unique<RigidBodyUnilateralContact>(
           fed, std::vector<size_type>{boundary});
       c->setStrategy(Strategy::LagrangeMultipliers);
+      // the mortar discretization is selected by the environment variable
+      // MFEM_MGIS_MORTAR, set by the test registration of the mortar variant
+      // (issue #639): the node-to-segment discretization is the default
+      if (getenv("MFEM_MGIS_MORTAR") != nullptr) {
+        c->setDiscretization("Mortar");
+      }
       c->defineRigidBody(ctx, std::move(tool)) | or_die;
       contacts[i] = c.get();
       problem.addBoundaryCondition(ctx, std::move(c)) | or_die;
