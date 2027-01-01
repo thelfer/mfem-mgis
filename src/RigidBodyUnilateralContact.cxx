@@ -2847,6 +2847,14 @@ namespace mfem_mgis {
         }
       }
     }
+    // the action of each exposed row on the essential degrees of freedom at
+    // the last estimate of the unknowns: the columns acting on them are
+    // removed from the exposed rows and their action is subtracted from the
+    // right-hand side, see fillExposedRHS. The folding requires the last
+    // estimate of the unknowns: it is disabled until one is seen, and the
+    // rows then keep their essential columns, which the enforcement rejects
+    const auto has_u =
+        (this->last_contact_u.Size() == static_cast<int>(width));
     // the integrated tangential rows of the mortar discretization: they are
     // computed once and emitted below. The directions whose row acts wholly
     // on the essential degrees of freedom are withheld: the slip in that
@@ -2855,13 +2863,54 @@ namespace mfem_mgis {
     // notifyEssentialContactDofs
     std::vector<std::vector<MortarTangentRow>> mortar_tangent_rows;
     if (integrated_tangents) {
+      // a tangential direction whose folded row, the action on the free
+      // degrees of freedom, is negligible with respect to the row before
+      // folding carries no significant constraint: the direction is imposed
+      // by the Dirichlet boundary conditions up to the accuracy of the
+      // variation of the tangent across the contact elements, e.g. for a
+      // node of a symmetry plane whose tangent lies along the cut, and the
+      // friction force of the direction is the boundary reaction, as for
+      // the withheld node-to-segment tangential rows. Exposing the folded
+      // remnant would introduce a numerically degenerate constraint row in
+      // the block of the exposed rows: its pivot in the elimination is tiny
+      // and the elimination map is ill-conditioned, so that the particular
+      // solution of the constraints is garbage and the resolution diverges,
+      // see issue #553. The remnant is compared to the magnitude of the row
+      // before the folding of the essential columns, see
+      // MortarTangentRow::scale
+      constexpr const auto withheld_tangent_relative_tolerance = real{1e-3};
       this->computeMortarTangentRows(mortar_tangent_rows);
       for (int r = 0; r != n_rows; ++r) {
         if ((!this->active_rows[r]) || (this->sticking_rows[r] == 0)) {
           continue;
         }
         for (int k = 0; k != n_tan; ++k) {
-          if (mortar_tangent_rows[r][k].entries.empty()) {
+          const auto& tangent_row =
+              mortar_tangent_rows[static_cast<std::size_t>(r)]
+                                 [static_cast<std::size_t>(k)];
+          if (tangent_row.entries.empty()) {
+            this->withheld_tangents[r] |= static_cast<char>(1 << k);
+            continue;
+          }
+          if (!has_u) {
+            continue;
+          }
+          // the rows are folded in sequential computations
+          // (computeMortarTangentRows): their entries act on the free
+          // degrees of freedom only. In parallel computations the folding
+          // is achieved at the emission: the essential columns are
+          // identified here from the gathered essential degrees of freedom
+          auto free_max = real{};
+          for (const auto& [g, v] : tangent_row.entries) {
+            const auto is_essential_col =
+                parallel_mortar ? is_essential_global(g) : is_essential(g);
+            if (!is_essential_col) {
+              free_max = std::max(free_max, std::abs(v));
+            }
+          }
+          if ((tangent_row.scale > real{}) &&
+              (free_max <=
+               withheld_tangent_relative_tolerance * tangent_row.scale)) {
             this->withheld_tangents[r] |= static_cast<char>(1 << k);
           }
         }
@@ -3054,14 +3103,6 @@ namespace mfem_mgis {
         static_cast<std::size_t>(n_rows) * static_cast<std::size_t>(n_tan), -1);
     this->exposed_candidate_rows.resize(n_total);
     this->mortar_tangent_rhs.assign(n_total, real{});
-    // the action of each exposed row on the essential degrees of freedom at
-    // the last estimate of the unknowns: the columns acting on them are
-    // removed from the exposed rows and their action is subtracted from the
-    // right-hand side, see fillExposedRHS. The folding requires the last
-    // estimate of the unknowns: it is disabled until one is seen, and the
-    // rows then keep their essential columns, which the enforcement rejects
-    const auto has_u =
-        (this->last_contact_u.Size() == static_cast<int>(width));
     this->exposed_row_folds.assign(n_total, real{});
     auto new_row = 0;
     auto new_global_row = 0;

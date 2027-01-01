@@ -138,16 +138,22 @@ namespace mfem_mgis {
    * contact normal is constant over the contact elements, i.e. identical to
    * the node-based tangential rows of the node-to-segment discretization for
    * the linear elements. The friction law is validated on contact patches
-   * whose normal is locally constant, e.g. a flat punch: on curved contact
-   * patches whose normal varies across the contact elements, the friction
-   * state machine does not converge when it is applied to the coupled mortar
-   * rows, in both enforcement strategies, and its reformulation for the
-   * coupled rows is a follow-up of issue #553. The reduced SOCCP of the
-   * `InteriorPointContact` method, which models a gap collocated at each
-   * node, is rejected with the mortar discretization. The mortar
-   * discretization is available in parallel computations as well, restricted
-   * there to the finite strain hypothesis: the rows whose columns span
-   * several processes are emitted as global rows, see
+   * whose normal is locally constant, e.g. a flat punch, and on curved
+   * contact patches in sequential computations: a tangential direction
+   * acting (nearly) wholly on the essential degrees of freedom, e.g. the
+   * tangential direction of a node of a symmetry plane whose tangent lies
+   * along the cut, is withheld, its friction force being the reaction of
+   * the boundary condition, and the folded remnants of such rows are not
+   * exposed, since they would be numerically degenerate constraint rows,
+   * see rebuildExposedData and issue #553. In parallel computations, the
+   * friction law is not run on curved contact patches: the friction state
+   * reads the multipliers of the processor-local rows, and the normal rows
+   * with remote columns on a curved patch are global rows. The reduced
+   * SOCCP of the `InteriorPointContact` method, which models a gap
+   * collocated at each node, is rejected with the mortar discretization.
+   * The mortar discretization is available in parallel computations as
+   * well, restricted there to the finite strain hypothesis: the rows
+   * whose columns span several processes are emitted as global rows, see
    * AbstractConstraint::getGlobalRows, which are supported only by the
    * Lagrange multiplier strategy, see ConstraintEnforcement::build and
    * issue #572. Both enforcement strategies are validated in parallel
@@ -463,10 +469,10 @@ namespace mfem_mgis {
      * collocated at each node, see issue #553
      * \note in parallel computations, the mortar discretization is restricted
      * to the finite strain hypothesis: building the candidate rows fails
-     * otherwise, see issue #553. The friction law does not converge on
-     * curved contact patches, see the class documentation, and the rows
-     * whose columns span several processes are supported only by the
-     * Lagrange multiplier strategy, see issue #641
+     * otherwise, see issue #553. The friction law is not run on curved
+     * contact patches in parallel computations, see the class documentation,
+     * and the rows whose columns span several processes are supported only
+     * by the Lagrange multiplier strategy, see issue #641
      * \see getDiscretization
      */
     void setDiscretization(const std::string& d);
@@ -1200,6 +1206,13 @@ namespace mfem_mgis {
       //! rebuildExposedData, which owns the gathered essential degrees of
       //! freedom, see issue #640
       real rhs = 0.0;
+      //! \brief magnitude of the row before the folding of the essential
+      //! columns: the largest absolute entry over all the columns, including
+      //! the essential ones. It measures the strength of the row, and the
+      //! folded row is compared to it to detect the tangential directions
+      //! which act (nearly) wholly on the essential degrees of freedom, see
+      //! rebuildExposedData and issue #553
+      real scale = 0.0;
     };
     /*!
      * \brief compute the integrated tangential rows of the sticking active

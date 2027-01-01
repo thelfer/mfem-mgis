@@ -28,16 +28,24 @@
  * patch: the rows are genuinely coupled (the contact normal varies across
  * the contact elements), and the row of the node at the symmetry cut acts
  * partially on an essential degree of freedom and is folded into its
- * right-hand side. The Coulomb friction law is not run on this curved patch:
- * the friction state machine of the node-to-segment discretization does not
- * converge when it is applied to the coupled mortar rows whose normal varies
- * across the contact elements, in both enforcement strategies. It is run on
- * the flat punch of RigidBodyUnilateralContactMortarFrictionTest, for which
- * the contact normal is constant over the contact elements and the mortar
- * rows collapse to the node-based rows. The reformulation of the friction
- * state for the coupled mortar rows is a follow-up of issue #553. The
- * analytical Hertz solutions are checked by RigidBodyUnilateralContactHertzTest
- * for the node-to-segment discretization; this test checks the mechanics of
+ * right-hand side. The Coulomb friction law is run on this curved patch in
+ * sequential computations: the tangential direction of the node at the
+ * symmetry cut acts (nearly) wholly on the essential degrees of freedom,
+ * the cut enforcing u_x = 0 and the tangent at the indenter axis lying
+ * along the cut: it is withheld and the friction force of the direction is
+ * the reaction of the boundary condition, exactly as for the withheld
+ * node-to-segment tangential rows. Exposing the folded remnant of that row
+ * would introduce a numerically degenerate constraint row in the block of
+ * the exposed rows: its pivot in the elimination would be tiny and the
+ * elimination map ill-conditioned, see rebuildExposedData and issue #553.
+ * The friction law is not run on this curved patch in parallel computations:
+ * the friction state reads the multipliers of the processor-local rows, and
+ * the normal rows with remote columns on a curved patch are global rows. It
+ * is run on the flat punch of RigidBodyUnilateralContactMortarFrictionTest,
+ * for which the contact normal is constant over the contact elements and the
+ * mortar rows collapse to the node-based rows. The analytical Hertz
+ * solutions are checked by RigidBodyUnilateralContactHertzTest for the
+ * node-to-segment discretization; this test checks the mechanics of
  * the mortar discretization itself.
  * \author Thomas Helfer
  * \date   01/01/2027
@@ -362,8 +370,10 @@ int main(int argc, char** argv) {
     // strategy in parallel computations: the rows whose columns span several
     // processes are global rows, which are supported only with this strategy,
     // see AbstractConstraint::getGlobalRows and issue #553. The Coulomb
-    // friction law is not run on this curved patch, see the file
-    // documentation
+    // friction law is not run on this curved patch in parallel computations:
+    // the friction state reads the multipliers of the processor-local rows,
+    // and the normal rows with remote columns on a curved patch are global
+    // rows, see the file documentation
     const auto& strategy = parameters.constraint_strategy;
     if (std::string_view{strategy} != "LagrangeMultipliers") {
       mfem_mgis::getErrorStream()
@@ -375,11 +385,19 @@ int main(int argc, char** argv) {
   }
   // the frictionless phase: the contact patch emerges around the indenter
   // axis, the rows are genuinely coupled on this curved patch, and the row
-  // acting partially on the symmetry cut is folded into its right-hand side.
-  // The Coulomb friction law is not run on this curved patch: see the file
-  // documentation and issue #553
+  // acting partially on the symmetry cut is folded into its right-hand side
   const mfem_mgis::RigidBodyUnilateralContact* contact = nullptr;
   auto frictionless = buildHertzProblem(ctx, parameters, false, contact);
   auto success = runHertzPhase(ctx, "frictionless", frictionless, *contact);
+  if (parameters.parallel == 0) {
+    // the friction phase on the curved patch, in sequential computations:
+    // the tangential direction of the node at the symmetry cut acts (nearly)
+    // wholly on the essential degrees of freedom, the cut enforcing u_x = 0
+    // and the tangent at the indenter axis lying along the cut: it is
+    // withheld and the friction force of the direction is the reaction of
+    // the boundary condition, see rebuildExposedData and issue #553
+    auto frictional = buildHertzProblem(ctx, parameters, true, contact);
+    success = runHertzPhase(ctx, "frictional", frictional, *contact) && success;
+  }
   return success ? EXIT_SUCCESS : EXIT_FAILURE;
 }

@@ -1771,6 +1771,9 @@ namespace mfem_mgis {
                 if (v == real{}) {
                   continue;
                 }
+                // magnitude of the row before the folding of the essential
+                // columns, see MortarTangentRow::scale
+                row.scale = std::max(row.scale, std::abs(v));
                 const auto col = element.dofs[k2][d];
                 if ((!parallel) && has_u && is_essential(col)) {
                   // sequential computations: the columns acting on the
